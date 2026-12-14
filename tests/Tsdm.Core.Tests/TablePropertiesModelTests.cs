@@ -179,4 +179,200 @@ public class TablePropertiesModelTests
     {
         Assert.Equal(expected, TablePropertiesModel.FormatSpaceMb(kb, CultureInfo.InvariantCulture));
     }
+
+    [Fact]
+    public void DLG006_ChangeTrackingModelBuildsEnableDisableAndTrackColumnsUpdatedStatements()
+    {
+        var model = new TablePropertiesChangeTrackingModel();
+        model.Load(new TableChangeTrackingProperties(
+            IsDatabaseEnabled: true,
+            HasPrimaryKey: true,
+            IsEnabled: false,
+            TrackColumnsUpdated: false));
+
+        Assert.True(model.CanEdit);
+        Assert.False(model.CanEditTrackColumnsUpdated);
+        Assert.False(model.HasChanges);
+        Assert.Empty(model.BuildStatements("dbo", "Customers"));
+
+        // Enable without tracking updated columns
+        model.IsEnabled = true;
+        Assert.True(model.CanEditTrackColumnsUpdated);
+        Assert.True(model.HasChanges);
+        Assert.Equal(
+            ["ALTER TABLE [dbo].[Customers] ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = OFF);"],
+            model.BuildStatements("dbo", "Customers"));
+
+        // Enable with tracking updated columns
+        model.TrackColumnsUpdated = true;
+        Assert.Equal(
+            ["ALTER TABLE [dbo].[Customers] ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = ON);"],
+            model.BuildStatements("dbo", "Customers"));
+
+        // Disabling resets TrackColumnsUpdated and returns to no-changes
+        model.IsEnabled = false;
+        Assert.False(model.TrackColumnsUpdated);
+        Assert.False(model.CanEditTrackColumnsUpdated);
+        Assert.False(model.HasChanges);
+        Assert.Empty(model.BuildStatements("dbo", "Customers"));
+
+        // Already enabled -> toggling TrackColumnsUpdated emits disable + re-enable
+        model.Load(new TableChangeTrackingProperties(
+            IsDatabaseEnabled: true,
+            HasPrimaryKey: true,
+            IsEnabled: true,
+            TrackColumnsUpdated: false));
+        model.TrackColumnsUpdated = true;
+        Assert.True(model.HasChanges);
+        Assert.Equal(
+            [
+                "ALTER TABLE [dbo].[Customers] DISABLE CHANGE_TRACKING;",
+                "ALTER TABLE [dbo].[Customers] ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = ON);"
+            ],
+            model.BuildStatements("dbo", "Customers"));
+
+        // Already enabled -> disabling emits DISABLE CHANGE_TRACKING
+        model.IsEnabled = false;
+        Assert.Equal(
+            ["ALTER TABLE [dbo].[Customers] DISABLE CHANGE_TRACKING;"],
+            model.BuildStatements("dbo", "Customers"));
+    }
+
+    [Theory]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, true)]
+    public void DLG006_ChangeTrackingReadOnlyWhenUnavailable(bool dbEnabled, bool hasPk, bool isSystem)
+    {
+        var model = new TablePropertiesChangeTrackingModel();
+        model.Load(new TableChangeTrackingProperties(
+            IsDatabaseEnabled: dbEnabled,
+            HasPrimaryKey: hasPk,
+            IsEnabled: false,
+            TrackColumnsUpdated: false,
+            IsSystemObject: isSystem));
+
+        Assert.False(model.CanEdit);
+        model.IsEnabled = true;
+        Assert.False(model.IsEnabled);
+        Assert.False(model.HasChanges);
+
+        var entries = TablePropertiesModel.BuildChangeTrackingEntries(model, key => key);
+        Assert.All(entries, e => Assert.Equal(PropertyEditorKind.ReadOnly, e.Editor));
+    }
+
+    [Fact]
+    public void DLG006_6_ExtendedPropertiesModelBuildsAddUpdateAndDropStatements()
+    {
+        var model = new TablePropertiesExtendedPropertiesModel();
+        model.Load(new TableExtendedPropertiesData(
+            Database: "Sales",
+            Schema: "dbo",
+            TableName: "Customers",
+            Properties:
+            [
+                new TableExtendedProperty("MS_Description", "Original"),
+                new TableExtendedProperty("Owner", "DataTeam")
+            ]));
+
+        Assert.False(model.HasChanges);
+        Assert.Equal(3, model.Rows.Count); // 2 existing + 1 placeholder
+        Assert.True(model.Rows[^1].IsPlaceholder);
+
+        // Add new property via placeholder row
+        var newRow = model.Rows[^1];
+        newRow.Name = "Category";
+        newRow.Value = "Customer's Core";
+        Assert.False(newRow.IsPlaceholder);
+        Assert.Equal(4, model.Rows.Count);
+        Assert.True(model.Rows[^1].IsPlaceholder);
+
+        // Update existing property
+        model.Rows[0].Value = "Updated description";
+
+        // Delete existing property
+        model.SelectedRow = model.Rows[1];
+        Assert.True(model.CanDeleteSelected);
+        Assert.True(model.DeleteSelected());
+
+        Assert.True(model.HasChanges);
+        var statements = model.BuildStatements();
+        Assert.Equal(3, statements.Count);
+        Assert.Equal(
+            "EXEC sys.sp_dropextendedproperty @name=N'Owner', @level0type=N'SCHEMA', @level0name=N'dbo', @level1type=N'TABLE', @level1name=N'Customers';",
+            statements[0]);
+        Assert.Equal(
+            "EXEC sys.sp_updateextendedproperty @name=N'MS_Description', @value=N'Updated description', @level0type=N'SCHEMA', @level0name=N'dbo', @level1type=N'TABLE', @level1name=N'Customers';",
+            statements[1]);
+        Assert.Equal(
+            "EXEC sys.sp_addextendedproperty @name=N'Category', @value=N'Customer''s Core', @level0type=N'SCHEMA', @level0name=N'dbo', @level1type=N'TABLE', @level1name=N'Customers';",
+            statements[2]);
+    }
+
+    [Fact]
+    public void DLG006_ExtendedPropertiesValidationEnforcesNameAndValueLimitsAndDuplicates()
+    {
+        var model = new TablePropertiesExtendedPropertiesModel();
+        model.Load(new TableExtendedPropertiesData(
+            Database: "Sales",
+            Schema: "dbo",
+            TableName: "Customers",
+            Properties: [new TableExtendedProperty("MS_Description", "Initial")]));
+
+        // Value without name
+        var row = model.Rows[^1];
+        row.Value = "Orphan value";
+        Assert.Equal("TablePropertiesExtendedPropertyNameRequired", model.Validate(k => k)?.Message);
+
+        // Name > 128 chars
+        row.Name = new string('A', 129);
+        Assert.Equal("TablePropertiesExtendedPropertyNameTooLong", model.Validate(k => k)?.Message);
+
+        // Duplicate name (case-insensitive)
+        row.Name = "ms_description";
+        Assert.Equal("TablePropertiesExtendedPropertyDuplicateName", model.Validate(k => k)?.Message);
+
+        // Value > 7,500 UTF-16 bytes (3,751 chars = 7,502 bytes)
+        row.Name = "Notes";
+        row.Value = new string('X', 3751);
+        Assert.Equal("TablePropertiesExtendedPropertyValueTooLong", model.Validate(k => k)?.Message);
+
+        // Exactly 7,500 UTF-16 bytes (3,750 chars) is valid
+        row.Value = new string('X', 3750);
+        Assert.Null(model.Validate(k => k));
+    }
+
+    [Fact]
+    public void DLG006_8_CombinedBuildBatchesReturnsEmptyWhenNoChangesAndSingleUseWhenChanged()
+    {
+        var general = new TablePropertiesGeneralModel();
+        general.Load(SampleGeneral);
+
+        var changeTracking = new TablePropertiesChangeTrackingModel();
+        changeTracking.Load(new TableChangeTrackingProperties(true, true, false, false));
+
+        var extended = new TablePropertiesExtendedPropertiesModel();
+        extended.Load(new TableExtendedPropertiesData("Sales", "dbo", "Customers", []));
+
+        // No changes -> empty batches, null script
+        var emptyBatches = TablePropertiesModel.BuildBatches(general, changeTracking, extended);
+        Assert.Empty(emptyBatches);
+        Assert.Null(TablePropertiesModel.FormatScript(emptyBatches));
+
+        // Edit all three
+        general.LockEscalation = TablePropertiesGeneralModel.LockEscalationAuto;
+        changeTracking.IsEnabled = true;
+        changeTracking.TrackColumnsUpdated = true;
+        extended.Rows[^1].Name = "MS_Description";
+        extended.Rows[0].Value = "Primary customer table";
+
+        var batches = TablePropertiesModel.BuildBatches(general, changeTracking, extended);
+        Assert.Equal(4, batches.Count);
+        Assert.Equal("USE [Sales];", batches[0]);
+        Assert.Equal("ALTER TABLE [dbo].[Customers] SET (LOCK_ESCALATION = AUTO);", batches[1]);
+        Assert.Equal("ALTER TABLE [dbo].[Customers] ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = ON);", batches[2]);
+        Assert.Equal(
+            "EXEC sys.sp_addextendedproperty @name=N'MS_Description', @value=N'Primary customer table', @level0type=N'SCHEMA', @level0name=N'dbo', @level1type=N'TABLE', @level1name=N'Customers';",
+            batches[3]);
+    }
 }

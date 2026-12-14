@@ -156,6 +156,183 @@ public class TablePropertiesIntegrationTests
         }
     }
 
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task DLG006_6_ExtendedPropertiesAddUpdateDropAndNoOpRoundTrip(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var admin = await explorer.OpenQuerySessionAsync(token);
+        var dbName = $"tsdm_tblext_{Guid.NewGuid():N}";
+
+        try
+        {
+            await admin.ExecuteAsync($"CREATE DATABASE [{dbName}];", _ => { }, token);
+            await admin.ExecuteAsync($"""
+                USE [{dbName}];
+                CREATE TABLE [dbo].[Customers] (
+                    [CustomerId] int NOT NULL CONSTRAINT [PK_Customers] PRIMARY KEY CLUSTERED,
+                    [Name] nvarchar(100) NOT NULL
+                );
+                """, _ => { }, token);
+
+            var taskSession = await explorer.OpenTablePropertiesSessionAsync(dbName, "dbo", "Customers", token);
+            await using var session = taskSession.Connection;
+
+            var general = await session.LoadGeneralAsync(token);
+            var generalModel = new TablePropertiesGeneralModel();
+            generalModel.Load(general);
+
+            var extData = await session.LoadExtendedPropertiesAsync(token);
+            Assert.Equal(dbName, extData.Database);
+            Assert.Equal("dbo", extData.Schema);
+            Assert.Equal("Customers", extData.TableName);
+            Assert.Empty(extData.Properties);
+
+            // DLG-006 #8: no changes -> empty batches
+            var extModel = new TablePropertiesExtendedPropertiesModel();
+            extModel.Load(extData);
+            Assert.Empty(TablePropertiesModel.BuildBatches(generalModel, extendedProperties: extModel));
+
+            // DLG-006 #6: add extended property -> Script shows sp_addextendedproperty and OK stores it
+            var firstNewRow = extModel.Rows[^1];
+            firstNewRow.Name = "MS_Description";
+            firstNewRow.Value = "Customer's primary records";
+            var addBatches = TablePropertiesModel.BuildBatches(generalModel, extendedProperties: extModel);
+            var addScript = TablePropertiesModel.FormatScript(addBatches);
+            Assert.NotNull(addScript);
+            Assert.Contains("sp_addextendedproperty", addScript, StringComparison.Ordinal);
+
+            await session.ApplyBatchesAsync(addBatches, token);
+
+            var afterAdd = await session.LoadExtendedPropertiesAsync(token);
+            var addedProp = Assert.Single(afterAdd.Properties);
+            Assert.Equal("MS_Description", addedProp.Name);
+            Assert.Equal("Customer's primary records", addedProp.Value);
+
+            // Update existing + add second property
+            extModel.Load(afterAdd);
+            extModel.Rows[0].Value = "Updated customer records";
+            var secondNewRow = extModel.Rows[^1];
+            secondNewRow.Name = "Owner";
+            secondNewRow.Value = "SalesOps";
+            await session.ApplyBatchesAsync(TablePropertiesModel.BuildBatches(generalModel, extendedProperties: extModel), token);
+
+            var afterUpdate = await session.LoadExtendedPropertiesAsync(token);
+            Assert.Equal(2, afterUpdate.Properties.Count);
+            Assert.Contains(afterUpdate.Properties, p => p.Name == "MS_Description" && p.Value == "Updated customer records");
+            Assert.Contains(afterUpdate.Properties, p => p.Name == "Owner" && p.Value == "SalesOps");
+
+            // Delete one property
+            extModel.Load(afterUpdate);
+            extModel.SelectedRow = extModel.Rows.Single(r => r.Name == "Owner");
+            Assert.True(extModel.DeleteSelected());
+            await session.ApplyBatchesAsync(TablePropertiesModel.BuildBatches(generalModel, extendedProperties: extModel), token);
+
+            var afterDrop = await session.LoadExtendedPropertiesAsync(token);
+            var remaining = Assert.Single(afterDrop.Properties);
+            Assert.Equal("MS_Description", remaining.Name);
+        }
+        finally
+        {
+            await DropDatabaseQuietlyAsync(admin, dbName, token);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task DLG006_ChangeTrackingAvailabilityAndRoundTrip(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var admin = await explorer.OpenQuerySessionAsync(token);
+        var dbName = $"tsdm_tblct_{Guid.NewGuid():N}";
+
+        try
+        {
+            await admin.ExecuteAsync($"CREATE DATABASE [{dbName}];", _ => { }, token);
+            await admin.ExecuteAsync($"""
+                USE [{dbName}];
+                CREATE TABLE [dbo].[WithPk] (
+                    [Id] int NOT NULL CONSTRAINT [PK_WithPk] PRIMARY KEY CLUSTERED,
+                    [Label] nvarchar(50) NOT NULL
+                );
+                CREATE TABLE [dbo].[NoPk] (
+                    [Id] int NOT NULL,
+                    [Label] nvarchar(50) NOT NULL
+                );
+                """, _ => { }, token);
+
+            // DB change tracking disabled -> table change tracking unavailable
+            var pkTaskSession = await explorer.OpenTablePropertiesSessionAsync(dbName, "dbo", "WithPk", token);
+            await using var pkSession = pkTaskSession.Connection;
+
+            var ctBeforeDb = await pkSession.LoadChangeTrackingAsync(token);
+            Assert.False(ctBeforeDb.IsDatabaseEnabled);
+            Assert.True(ctBeforeDb.HasPrimaryKey);
+            Assert.False(ctBeforeDb.IsEnabled);
+
+            // Enable change tracking on database
+            await admin.ExecuteAsync(
+                $"ALTER DATABASE [{dbName}] SET CHANGE_TRACKING = ON (CHANGE_RETENTION = 2 DAYS, AUTO_CLEANUP = ON);",
+                _ => { },
+                token);
+
+            // Table without PK cannot enable change tracking
+            var noPkTaskSession = await explorer.OpenTablePropertiesSessionAsync(dbName, "dbo", "NoPk", token);
+            await using var noPkSession = noPkTaskSession.Connection;
+            var noPkCt = await noPkSession.LoadChangeTrackingAsync(token);
+            Assert.True(noPkCt.IsDatabaseEnabled);
+            Assert.False(noPkCt.HasPrimaryKey);
+            Assert.False(noPkCt.IsEnabled);
+
+            // Table with PK can enable, toggle TrackColumnsUpdated, and disable
+            var general = await pkSession.LoadGeneralAsync(token);
+            var generalModel = new TablePropertiesGeneralModel();
+            generalModel.Load(general);
+
+            var ctReady = await pkSession.LoadChangeTrackingAsync(token);
+            Assert.True(ctReady.IsDatabaseEnabled);
+            Assert.True(ctReady.HasPrimaryKey);
+            Assert.False(ctReady.IsEnabled);
+
+            var ctModel = new TablePropertiesChangeTrackingModel();
+            ctModel.Load(ctReady);
+            ctModel.IsEnabled = true;
+            await pkSession.ApplyBatchesAsync(TablePropertiesModel.BuildBatches(generalModel, changeTracking: ctModel), token);
+
+            var ctEnabled = await pkSession.LoadChangeTrackingAsync(token);
+            Assert.True(ctEnabled.IsEnabled);
+            Assert.False(ctEnabled.TrackColumnsUpdated);
+
+            // Toggle TrackColumnsUpdated -> ON (disables and re-enables)
+            ctModel.Load(ctEnabled);
+            ctModel.TrackColumnsUpdated = true;
+            await pkSession.ApplyBatchesAsync(TablePropertiesModel.BuildBatches(generalModel, changeTracking: ctModel), token);
+
+            var ctTrackOn = await pkSession.LoadChangeTrackingAsync(token);
+            Assert.True(ctTrackOn.IsEnabled);
+            Assert.True(ctTrackOn.TrackColumnsUpdated);
+
+            // Disable change tracking
+            ctModel.Load(ctTrackOn);
+            ctModel.IsEnabled = false;
+            await pkSession.ApplyBatchesAsync(TablePropertiesModel.BuildBatches(generalModel, changeTracking: ctModel), token);
+
+            var ctDisabled = await pkSession.LoadChangeTrackingAsync(token);
+            Assert.False(ctDisabled.IsEnabled);
+            Assert.False(ctDisabled.TrackColumnsUpdated);
+        }
+        finally
+        {
+            await DropDatabaseQuietlyAsync(admin, dbName, token);
+        }
+    }
+
     private static async Task<(long Rows, long DataKb, long IndexKb)> QuerySpSpaceUsedAsync(
         int port,
         string dbName,
