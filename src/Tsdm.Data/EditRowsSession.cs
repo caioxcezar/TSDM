@@ -26,15 +26,29 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
         await using var command = CreateCommand("""
             DECLARE @objectId int = OBJECT_ID(QUOTENAME(@schema) + N'.' + QUOTENAME(@table));
             DECLARE @isView bit = CASE WHEN OBJECTPROPERTY(@objectId, 'IsView') = 1 THEN 1 ELSE 0 END;
-            DECLARE @viewColumns TABLE (name sysname, is_updateable bit, is_computed_column bit);
+            DECLARE @viewColumns TABLE (
+                name sysname NULL, is_hidden bit NULL, is_updateable bit NULL, is_computed_column bit NULL,
+                source_object_id int NULL, source_column sysname NULL
+            );
+            DECLARE @baseId int;
 
             IF @isView = 1
             BEGIN
                 DECLARE @projection nvarchar(600) = N'SELECT * FROM ' + QUOTENAME(@schema) + N'.' + QUOTENAME(@table);
                 INSERT INTO @viewColumns
-                    SELECT name, is_updateable, is_computed_column
-                    FROM sys.dm_exec_describe_first_result_set(@projection, NULL, 0)
-                    WHERE is_hidden = 0;
+                    SELECT name, is_hidden, is_updateable, is_computed_column,
+                           CASE WHEN source_server IS NULL AND source_database = DB_NAME()
+                                THEN OBJECT_ID(QUOTENAME(source_schema) + N'.' + QUOTENAME(source_table))
+                           END,
+                           source_column
+                    FROM sys.dm_exec_describe_first_result_set(@projection, NULL, 1);
+
+                SELECT @baseId = MIN(source_object_id)
+                FROM @viewColumns
+                WHERE source_column IS NOT NULL
+                HAVING COUNT(DISTINCT source_object_id) = 1 AND COUNT(source_object_id) = COUNT(*);
+
+                IF OBJECTPROPERTY(@baseId, 'IsUserTable') <> 1 SET @baseId = NULL;
             END;
 
             SELECT c.column_id,
@@ -60,27 +74,39 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
             JOIN sys.types AS userType ON userType.user_type_id = c.user_type_id
             LEFT JOIN sys.types AS sysType ON sysType.user_type_id = c.system_type_id
             LEFT JOIN sys.tables AS t ON t.object_id = c.object_id
-            LEFT JOIN @viewColumns AS v ON v.name = c.name
+            LEFT JOIN @viewColumns AS v ON v.name = c.name AND v.is_hidden = 0
             WHERE c.object_id = @objectId AND c.is_hidden = 0
             ORDER BY c.column_id;
 
             SELECT i.index_id,
                    i.is_primary_key,
                    ic.key_ordinal,
-                   ic.column_id,
-                   COUNT(*) OVER (PARTITION BY i.index_id) AS column_count
+                   CASE WHEN i.object_id = @objectId THEN ic.column_id ELSE mapped.column_id END,
+                   COUNT(*) OVER (PARTITION BY i.object_id, i.index_id) AS column_count,
+                   i.object_id
             FROM sys.indexes AS i
             JOIN sys.index_columns AS ic
               ON ic.object_id = i.object_id
              AND ic.index_id = i.index_id
              AND ic.is_included_column = 0
              AND ic.key_ordinal > 0
-            WHERE i.object_id = @objectId
+            OUTER APPLY (
+                SELECT TOP (1) projected.column_id
+                FROM sys.columns AS baseColumn
+                JOIN @viewColumns AS v ON v.source_object_id = baseColumn.object_id
+                                     AND v.source_column = baseColumn.name AND v.is_hidden = 0
+                JOIN sys.columns AS projected ON projected.object_id = @objectId AND projected.name = v.name
+                WHERE i.object_id = @baseId AND baseColumn.object_id = ic.object_id
+                  AND baseColumn.column_id = ic.column_id
+                ORDER BY projected.column_id
+            ) AS mapped
+            WHERE (i.object_id = @objectId OR i.object_id = @baseId)
               AND i.is_disabled = 0
               AND i.is_hypothetical = 0
               AND i.has_filter = 0
               AND (i.is_primary_key = 1 OR i.is_unique = 1)
-            ORDER BY i.is_primary_key DESC, i.index_id, ic.key_ordinal;
+            ORDER BY i.is_primary_key DESC, CASE WHEN i.object_id = @objectId THEN 0 ELSE 1 END,
+                     i.object_id, i.index_id, ic.key_ordinal;
             """);
         command.Parameters.Add("@schema", SqlDbType.NVarChar, 128).Value = _schemaName;
         command.Parameters.Add("@table", SqlDbType.NVarChar, 128).Value = _tableName;
@@ -112,25 +138,25 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
         if (columns.Count == 0)
             throw new InvalidOperationException(Localizer.CoreText("EditRowsObjectNotReadable", _schemaName, _tableName));
 
-        var indexes = new List<(int IndexId, bool IsPrimaryKey, List<int> ColumnIndices, int ExpectedCount)>();
+        var indexes = new List<((int ObjectId, int IndexId) Id, bool IsPrimaryKey, List<int> ColumnIndices, int ExpectedCount)>();
         if (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false))
         {
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
-                int indexId = reader.GetInt32(0);
                 bool isPk = reader.GetBoolean(1);
-                int columnId = reader.GetInt32(3);
-                if (!columnIndexById.TryGetValue(columnId, out int colIdx))
+                if (reader.IsDBNull(3) || !columnIndexById.TryGetValue(reader.GetInt32(3), out int colIdx))
                     continue;
 
-                if (indexes.Count == 0 || indexes[^1].IndexId != indexId)
-                    indexes.Add((indexId, isPk, [colIdx], reader.GetInt32(4)));
+                var id = (reader.GetInt32(5), reader.GetInt32(0));
+                if (indexes.Count == 0 || indexes[^1].Id != id)
+                    indexes.Add((id, isPk, [colIdx], reader.GetInt32(4)));
                 else
                     indexes[^1].ColumnIndices.Add(colIdx);
             }
         }
 
-        var keyColumns = SelectKeyColumns(columns, indexes.Where(i => i.ColumnIndices.Count == i.ExpectedCount));
+        var keyColumns = SelectKeyColumns(columns, indexes.Where(i => i.ColumnIndices.Count == i.ExpectedCount)
+            .Select(i => (i.IsPrimaryKey, i.ColumnIndices)));
         return new EditRowsTableMetadata(_schemaName, _tableName, columns, keyColumns);
     }
 
@@ -198,12 +224,9 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
                 sql.Append(ObjectExplorerCommands.EscapeBracketIdentifier(column.Name)).Append(" = ").Append(paramExpr);
                 if (IsAnsi(column) && !change.IsNull)
                 {
-                    var errorName = paramName + "_encoding_error";
-                    command.Parameters.Add(errorName, SqlDbType.NVarChar, 2048).Value =
-                        Localizer.CoreText("EditRowsUnrepresentableText", column.Name);
                     validation.Append("IF NOT ");
                     AppendExactTextMatch(validation, $"CONVERT(varchar(max), {paramExpr})", paramName);
-                    validation.Append(" THROW 50000, ").Append(errorName).AppendLine(", 1;");
+                    validation.AppendLine(FormattableString.Invariant($" BEGIN SET @__tsdm_encoding_error = {i}; RETURN; END;"));
                 }
             }
 
@@ -230,6 +253,12 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
                 exactValueMatch: !overwriteConcurrencyConflict);
             var reloadParam = command.Parameters.Add("@__tsdm_reload", SqlDbType.Bit);
             reloadParam.Direction = ParameterDirection.Output;
+            SqlParameter? encodingErrorParam = null;
+            if (validation.Length > 0)
+            {
+                encodingErrorParam = command.Parameters.Add("@__tsdm_encoding_error", SqlDbType.Int);
+                encodingErrorParam.Direction = ParameterDirection.Output;
+            }
             command.Parameters.Add("@__tsdm_target", SqlDbType.NVarChar, 517).Value = tableRef;
             sql.Append("""
                 ; SET @__tsdm_rowcount = @@ROWCOUNT;
@@ -240,6 +269,13 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
             command.CommandText = validation.Append(sql).ToString();
 
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            if (encodingErrorParam?.Value is int failedChange)
+            {
+                await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                return EditRowCommitResult.ServerError(Localizer.CoreText(
+                    "EditRowsUnrepresentableText", metadata.Columns[changes[failedChange].ColumnIndex].Name));
+            }
+
             affected = rowCountParam.Value is int count
                 ? count
                 : Convert.ToInt32(rowCountParam.Value, CultureInfo.InvariantCulture);
@@ -379,7 +415,7 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
 
     private static IReadOnlyList<int> SelectKeyColumns(
         IReadOnlyList<EditRowsColumn> columns,
-        IEnumerable<(int IndexId, bool IsPrimaryKey, List<int> ColumnIndices, int ExpectedCount)> indexes)
+        IEnumerable<(bool IsPrimaryKey, List<int> ColumnIndices)> indexes)
     {
         foreach (var index in indexes)
         {
@@ -439,12 +475,14 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
                 string paramName = FormattableString.Invariant($"@{prefix}_{i}");
                 if (value is EditRowsVariantValue variant)
                 {
-                    command.Parameters.Add(paramName, SqlDbType.VarBinary, 8000).Value = variant.Bytes;
-                    command.Parameters.Add(paramName + "_properties", SqlDbType.NVarChar, 256).Value = variant.Properties;
-                    var bytes = VariantBytes(escaped);
-                    sql.Append('(').Append(VariantProperties(escaped)).Append(" = ").Append(paramName).Append("_properties")
-                        .Append(" AND ").Append(bytes).Append(" = ").Append(paramName)
-                        .Append(" AND DATALENGTH(").Append(bytes).Append(") = DATALENGTH(").Append(paramName).Append("))");
+                    // Bundle both original values so each compared column consumes one parameter.
+                    byte[] properties = Encoding.Unicode.GetBytes(variant.Properties);
+                    var payload = new byte[properties.Length + 2 + variant.Bytes.Length];
+                    properties.CopyTo(payload, 0);
+                    variant.Bytes.CopyTo(payload, properties.Length + 2);
+                    command.Parameters.Add(paramName, SqlDbType.VarBinary, -1).Value = payload;
+                    var stored = $"CONVERT(varbinary(max), {VariantProperties(escaped)}) + 0x0000 + {VariantBytes(escaped)}";
+                    AppendExactBinaryMatch(sql, $"({stored})", paramName);
                     continue;
                 }
 
@@ -663,8 +701,12 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
 
     private static int CountDigits(string decimalText)
     {
+        var magnitude = decimalText.AsSpan().TrimStart('-');
+        // The zero before the decimal point is a display placeholder for an empty integer part.
+        if (magnitude.StartsWith("0.", StringComparison.Ordinal))
+            magnitude = magnitude[1..];
         int digits = 0;
-        foreach (char c in decimalText)
+        foreach (char c in magnitude)
         {
             if (char.IsAsciiDigit(c))
                 digits++;
@@ -835,9 +877,10 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
 
         if (dbType is SqlDbType.DateTime2 or SqlDbType.DateTimeOffset or SqlDbType.Time)
         {
-            param.Scale = column.Scale;
+            // SqlClient truncates fractional digits at the parameter scale. Let SQL Server round.
+            param.Scale = 7;
             param.Value = value;
-            return name;
+            return FormattableString.Invariant($"CONVERT({column.SqlType}({column.Scale}), {name})");
         }
 
         if (column.SqlType == "sql_variant" && value is string variantText)

@@ -409,6 +409,35 @@ public sealed class EditRowsState : IDisposable
 
     public EditRowSnapshot GetRow(int rowIndex) => _store?.Read(rowIndex) ?? _rows![rowIndex];
 
+    public int? FindMatchingRow(EditRowsTableMetadata previousMetadata, EditRowSnapshot previousRow)
+    {
+        if (!Metadata.Columns.SequenceEqual(previousMetadata.Columns) ||
+            !Metadata.KeyColumnIndices.SequenceEqual(previousMetadata.KeyColumnIndices))
+            return null;
+
+        var columns = Metadata.HasKey ? Metadata.KeyColumnIndices : Enumerable.Range(0, Metadata.Columns.Count).ToArray();
+        int? match = null;
+        for (int rowIndex = 0; rowIndex < RowCount; rowIndex++)
+        {
+            var candidate = GetRow(rowIndex);
+            if (!columns.All(column => SameValue(previousRow.OriginalValues[column], candidate.OriginalValues[column])))
+                continue;
+            if (match.HasValue)
+                return null;
+            match = rowIndex;
+        }
+        return match;
+
+        static bool SameValue(object? original, object? current) => (original, current) switch
+        {
+            (byte[] a, byte[] b) => a.AsSpan().SequenceEqual(b),
+            (EditRowsVariantValue a, EditRowsVariantValue b) =>
+                a.Properties == b.Properties && a.Bytes.AsSpan().SequenceEqual(b.Bytes),
+            (DateTimeOffset a, DateTimeOffset b) => a.EqualsExact(b),
+            _ => Equals(original, current)
+        };
+    }
+
     private IReadOnlyList<string?> ReadDisplay(int rowIndex) =>
         _store?.ReadDisplay(rowIndex) ?? _rows![rowIndex].DisplayValues;
 

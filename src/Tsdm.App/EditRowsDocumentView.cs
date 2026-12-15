@@ -636,21 +636,36 @@ internal sealed class EditRowsDocumentView : DockPanel
 
     private async Task CommitAndReplaySelectionAsync(int targetRow, Action<ResultGridSurface, int> replay)
     {
-        var previousGrid = Rows;
-        int? editingRow = _state?.EditingRowIndex;
-        int previousRowCount = _rowCount;
-        if (!await CommitPendingEditAsync() || _closed || Rows is not { } grid)
+        if (await CommitAndLocateDestinationAsync(targetRow) is not { } destination || Rows is not { } grid)
             return;
-        if (_rowCount == 0)
-            return;
-        int rowShift = ReferenceEquals(grid, previousGrid)
-            && _rowCount < previousRowCount
-            && editingRow.HasValue
-            && editingRow.Value < targetRow
-                ? -1
-                : 0;
-        replay(grid.Surface, rowShift);
         grid.Surface.Focus();
+        replay(grid.Surface, destination - targetRow);
+    }
+
+    private async Task<int?> CommitAndLocateDestinationAsync(int targetRow)
+    {
+        var previousGrid = Rows;
+        var previousState = _state;
+        int? editingRow = previousState?.EditingRowIndex;
+        int previousRowCount = _rowCount;
+        bool isPlaceholder = previousGrid?.Surface.PlaceholderRow == targetRow;
+        var destination = previousState != null && targetRow < previousState.RowCount
+            ? previousState.GetRow(targetRow)
+            : null;
+
+        if (!await CommitPendingEditAsync() || _closed || Rows is not { } grid || _rowCount == 0)
+            return null;
+        if (!ReferenceEquals(grid, previousGrid))
+            grid.UpdateLayout();
+        if (isPlaceholder)
+            return grid.Surface.PlaceholderRow;
+        if (ReferenceEquals(grid, previousGrid))
+            return _rowCount < previousRowCount && editingRow < targetRow ? targetRow - 1 : targetRow;
+
+        // An unordered reload can move a destination or drop it from the TOP window.
+        return destination != null && _state != null && previousState != null
+            ? _state.FindMatchingRow(previousState.Metadata, destination)
+            : null;
     }
 
     private void BeginCellEdit(GridCell cell, string? initialTypedText = null)
@@ -721,18 +736,9 @@ internal sealed class EditRowsDocumentView : DockPanel
 
     private async Task CommitAndEditAsync(GridCell cell, string? initialTypedText)
     {
-        var previousGrid = Rows;
-        int? editingRow = _state?.EditingRowIndex;
-        int previousRowCount = _rowCount;
-        if (!await CommitPendingEditAsync() || _closed || Rows is not { } grid || _rowCount == 0)
+        if (await CommitAndLocateDestinationAsync(cell.Row) is not { } row || Rows is not { } grid)
             return;
-        int rowShift = ReferenceEquals(grid, previousGrid)
-            && _rowCount < previousRowCount
-            && editingRow.HasValue
-            && editingRow.Value < cell.Row
-                ? -1
-                : 0;
-        var target = new GridCell(Math.Clamp(cell.Row + rowShift, 0, _rowCount - 1), cell.Column);
+        var target = new GridCell(row, cell.Column);
         grid.Surface.ApplyMoveCurrentCell(target.Row, target.Column);
         BeginCellEdit(target, initialTypedText);
     }
@@ -796,6 +802,9 @@ internal sealed class EditRowsDocumentView : DockPanel
             if (_suppressEditorTextChanged || _editingCell is not { } cell)
                 return;
             string currentText = editor.Text ?? string.Empty;
+            // Avalonia can raise TextChanged after the initial editor text has already been set.
+            if (!_editorDirty && string.Equals(currentText, _inlineEditOrigin?.DisplayText ?? string.Empty, StringComparison.Ordinal))
+                return;
             if (EditRowValueParser.RequiresPopupEditor(currentText))
             {
                 PromoteInlineEditorToPopup(cell, currentText);
@@ -924,8 +933,13 @@ internal sealed class EditRowsDocumentView : DockPanel
         _closingEditor = true;
         try
         {
-            if (commitToState && _editingCell is { } cell && _cellEditor != null && _editorDirty)
-                ApplyInlineEditorTextToState(cell, _cellEditor.Text ?? string.Empty);
+            if (commitToState && _editingCell is { } cell && _cellEditor != null)
+            {
+                // A navigation key can arrive before Avalonia delivers TextChanged.
+                string currentText = _cellEditor.Text ?? string.Empty;
+                if (_editorDirty || !string.Equals(currentText, _inlineEditOrigin?.DisplayText ?? string.Empty, StringComparison.Ordinal))
+                    ApplyInlineEditorTextToState(cell, currentText);
+            }
 
             _editingCell = null;
             _inlineEditOrigin = null;

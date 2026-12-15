@@ -469,8 +469,11 @@ public class EditRowsUiTests
         }
     }
 
-    [AvaloniaFact]
-    public async Task OE007_04_CommittedUpdateWithoutRefreshedRowReloadsGridInsteadOfKeepingStaleRow()
+    [AvaloniaTheory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task OE007_04_CommitReloadReplaysNavigationOnlyForTheOriginalDestination(bool doubleClick, bool destinationRemains)
     {
         var window = new MainWindow();
         window.Show();
@@ -483,14 +486,18 @@ public class EditRowsUiTests
                 RowsProvider = () =>
                 {
                     loadCount++;
+                    int otherId = loadCount == 1 || destinationRemains ? 2 : 3;
+                    var other = new EditRowSnapshot(
+                        [FormattableString.Invariant($"{otherId}"), "Keith", "India", "keith@example.com", "Keith (India)"],
+                        [otherId, "Keith", "India", "keith@example.com", "Keith (India)"]);
                     return loadCount == 1
                         ? [
                             new EditRowSnapshot(["1", "Orlando", "Australia", null, "Orlando (Australia)"], [1, "Orlando", "Australia", null, "Orlando (Australia)"]),
-                            new EditRowSnapshot(["2", "Keith", "India", "keith@example.com", "Keith (India)"], [2, "Keith", "India", "keith@example.com", "Keith (India)"])
+                            other
                         ]
                         : [
-                            new EditRowSnapshot(["100", "Orlando Moved", "Australia", null, "Orlando Moved (Australia)"], [100, "Orlando Moved", "Australia", null, "Orlando Moved (Australia)"]),
-                            new EditRowSnapshot(["2", "Keith", "India", "keith@example.com", "Keith (India)"], [2, "Keith", "India", "keith@example.com", "Keith (India)"])
+                            other,
+                            new EditRowSnapshot(["100", "Orlando Moved", "Australia", null, "Orlando Moved (Australia)"], [100, "Orlando Moved", "Australia", null, "Orlando Moved (Australia)"])
                         ];
                 },
                 OnUpdate = (_, orig, changes, _) => Task.FromResult(
@@ -511,32 +518,52 @@ public class EditRowsUiTests
             view.ActiveCellEditor!.Text = "Orlando Moved";
             Update(window);
 
-            PressKey(view.ActiveCellEditor, Key.Down);
+            if (doubleClick)
+            {
+                var surface = grid.Surface;
+                var bounds = Assert.IsType<Rect>(surface.GetCellBounds(1, 1));
+                var position = Assert.IsType<Point>(surface.TranslatePoint(bounds.Center, window));
+                var pointer = new Pointer(1, PointerType.Mouse, isPrimary: true);
+                var properties = new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed);
+                surface.RaiseEvent(new PointerPressedEventArgs(surface, pointer, window, position, 0,
+                    properties, KeyModifiers.None, clickCount: 2));
+            }
+            else
+            {
+                PressKey(view.ActiveCellEditor, Key.Down);
+            }
             await WaitUntilAsync(window, () => view.Rows is { } loaded && loaded != grid && loaded.Surface.PlaceholderRow == 2);
             Assert.Equal(2, loadCount);
             Assert.False(view.HasPendingRowEdit);
-            Assert.Equal("100", view.EditState!.GetDisplayRow(0)[0]);
-            Assert.Equal("Orlando Moved", view.EditState.GetDisplayRow(0)[1]);
+            Assert.Equal("100", view.EditState!.GetDisplayRow(1)[0]);
+            Assert.Equal("Orlando Moved", view.EditState.GetDisplayRow(1)[1]);
+            if (!destinationRemains)
+            {
+                Assert.Null(view.ActiveCellEditor);
+                return;
+            }
 
             // Inline editor re-attaches cleanly to the replacement grid after automatic reload and commits a second edit.
             returnNullRefreshedRow = false;
             var reloadedGrid = Assert.IsType<ResultGrid>(view.Rows);
             Assert.NotSame(grid, reloadedGrid);
-            reloadedGrid.Surface.MoveCurrentCell(1, 1);
-            reloadedGrid.Surface.Focus();
-            Update(window);
+            var destination = Assert.IsType<GridCell>(reloadedGrid.Surface.CurrentCell);
+            Assert.Equal("2", view.EditState.GetDisplayRow(destination.Row)[0]);
+            Assert.Equal(1, destination.Column);
 
-            PressKey(reloadedGrid.Surface, Key.F2);
+            if (!doubleClick)
+                PressKey(reloadedGrid.Surface, Key.F2);
             Update(window);
             var secondEditor = Assert.IsType<TextBox>(view.ActiveCellEditor);
             Assert.Same(reloadedGrid.EditorOverlay, secondEditor.Parent);
             Assert.True(secondEditor.IsFocused);
+            Assert.Equal("Keith", secondEditor.Text);
             secondEditor.Text = "Keith Reloaded";
             Update(window);
 
-            PressKey(secondEditor, Key.Up);
+            PressKey(secondEditor, Key.Down);
             await WaitUntilAsync(window, () => fakeSession.UpdateCalls.Count == 2 && !view.HasPendingRowEdit);
-            Assert.Equal("Keith Reloaded", view.EditState!.GetDisplayRow(1)[1]);
+            Assert.Equal("Keith Reloaded", view.EditState!.GetDisplayRow(0)[1]);
 
             // Ctrl+R reload also re-attaches the inline editor on the new grid.
             PressKey(reloadedGrid.Surface, Key.R, KeyModifiers.Control);
