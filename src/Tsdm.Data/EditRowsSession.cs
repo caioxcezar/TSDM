@@ -1,0 +1,579 @@
+using System.Data;
+using System.Data.SqlTypes;
+using System.Globalization;
+using System.Text;
+using Microsoft.Data.SqlClient;
+using Tsdm.Core;
+
+namespace Tsdm.Data;
+
+/// <summary>Dedicated SqlClient session for Edit Top Rows metadata discovery, row loading, and optimistic-concurrency updates (OE-007 §7, §9).</summary>
+public sealed class SqlEditRowsSession(SqlConnection connection, string schemaName, string tableName) : IEditRowsSession
+{
+    private const int MaxRepresentableDecimalDigits = 27;
+
+    private readonly SqlConnection _connection = connection ?? throw new ArgumentNullException(nameof(connection));
+    private readonly string _schemaName = schemaName ?? throw new ArgumentNullException(nameof(schemaName));
+    private readonly string _tableName = tableName ?? throw new ArgumentNullException(nameof(tableName));
+    private bool _disposed;
+
+    public int? CommandTimeoutSeconds { get; set; }
+
+    public async Task<EditRowsTableMetadata> LoadMetadataAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        await using var command = CreateCommand("""
+            DECLARE @objectId int = OBJECT_ID(QUOTENAME(@schema) + N'.' + QUOTENAME(@table));
+
+            SELECT c.name,
+                   COALESCE(sysType.name, userType.name) AS system_type_name,
+                   c.is_nullable,
+                   c.is_identity,
+                   c.is_computed,
+                   c.generated_always_type,
+                   c.max_length,
+                   c.precision,
+                   c.scale
+            FROM sys.columns AS c
+            JOIN sys.types AS userType ON userType.user_type_id = c.user_type_id
+            LEFT JOIN sys.types AS sysType ON sysType.user_type_id = c.system_type_id
+            WHERE c.object_id = @objectId
+            ORDER BY c.column_id;
+
+            SELECT i.index_id,
+                   i.is_primary_key,
+                   ic.key_ordinal,
+                   c.name
+            FROM sys.indexes AS i
+            JOIN sys.index_columns AS ic
+              ON ic.object_id = i.object_id
+             AND ic.index_id = i.index_id
+             AND ic.is_included_column = 0
+             AND ic.key_ordinal > 0
+            JOIN sys.columns AS c
+              ON c.object_id = ic.object_id
+             AND c.column_id = ic.column_id
+            WHERE i.object_id = @objectId
+              AND i.is_disabled = 0
+              AND i.is_hypothetical = 0
+              AND i.has_filter = 0
+              AND (i.is_primary_key = 1 OR i.is_unique = 1)
+            ORDER BY i.is_primary_key DESC, i.index_id, ic.key_ordinal;
+            """);
+        command.Parameters.Add("@schema", SqlDbType.NVarChar, 128).Value = _schemaName;
+        command.Parameters.Add("@table", SqlDbType.NVarChar, 128).Value = _tableName;
+
+        var columns = new List<EditRowsColumn>();
+        var columnIndexByName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var name = reader.GetString(0);
+            var sqlType = SqlDisplayValue.TypeName(reader.GetString(1)).ToLowerInvariant();
+            bool isNullable = reader.GetBoolean(2);
+            bool isIdentity = reader.GetBoolean(3);
+            bool isComputed = reader.GetBoolean(4);
+            bool isGenerated = reader.GetByte(5) != 0;
+            int maxLength = reader.GetInt16(6);
+            byte precision = reader.GetByte(7);
+            byte scale = reader.GetByte(8);
+            columnIndexByName[name] = columns.Count;
+            columns.Add(new EditRowsColumn(name, sqlType, isNullable, isIdentity, isComputed, isGenerated, maxLength, precision, scale));
+        }
+
+        if (columns.Count == 0)
+            throw new InvalidOperationException($"Object '{_schemaName}.{_tableName}' was not found or has no readable columns.");
+
+        var indexes = new List<(int IndexId, bool IsPrimaryKey, List<int> ColumnIndices)>();
+        if (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                int indexId = reader.GetInt32(0);
+                bool isPk = reader.GetBoolean(1);
+                string colName = reader.GetString(3);
+                if (!columnIndexByName.TryGetValue(colName, out int colIdx))
+                    continue;
+
+                if (indexes.Count == 0 || indexes[^1].IndexId != indexId)
+                    indexes.Add((indexId, isPk, [colIdx]));
+                else
+                    indexes[^1].ColumnIndices.Add(colIdx);
+            }
+        }
+
+        var keyColumns = SelectKeyColumns(columns, indexes);
+        return new EditRowsTableMetadata(_schemaName, _tableName, columns, keyColumns);
+    }
+
+    public async Task LoadRowsAsync(
+        EditRowsTableMetadata metadata,
+        int rowLimit,
+        Action<EditRowSnapshot> onRow,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(metadata);
+        ArgumentNullException.ThrowIfNull(onRow);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        var sql = BuildSelectSql(metadata, rowLimit > 0 ? rowLimit : null);
+        await using var command = CreateCommand(sql);
+        await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            onRow(ReadSnapshot(reader, metadata));
+    }
+
+    public async Task<EditRowCommitResult> UpdateRowAsync(
+        EditRowsTableMetadata metadata,
+        EditRowSnapshot originalRow,
+        IReadOnlyList<EditRowCellUpdate> changes,
+        bool overwriteConcurrencyConflict = false,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(metadata);
+        ArgumentNullException.ThrowIfNull(originalRow);
+        ArgumentNullException.ThrowIfNull(changes);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        if (changes.Count == 0)
+            return EditRowCommitResult.Committed(originalRow);
+
+        var tableRef = FormatTableReference(metadata);
+        await using var transaction = (SqlTransaction)await _connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        int affected;
+        try
+        {
+            await using var command = CreateCommand(string.Empty, transaction);
+            var sql = new StringBuilder();
+            sql.Append("UPDATE TOP (2) ").Append(tableRef).Append(" SET ");
+            for (int i = 0; i < changes.Count; i++)
+            {
+                if (i > 0)
+                    sql.Append(", ");
+                var change = changes[i];
+                var column = metadata.Columns[change.ColumnIndex];
+                string paramName = FormattableString.Invariant($"@new_{i}");
+                sql.Append(ObjectExplorerCommands.EscapeBracketIdentifier(column.Name))
+                    .Append(" = ")
+                    .Append(paramName);
+                AddTypedParameter(command, paramName, column, change.IsNull ? null : change.Value);
+            }
+
+            sql.Append(" WHERE ");
+            var predicateColumns = overwriteConcurrencyConflict && metadata.HasKey
+                ? metadata.KeyColumnIndices
+                : GetComparableColumnIndices(metadata, originalRow);
+            if (predicateColumns.Count == 0)
+            {
+                await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                return EditRowCommitResult.ServerError("The row cannot be uniquely identified for update.");
+            }
+
+            AppendWherePredicate(sql, command, metadata, predicateColumns, originalRow.OriginalValues, "orig");
+            sql.Append("; SELECT @@ROWCOUNT;");
+            command.CommandText = sql.ToString();
+
+            var scalar = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+            affected = Convert.ToInt32(scalar, CultureInfo.InvariantCulture);
+
+            if (affected == 1)
+            {
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (SqlException ex)
+        {
+            try
+            {
+                await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (InvalidOperationException)
+            {
+            }
+            return EditRowCommitResult.ServerError(ex.Message, OperationErrors.Capture(ex));
+        }
+
+        if (affected > 1)
+            return EditRowCommitResult.MultipleRowsMatched();
+
+        if (affected == 0)
+        {
+            if (metadata.HasKey)
+            {
+                var currentRow = await ReadRowByColumnsAsync(
+                    metadata, metadata.KeyColumnIndices, originalRow.OriginalValues, cancellationToken).ConfigureAwait(false);
+                return EditRowCommitResult.ConcurrencyConflict(currentRow, rowDeletedOnServer: currentRow is null);
+            }
+            return EditRowCommitResult.ConcurrencyConflict(null, rowDeletedOnServer: true);
+        }
+
+        // Re-read the committed row from the server to pick up defaults, computed columns, triggers, and rowversion (OE-007 §7.4).
+        var updatedValues = originalRow.OriginalValues.ToArray();
+        var updatedDisplay = originalRow.DisplayValues.ToArray();
+        foreach (var change in changes)
+        {
+            updatedValues[change.ColumnIndex] = change.IsNull ? null : change.Value;
+            updatedDisplay[change.ColumnIndex] = change.IsNull ? null : change.RawText;
+        }
+
+        var lookupColumns = metadata.HasKey
+            ? metadata.KeyColumnIndices
+            : GetComparableColumnIndices(metadata, originalRow);
+        var refreshed = lookupColumns.Count > 0
+            ? await ReadRowByColumnsAsync(metadata, lookupColumns, updatedValues, cancellationToken).ConfigureAwait(false)
+            : null;
+
+        return EditRowCommitResult.Committed(
+            refreshed ?? new EditRowSnapshot(updatedDisplay, updatedValues, originalRow.UnreadableColumns));
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        await _connection.DisposeAsync().ConfigureAwait(false);
+    }
+
+    private async Task<EditRowSnapshot?> ReadRowByColumnsAsync(
+        EditRowsTableMetadata metadata,
+        IReadOnlyList<int> matchColumns,
+        IReadOnlyList<object?> matchValues,
+        CancellationToken cancellationToken)
+    {
+        var sql = new StringBuilder(BuildSelectSql(metadata, topLimit: 1));
+        sql.Append(" WHERE ");
+        await using var command = CreateCommand(string.Empty);
+        AppendWherePredicate(sql, command, metadata, matchColumns, matchValues, "k");
+        command.CommandText = sql.ToString();
+
+        await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false);
+        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            return null;
+        return ReadSnapshot(reader, metadata);
+    }
+
+    private static string BuildSelectSql(EditRowsTableMetadata metadata, int? topLimit)
+    {
+        var sql = new StringBuilder("SELECT ");
+        if (topLimit is > 0)
+            sql.Append(FormattableString.Invariant($"TOP ({topLimit.Value}) "));
+        for (int i = 0; i < metadata.Columns.Count; i++)
+        {
+            if (i > 0)
+                sql.Append(", ");
+            sql.Append(ObjectExplorerCommands.EscapeBracketIdentifier(metadata.Columns[i].Name));
+        }
+        sql.Append(" FROM ").Append(FormatTableReference(metadata));
+        return sql.ToString();
+    }
+
+    private static string FormatTableReference(EditRowsTableMetadata metadata) =>
+        $"{ObjectExplorerCommands.EscapeBracketIdentifier(metadata.SchemaName)}.{ObjectExplorerCommands.EscapeBracketIdentifier(metadata.TableName)}";
+
+    private static IReadOnlyList<int> SelectKeyColumns(
+        IReadOnlyList<EditRowsColumn> columns,
+        List<(int IndexId, bool IsPrimaryKey, List<int> ColumnIndices)> indexes)
+    {
+        foreach (var index in indexes)
+        {
+            if (index.IsPrimaryKey && index.ColumnIndices.Count > 0 && index.ColumnIndices.All(i => columns[i].IsComparable))
+                return index.ColumnIndices;
+        }
+        foreach (var index in indexes)
+        {
+            if (index.ColumnIndices.Count > 0 && index.ColumnIndices.All(i => columns[i].IsComparable && !columns[i].IsNullable))
+                return index.ColumnIndices;
+        }
+        foreach (var index in indexes)
+        {
+            if (index.ColumnIndices.Count > 0 && index.ColumnIndices.All(i => columns[i].IsComparable))
+                return index.ColumnIndices;
+        }
+        return [];
+    }
+
+    private static List<int> GetComparableColumnIndices(EditRowsTableMetadata metadata, EditRowSnapshot row)
+    {
+        var list = new List<int>(metadata.Columns.Count);
+        for (int i = 0; i < metadata.Columns.Count; i++)
+        {
+            if (metadata.Columns[i].IsComparable && !row.IsCellUnreadable(i))
+                list.Add(i);
+        }
+        return list;
+    }
+
+    private static void AppendWherePredicate(
+        StringBuilder sql,
+        SqlCommand command,
+        EditRowsTableMetadata metadata,
+        IReadOnlyList<int> columnIndices,
+        IReadOnlyList<object?> values,
+        string prefix)
+    {
+        for (int i = 0; i < columnIndices.Count; i++)
+        {
+            if (i > 0)
+                sql.Append(" AND ");
+            int colIdx = columnIndices[i];
+            var column = metadata.Columns[colIdx];
+            var escaped = ObjectExplorerCommands.EscapeBracketIdentifier(column.Name);
+            var value = values[colIdx];
+            if (value is null)
+            {
+                sql.Append('(').Append(escaped).Append(" IS NULL)");
+            }
+            else
+            {
+                string paramName = FormattableString.Invariant($"@{prefix}_{i}");
+                sql.Append('(').Append(escaped).Append(" = ").Append(paramName).Append(')');
+                AddTypedParameter(command, paramName, column, value);
+            }
+        }
+    }
+
+    private static EditRowSnapshot ReadSnapshot(SqlDataReader reader, EditRowsTableMetadata metadata)
+    {
+        int count = metadata.Columns.Count;
+        var display = new string?[count];
+        var original = new object?[count];
+        bool[]? unreadable = null;
+
+        for (int i = 0; i < count; i++)
+        {
+            if (reader.IsDBNull(i))
+            {
+                display[i] = null;
+                original[i] = null;
+                continue;
+            }
+
+            var column = metadata.Columns[i];
+            if (column.IsBinary || column.IsRowVersion)
+            {
+                original[i] = reader.GetSqlBytes(i).Value;
+                display[i] = "<Binary data>";
+                continue;
+            }
+
+            if (column.SqlType is "decimal" or "numeric")
+            {
+                var sqlDec = reader.GetSqlDecimal(i);
+                original[i] = sqlDec;
+                string text = sqlDec.ToString();
+                if (CountDigits(text) > MaxRepresentableDecimalDigits)
+                {
+                    unreadable ??= new bool[count];
+                    unreadable[i] = true;
+                    display[i] = "<Unable to read data>";
+                }
+                else
+                {
+                    display[i] = text;
+                }
+                continue;
+            }
+
+            if (column.SqlType is "datetimeoffset")
+            {
+                var dto = reader.GetDateTimeOffset(i);
+                original[i] = dto;
+                display[i] = FormatDisplayValue(dto, column);
+                continue;
+            }
+
+            if (column.SqlType is "time")
+            {
+                var ts = reader.GetTimeSpan(i);
+                original[i] = ts;
+                display[i] = FormatDisplayValue(ts, column);
+                continue;
+            }
+
+            if (column.SqlType is "date" or "datetime" or "smalldatetime" or "datetime2")
+            {
+                var dt = reader.GetDateTime(i);
+                original[i] = dt;
+                display[i] = FormatDisplayValue(dt, column);
+                continue;
+            }
+
+            if (column.SqlType is "uniqueidentifier")
+            {
+                var guid = reader.GetGuid(i);
+                original[i] = guid;
+                display[i] = guid.ToString().ToUpperInvariant();
+                continue;
+            }
+
+            if (column.SqlType is "bit")
+            {
+                var b = reader.GetBoolean(i);
+                original[i] = b;
+                display[i] = b ? "1" : "0";
+                continue;
+            }
+
+            if (column.SqlType is "money" or "smallmoney")
+            {
+                var dec = reader.GetDecimal(i);
+                original[i] = dec;
+                display[i] = dec.ToString("0.00##", CultureInfo.CurrentCulture);
+                continue;
+            }
+
+            // General CLR value (strings, integers, float/real, xml, etc.)
+            var value = reader.GetValue(i);
+            original[i] = value;
+            display[i] = value switch
+            {
+                byte[] bytes => "0x" + Convert.ToHexString(bytes),
+                double d => d.ToString("R", CultureInfo.CurrentCulture),
+                float f => f.ToString("R", CultureInfo.CurrentCulture),
+                _ => Convert.ToString(value, CultureInfo.InvariantCulture)
+            };
+        }
+
+        return new EditRowSnapshot(display, original, unreadable);
+    }
+
+    private static string FormatDisplayValue(object value, EditRowsColumn column)
+    {
+        int scale = SqlDisplayValue.TimeScale(column.Scale);
+        var invariant = CultureInfo.InvariantCulture;
+        return (column.SqlType, value) switch
+        {
+            ("date", DateTime dt) => dt.ToString("yyyy-MM-dd", invariant),
+            ("datetime", DateTime dt) => dt.ToString("yyyy-MM-dd HH:mm:ss.fff", invariant),
+            ("smalldatetime", DateTime dt) => dt.ToString("yyyy-MM-dd HH:mm:ss", invariant),
+            ("datetime2", DateTime dt) => dt.ToString(scale == 0 ? "yyyy-MM-dd HH:mm:ss" : "yyyy-MM-dd HH:mm:ss." + new string('f', scale), invariant),
+            ("datetimeoffset", DateTimeOffset dto) => dto.ToString(scale == 0 ? "yyyy-MM-dd HH:mm:ss zzz" : "yyyy-MM-dd HH:mm:ss." + new string('f', scale) + " zzz", invariant),
+            ("time", TimeSpan ts) => ts.ToString(scale == 0 ? @"hh\:mm\:ss" : @"hh\:mm\:ss\." + new string('f', scale), invariant),
+            _ => Convert.ToString(value, invariant) ?? string.Empty
+        };
+    }
+
+    private static int CountDigits(string decimalText)
+    {
+        int digits = 0;
+        foreach (char c in decimalText)
+        {
+            if (char.IsAsciiDigit(c))
+                digits++;
+        }
+        return digits;
+    }
+
+    private static void AddTypedParameter(SqlCommand command, string name, EditRowsColumn column, object? value)
+    {
+        var dbType = MapSqlDbType(column.SqlType);
+        var param = command.Parameters.Add(name, dbType);
+
+        if (value is null)
+        {
+            if (dbType is SqlDbType.Decimal && column.Precision > 0)
+            {
+                param.Precision = column.Precision;
+                param.Scale = column.Scale;
+            }
+            else if (dbType is SqlDbType.NVarChar or SqlDbType.VarChar or SqlDbType.NChar or SqlDbType.Char or SqlDbType.VarBinary or SqlDbType.Binary)
+            {
+                param.Size = -1;
+            }
+            param.Value = DBNull.Value;
+            return;
+        }
+
+        if (value is SqlDecimal sqlDec)
+        {
+            param.Precision = sqlDec.Precision;
+            param.Scale = sqlDec.Scale;
+            param.Value = sqlDec;
+            return;
+        }
+
+        if (value is decimal dec && dbType == SqlDbType.Decimal)
+        {
+            if (column.Precision > 0)
+            {
+                param.Precision = column.Precision;
+                param.Scale = column.Scale;
+            }
+            param.Value = dec;
+            return;
+        }
+
+        if (value is byte[] bytes)
+        {
+            param.Size = bytes.Length == 0 ? -1 : bytes.Length;
+            param.Value = bytes;
+            return;
+        }
+
+        if (dbType is SqlDbType.DateTime2 or SqlDbType.DateTimeOffset or SqlDbType.Time)
+        {
+            param.Scale = column.Scale;
+            param.Value = value;
+            return;
+        }
+
+        if (dbType is SqlDbType.NVarChar or SqlDbType.VarChar or SqlDbType.NChar or SqlDbType.Char)
+        {
+            // Use -1 so SQL Server enforces the column length rather than SqlClient silently truncating.
+            param.Size = -1;
+            param.Value = value;
+            return;
+        }
+
+        param.Value = value;
+    }
+
+    private static SqlDbType MapSqlDbType(string sqlType) => sqlType switch
+    {
+        "bigint" => SqlDbType.BigInt,
+        "binary" => SqlDbType.Binary,
+        "bit" => SqlDbType.Bit,
+        "char" => SqlDbType.Char,
+        "date" => SqlDbType.Date,
+        "datetime" => SqlDbType.DateTime,
+        "datetime2" => SqlDbType.DateTime2,
+        "datetimeoffset" => SqlDbType.DateTimeOffset,
+        "decimal" or "numeric" => SqlDbType.Decimal,
+        "float" => SqlDbType.Float,
+        "image" => SqlDbType.Image,
+        "int" => SqlDbType.Int,
+        "money" => SqlDbType.Money,
+        "nchar" => SqlDbType.NChar,
+        "ntext" => SqlDbType.NText,
+        "nvarchar" or "sysname" => SqlDbType.NVarChar,
+        "real" => SqlDbType.Real,
+        "smalldatetime" => SqlDbType.SmallDateTime,
+        "smallint" => SqlDbType.SmallInt,
+        "smallmoney" => SqlDbType.SmallMoney,
+        "text" => SqlDbType.Text,
+        "time" => SqlDbType.Time,
+        "timestamp" or "rowversion" => SqlDbType.Timestamp,
+        "tinyint" => SqlDbType.TinyInt,
+        "uniqueidentifier" => SqlDbType.UniqueIdentifier,
+        "varbinary" => SqlDbType.VarBinary,
+        "varchar" => SqlDbType.VarChar,
+        "xml" => SqlDbType.Xml,
+        _ => SqlDbType.NVarChar
+    };
+
+    private SqlCommand CreateCommand(string sql, SqlTransaction? transaction = null)
+    {
+        var command = _connection.CreateCommand();
+        command.CommandText = sql;
+        command.Transaction = transaction;
+        if (CommandTimeoutSeconds is { } timeout)
+            command.CommandTimeout = timeout;
+        return command;
+    }
+}
