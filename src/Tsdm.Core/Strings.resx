@@ -494,8 +494,8 @@
     <value>Run this data script outside an existing transaction.</value>
     <comment>SQL error raised before running a generated data-only script in an existing transaction.</comment>
   </data>
-  <data name="GenerateScriptsReplayViewDefinition" xml:space="preserve">
-    <value>Removing rows with this script requires VIEW DEFINITION on the destination database to check all referencing foreign keys.</value>
-    <comment>SQL error raised before deleting rows if the login cannot see all foreign keys in the destination database. VIEW DEFINITION is a SQL Server permission name.</comment>
+  <data name="GenerateScriptsReplayRequiresDbo" xml:space="preserve">
+    <value>Run this script as dbo in the destination database so it can check all referencing foreign keys before removing rows.</value>
+    <comment>SQL error raised before a data-only script removes rows if the effective database user is not dbo. dbo is a built-in SQL Server user name.</comment>
   </data>
 </root>

@@ -209,8 +209,10 @@ None beyond the property grid menu.
    It validates and restores the affected keys before commit, and rolls back when the replacement
    would orphan rows. Per-object files require valid references at the end of each file.
    Replay processes all rows and preserves the caller's `SET ROWCOUNT` setting.
-   The executing login needs permission to alter affected constraints, plus database-level
-   `VIEW DEFINITION` when removing rows. Run these scripts outside an existing transaction.
+   Scripts that remove rows require the effective `dbo` user in the destination database so
+   object-level denials cannot hide incoming foreign keys. The script checks this before opening
+   its transaction. Insert-only scripts require permission to insert rows and alter affected
+   constraints. Run these scripts outside an existing transaction.
    The source warns
    this is unsuitable for large databases; TSDM streams rows to the target and, for
    clipboard/new-window targets, refuses above 50 MB of script with a message to use a file target †.

@@ -311,6 +311,94 @@ public partial class GenerateScriptsReplayTests
         }
     }
 
+    [Theory]
+    [InlineData(GenerateScriptsDropAndCreate.ScriptDropAndCreate, false)]
+    [InlineData(GenerateScriptsDropAndCreate.ScriptDrop, true)]
+    [InlineData(GenerateScriptsDropAndCreate.ScriptCreate, false)]
+    public async Task D38_DataOnlyReplayPreservesRowsWhenAnIncomingForeignKeyIsHidden(
+        GenerateScriptsDropAndCreate mode, bool perObject)
+    {
+        string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
+        Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL fixtures and export MSSQL_SA_PASSWORD.");
+        var cancellation = TestContext.Current.CancellationToken;
+        var profile = CreateProfile(15422);
+        await using var sql = await SqlConnections.OpenAsync(profile, password!, cancellation);
+        string database = $"TsdmD38HiddenKeys{Guid.NewGuid():N}";
+        try
+        {
+            await ExecuteAsync(sql, $"CREATE DATABASE [{database}]", cancellation);
+            sql.ChangeDatabase(database);
+            await ExecuteAsync(sql, """
+                CREATE TABLE dbo.Parent (Id int PRIMARY KEY);
+                CREATE TABLE dbo.Child (ParentId int NOT NULL
+                    CONSTRAINT FK_Child_Parent REFERENCES dbo.Parent(Id) ON DELETE CASCADE);
+                INSERT dbo.Parent VALUES (1);
+                CREATE USER ReplayUser WITHOUT LOGIN;
+                GRANT VIEW DEFINITION TO ReplayUser;
+                GRANT SELECT, INSERT, DELETE ON dbo.Parent TO ReplayUser;
+                DENY VIEW DEFINITION ON dbo.Child TO ReplayUser;
+                """, cancellation);
+
+            var selection = new GenerateScriptsSelectionSnapshot(database, GenerateScriptsSelectionMode.SpecificObjects,
+                [], [new(GenerateScriptsObjectCategory.Tables, "dbo", "Parent")]);
+            var defaults = CreateOptions(selection.Mode);
+            var options = defaults with
+            {
+                Target = perObject ? GenerateScriptsTargetKind.ScriptFile : defaults.Target,
+                FileMode = perObject ? GenerateScriptsFileMode.OneFilePerObject : defaults.FileMode,
+                OutputPath = "scripts",
+                Advanced = defaults.Advanced with
+                {
+                    TypesOfDataToScript = GenerateScriptsDataTypes.DataOnly,
+                    ScriptDropAndCreate = mode,
+                    ScriptUseDatabase = false
+                }
+            };
+            var result = await GenerateAsync(profile, database, password!, selection, options, null, cancellation);
+            Assert.False(result.HasErrors);
+            string script = perObject
+                ? Assert.Single(GenerateScriptsFileTarget.BuildFiles(result, options)).Text
+                : result.ToScript();
+            bool insertOnly = mode == GenerateScriptsDropAndCreate.ScriptCreate;
+            await ExecuteAsync(sql, "INSERT dbo.Parent VALUES (2); INSERT dbo.Child VALUES (2);", cancellation);
+            if (insertOnly)
+                await ExecuteAsync(sql, "DELETE dbo.Parent WHERE Id = 1;", cancellation);
+
+            Assert.Equal(1, await ScalarAsync(sql, "SELECT COUNT(*) FROM sys.foreign_keys", cancellation));
+            await ExecuteAsync(sql, "EXECUTE AS USER = N'ReplayUser';", cancellation);
+            Exception? replayError;
+            try
+            {
+                Assert.Equal(1, await ScalarAsync(sql,
+                    "SELECT HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'VIEW DEFINITION')", cancellation));
+                Assert.Equal(0, await ScalarAsync(sql, "SELECT COUNT(*) FROM sys.foreign_keys", cancellation));
+                replayError = await Record.ExceptionAsync(() => ExecuteScriptAsync(sql, script, cancellation));
+                Assert.Equal(0, await ScalarAsync(sql, "SELECT @@TRANCOUNT", cancellation));
+            }
+            finally
+            {
+                await ExecuteAsync(sql, "REVERT;", CancellationToken.None);
+            }
+
+            Assert.Equal(2, await ScalarAsync(sql, "SELECT ParentId FROM dbo.Child", cancellation));
+            Assert.Equal(2, await ScalarAsync(sql, "SELECT COUNT(*) FROM dbo.Parent", cancellation));
+            Assert.Equal(1, await ScalarAsync(sql,
+                "SELECT COUNT(*) FROM sys.foreign_keys WHERE is_disabled = 0 AND is_not_trusted = 0", cancellation));
+            if (insertOnly)
+                Assert.Null(replayError);
+            else
+            {
+                var sqlError = Assert.IsType<SqlException>(replayError);
+                Assert.Equal(50000, sqlError.Number);
+                Assert.Equal(Localizer.CoreText("GenerateScriptsReplayRequiresDbo"), sqlError.Message);
+            }
+        }
+        finally
+        {
+            await DropDatabaseAsync(sql, database);
+        }
+    }
+
     [Fact]
     public async Task D38_DataOnlyDropAndCreateReplacesRowsAndKeepsExistingSchema()
     {

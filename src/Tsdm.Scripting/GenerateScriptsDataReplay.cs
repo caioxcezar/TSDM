@@ -43,9 +43,10 @@ internal static class GenerateScriptsDataReplay
         var text = new StringBuilder();
         if (removesRows)
         {
-            // Incoming FKs can be owned by unselected tables, including ones otherwise hidden by metadata permissions.
-            text.AppendLine("IF ISNULL(HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'VIEW DEFINITION'), 0) = 0");
-            text.AppendLine(CultureInfo.InvariantCulture, $"    THROW 50000, {Literal(Localizer.CoreText("GenerateScriptsReplayViewDefinition"))}, 1;");
+            // An object-level DENY can hide incoming foreign keys even with database-wide VIEW DEFINITION.
+            // SQL Server bypasses permission checks for the effective dbo user.
+            text.AppendLine("IF ISNULL(DATABASE_PRINCIPAL_ID(), 0) <> ISNULL(DATABASE_PRINCIPAL_ID(N'dbo'), -1)");
+            text.AppendLine(CultureInfo.InvariantCulture, $"    THROW 50000, {Literal(Localizer.CoreText("GenerateScriptsReplayRequiresDbo"))}, 1;");
         }
 
         text.AppendLine("""
