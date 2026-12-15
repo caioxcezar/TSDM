@@ -146,4 +146,143 @@ public class EditRowsIntegrationTests
             await setup.ExecuteAsync($"DROP TABLE IF EXISTS dbo.{escaped};", _ => { }, ct);
         }
     }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task OE007_04_13_WideDecimalPrimaryKeyCaseOnlyConflictAndKeyMovingTrigger(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var explorer = await OpenExplorerAsync(port);
+        await using var setup = await explorer.OpenQuerySessionAsync("tempdb", ct);
+        var suffix = Guid.NewGuid().ToString("N");
+        var wideTable = $"tsdm_widepk_{suffix}";
+        var caseTable = $"tsdm_caseci_{suffix}";
+        var trigTable = $"tsdm_trigpk_{suffix}";
+        var wideEsc = ObjectExplorerCommands.EscapeBracketIdentifier(wideTable);
+        var caseEsc = ObjectExplorerCommands.EscapeBracketIdentifier(caseTable);
+        var trigEsc = ObjectExplorerCommands.EscapeBracketIdentifier(trigTable);
+
+        try
+        {
+            // 1. Wide 28-digit decimal(38,0) PK must stay in the normal UPDATE predicate even though grid displays <Unable to read data>.
+            var createWide = await setup.ExecuteAsync($"""
+                CREATE TABLE dbo.{wideEsc} (
+                    BigId decimal(38,0) NOT NULL PRIMARY KEY,
+                    Name nvarchar(50) NOT NULL
+                );
+                INSERT INTO dbo.{wideEsc} (BigId, Name)
+                VALUES (1234567890123456789012345678, N'Alpha'),
+                       (1234567890123456789012345679, N'Beta');
+                """, _ => { }, ct);
+            Assert.Equal(BatchOutcome.Succeeded, createWide.Outcome);
+
+            await using (var wideSession = await explorer.OpenEditRowsSessionAsync("tempdb", "dbo", wideTable, ct))
+            {
+                Assert.NotNull(wideSession);
+                var wideMeta = await wideSession.LoadMetadataAsync(ct);
+                Assert.Equal([0], wideMeta.KeyColumnIndices);
+                var wideRows = new List<EditRowSnapshot>();
+                await wideSession.LoadRowsAsync(wideMeta, 200, wideRows.Add, ct);
+                Assert.Equal(2, wideRows.Count);
+                Assert.True(wideRows[0].IsCellUnreadable(0));
+
+                // Swap names in another session so row B now has row A's original name.
+                await setup.ExecuteAsync($"""
+                    UPDATE dbo.{wideEsc} SET Name = N'Beta' WHERE BigId = 1234567890123456789012345678;
+                    UPDATE dbo.{wideEsc} SET Name = N'Alpha' WHERE BigId = 1234567890123456789012345679;
+                    """, _ => { }, ct);
+
+                var rowA = Assert.Single(wideRows, r => r.DisplayValues[1] == "Alpha");
+                var swapConflict = await wideSession.UpdateRowAsync(
+                    wideMeta,
+                    rowA,
+                    [new EditRowCellUpdate(1, IsNull: false, "Gamma", "Gamma")],
+                    overwriteConcurrencyConflict: false,
+                    ct);
+                Assert.Equal(EditRowCommitOutcome.ConcurrencyConflict, swapConflict.Outcome);
+                Assert.NotNull(swapConflict.RefreshedRow);
+                Assert.Equal("Beta", swapConflict.RefreshedRow.DisplayValues[1]);
+            }
+
+            // 2. Optimistic concurrency detects case-only string edits under case-insensitive collation without rowversion.
+            var createCase = await setup.ExecuteAsync($"""
+                CREATE TABLE dbo.{caseEsc} (
+                    Id int NOT NULL PRIMARY KEY,
+                    Name nvarchar(50) COLLATE Latin1_General_CI_AS NOT NULL
+                );
+                INSERT INTO dbo.{caseEsc} (Id, Name) VALUES (1, N'Alice');
+                """, _ => { }, ct);
+            Assert.Equal(BatchOutcome.Succeeded, createCase.Outcome);
+
+            await using (var caseSession = await explorer.OpenEditRowsSessionAsync("tempdb", "dbo", caseTable, ct))
+            {
+                Assert.NotNull(caseSession);
+                var caseMeta = await caseSession.LoadMetadataAsync(ct);
+                var caseRows = new List<EditRowSnapshot>();
+                await caseSession.LoadRowsAsync(caseMeta, 200, caseRows.Add, ct);
+
+                await setup.ExecuteAsync($"UPDATE dbo.{caseEsc} SET Name = N'ALICE' WHERE Id = 1;", _ => { }, ct);
+
+                var caseConflict = await caseSession.UpdateRowAsync(
+                    caseMeta,
+                    caseRows[0],
+                    [new EditRowCellUpdate(1, IsNull: false, "Alicia", "Alicia")],
+                    overwriteConcurrencyConflict: false,
+                    ct);
+                Assert.Equal(EditRowCommitOutcome.ConcurrencyConflict, caseConflict.Outcome);
+                Assert.Equal("ALICE", caseConflict.RefreshedRow!.DisplayValues[1]);
+            }
+
+            // 3. AFTER UPDATE trigger that moves the primary key returns Committed with RefreshedRow == null (no stale synthetic row).
+            var createTrig = await setup.ExecuteAsync($"""
+                CREATE TABLE dbo.{trigEsc} (
+                    Id int NOT NULL PRIMARY KEY,
+                    Name nvarchar(50) NOT NULL
+                );
+                INSERT INTO dbo.{trigEsc} (Id, Name) VALUES (1, N'Original');
+                """, _ => { }, ct);
+            Assert.Equal(BatchOutcome.Succeeded, createTrig.Outcome);
+            var addTrig = await setup.ExecuteAsync($"""
+                CREATE TRIGGER dbo.[TR_{trigTable}_MoveKey]
+                ON dbo.{trigEsc}
+                AFTER UPDATE
+                AS
+                BEGIN
+                    SET NOCOUNT ON;
+                    UPDATE t SET Id = t.Id + 100
+                    FROM dbo.{trigEsc} AS t
+                    JOIN inserted AS i ON i.Id = t.Id
+                    WHERE t.Id < 100;
+                END
+                """, _ => { }, ct);
+            Assert.Equal(BatchOutcome.Succeeded, addTrig.Outcome);
+
+            await using (var trigSession = await explorer.OpenEditRowsSessionAsync("tempdb", "dbo", trigTable, ct))
+            {
+                Assert.NotNull(trigSession);
+                var trigMeta = await trigSession.LoadMetadataAsync(ct);
+                var trigRows = new List<EditRowSnapshot>();
+                await trigSession.LoadRowsAsync(trigMeta, 200, trigRows.Add, ct);
+
+                var trigResult = await trigSession.UpdateRowAsync(
+                    trigMeta,
+                    trigRows[0],
+                    [new EditRowCellUpdate(1, IsNull: false, "Moved", "Moved")],
+                    overwriteConcurrencyConflict: false,
+                    ct);
+                Assert.Equal(EditRowCommitOutcome.Committed, trigResult.Outcome);
+                Assert.Null(trigResult.RefreshedRow);
+            }
+        }
+        finally
+        {
+            await setup.ExecuteAsync($"""
+                DROP TABLE IF EXISTS dbo.{wideEsc};
+                DROP TABLE IF EXISTS dbo.{caseEsc};
+                DROP TABLE IF EXISTS dbo.{trigEsc};
+                """, _ => { }, ct);
+        }
+    }
 }

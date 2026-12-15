@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Tsdm.Core;
@@ -172,6 +174,18 @@ internal sealed class EditCellTextDialog : Window
             setNull.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "EditRowsSetNullMenuAction"));
             setNull.Click += (_, _) => Close(new EditCellTextResult(true, true, string.Empty));
             buttons.Children.Add(setNull);
+
+            AddHandler(InputElement.KeyDownEvent, (_, e) =>
+            {
+                if ((e.Key == Key.D0 || e.Key == Key.NumPad0)
+                    && e.KeyModifiers.HasFlag(KeyModifiers.Control)
+                    && !e.KeyModifiers.HasFlag(KeyModifiers.Shift)
+                    && !e.KeyModifiers.HasFlag(KeyModifiers.Alt))
+                {
+                    e.Handled = true;
+                    Close(new EditCellTextResult(true, true, string.Empty));
+                }
+            }, RoutingStrategies.Tunnel);
         }
 
         var ok = new Button { Name = "EditRowsLongTextOk", MinWidth = 84, HorizontalContentAlignment = HorizontalAlignment.Center, IsDefault = true };

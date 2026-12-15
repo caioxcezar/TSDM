@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -417,6 +418,223 @@ public class EditRowsUiTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task OE007_13_ConcurrentDeletionAllowsRefreshToRemoveRowFromGrid()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var fakeSession = new FakeEditRowsSession
+            {
+                OnUpdate = (_, _, _, _) =>
+                    Task.FromResult(EditRowCommitResult.ConcurrencyConflict(currentServerRow: null, rowDeletedOnServer: true))
+            };
+            var server = new FakeEditRowsServerSession(fakeSession);
+            var tab = await OpenEditRowsAsync(window, server);
+            var view = Assert.IsType<EditRowsDocumentView>(tab.Content);
+            await WaitUntilAsync(window, () => view.Rows?.Surface.PlaceholderRow == 3);
+
+            var grid = Assert.IsType<ResultGrid>(view.Rows);
+            grid.Surface.MoveCurrentCell(0, 1);
+            grid.Surface.Focus();
+            PressKey(grid.Surface, Key.F2);
+            Update(window);
+            view.ActiveCellEditor!.Text = "Stale Edit";
+            Update(window);
+
+            PressKey(view.ActiveCellEditor, Key.Down);
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<EditRowConflictDialog>().Any());
+            var dialog = Assert.Single(window.OwnedWindows.OfType<EditRowConflictDialog>());
+            var overwriteButton = Assert.Single(dialog.GetVisualDescendants().OfType<Button>(), b => b.Name == "EditRowsConflictOverwrite");
+            var refreshButton = Assert.Single(dialog.GetVisualDescendants().OfType<Button>(), b => b.Name == "EditRowsConflictRefresh");
+            Assert.False(overwriteButton.IsEnabled);
+            Assert.True(refreshButton.IsEnabled);
+
+            ClickDialogButton(dialog, "EditRowsConflictRefresh");
+            await WaitUntilAsync(window, () => !view.HasPendingRowEdit && grid.RowCount == 2);
+            Assert.Equal(2, view.EditState!.RowCount);
+            Assert.Equal("Keith", view.EditState.GetDisplayRow(0)[1]);
+            Assert.Equal(2, grid.Surface.PlaceholderRow);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OE007_04_CommittedUpdateWithoutRefreshedRowReloadsGridInsteadOfKeepingStaleRow()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            int loadCount = 0;
+            var fakeSession = new FakeEditRowsSession
+            {
+                RowsProvider = () =>
+                {
+                    loadCount++;
+                    return loadCount == 1
+                        ? [
+                            new EditRowSnapshot(["1", "Orlando", "Australia", null, "Orlando (Australia)"], [1, "Orlando", "Australia", null, "Orlando (Australia)"]),
+                            new EditRowSnapshot(["2", "Keith", "India", "keith@example.com", "Keith (India)"], [2, "Keith", "India", "keith@example.com", "Keith (India)"])
+                        ]
+                        : [
+                            new EditRowSnapshot(["100", "Orlando Moved", "Australia", null, "Orlando Moved (Australia)"], [100, "Orlando Moved", "Australia", null, "Orlando Moved (Australia)"]),
+                            new EditRowSnapshot(["2", "Keith", "India", "keith@example.com", "Keith (India)"], [2, "Keith", "India", "keith@example.com", "Keith (India)"])
+                        ];
+                },
+                OnUpdate = (_, _, _, _) => Task.FromResult(EditRowCommitResult.Committed(refreshedRow: null))
+            };
+            var server = new FakeEditRowsServerSession(fakeSession);
+            var tab = await OpenEditRowsAsync(window, server);
+            var view = Assert.IsType<EditRowsDocumentView>(tab.Content);
+            await WaitUntilAsync(window, () => view.Rows?.Surface.PlaceholderRow == 2);
+
+            var grid = Assert.IsType<ResultGrid>(view.Rows);
+            grid.Surface.MoveCurrentCell(0, 1);
+            grid.Surface.Focus();
+            PressKey(grid.Surface, Key.F2);
+            Update(window);
+            view.ActiveCellEditor!.Text = "Orlando Moved";
+            Update(window);
+
+            PressKey(view.ActiveCellEditor, Key.Down);
+            await WaitUntilAsync(window, () => loadCount == 2 && !view.HasPendingRowEdit && view.EditState?.GetDisplayRow(0)[0] == "100");
+            Assert.Equal("100", view.EditState!.GetDisplayRow(0)[0]);
+            Assert.Equal("Orlando Moved", view.EditState.GetDisplayRow(0)[1]);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OE007_04_SelectionPathsCommitPendingRowEditBeforeLeavingRow()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var fakeSession = new FakeEditRowsSession();
+            var server = new FakeEditRowsServerSession(fakeSession);
+            var tab = await OpenEditRowsAsync(window, server);
+            var view = Assert.IsType<EditRowsDocumentView>(tab.Content);
+            await WaitUntilAsync(window, () => view.Rows?.Surface.PlaceholderRow == 3);
+
+            var grid = Assert.IsType<ResultGrid>(view.Rows);
+            // 1. Keyboard range extension (Shift+Down) from row 1 to row 2 triggers commit.
+            grid.Surface.MoveCurrentCell(1, 1);
+            grid.Surface.Focus();
+            PressKey(grid.Surface, Key.F2);
+            Update(window);
+            view.ActiveCellEditor!.Text = "Keith Extended";
+            Update(window);
+            grid.Surface.MoveSelectionBy(1, 0, extend: true);
+            await WaitUntilAsync(window, () => fakeSession.UpdateCalls.Count == 1 && !view.HasPendingRowEdit);
+
+            // 2. SelectAll from row 2 triggers commit before moving to row 0.
+            grid.Surface.MoveCurrentCell(2, 1);
+            PressKey(grid.Surface, Key.F2);
+            Update(window);
+            view.ActiveCellEditor!.Text = "Donna SelectAll";
+            Update(window);
+            grid.Surface.SelectAll();
+            await WaitUntilAsync(window, () => fakeSession.UpdateCalls.Count == 2 && !view.HasPendingRowEdit);
+
+            // 3. SelectCurrentColumn from row 1 triggers commit before resetting to row 0.
+            grid.Surface.MoveCurrentCell(1, 1);
+            PressKey(grid.Surface, Key.F2);
+            Update(window);
+            view.ActiveCellEditor!.Text = "Keith Column";
+            Update(window);
+            grid.Surface.SelectCurrentColumn();
+            await WaitUntilAsync(window, () => fakeSession.UpdateCalls.Count == 3 && !view.HasPendingRowEdit);
+
+            // 4. Right-clicking an unselected cell in row 2 while editing row 1 triggers commit instead of advancing with stale edit.
+            grid.Surface.MoveCurrentCell(1, 1);
+            PressKey(grid.Surface, Key.F2);
+            Update(window);
+            view.ActiveCellEditor!.Text = "Keith RightClick";
+            Update(window);
+            var row2Cell = grid.Surface.GetCellBounds(2, 1);
+            Assert.NotNull(row2Cell);
+            var row2Point = grid.Surface.TranslatePoint(row2Cell.Value.Center, window);
+            Assert.NotNull(row2Point);
+            window.MouseDown(row2Point.Value, MouseButton.Right);
+            window.MouseUp(row2Point.Value, MouseButton.Right);
+            await WaitUntilAsync(window, () => fakeSession.UpdateCalls.Count == 4 && !view.HasPendingRowEdit && grid.Surface.CurrentCell?.Row == 2);
+
+            // 5. Clicking a column header while editing row 2 triggers commit before selecting the column from row 0.
+            PressKey(grid.Surface, Key.F2);
+            Update(window);
+            view.ActiveCellEditor!.Text = "Donna HeaderClick";
+            Update(window);
+            var headerPoint = grid.Surface.TranslatePoint(new Point(row2Cell.Value.Center.X, 5), window);
+            Assert.NotNull(headerPoint);
+            window.MouseDown(headerPoint.Value, MouseButton.Left);
+            window.MouseUp(headerPoint.Value, MouseButton.Left);
+            await WaitUntilAsync(window, () => fakeSession.UpdateCalls.Count == 5 && !view.HasPendingRowEdit);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OE007_08_10_LongTextPopupOpensOnTypingAndSupportsCtrl0ForNull()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var longText = new string('x', EditRowValueParser.PopupEditorLengthThreshold + 1);
+            var fakeSession = new FakeEditRowsSession
+            {
+                RowsProvider = () =>
+                [
+                    new EditRowSnapshot(["1", "Orlando", longText, null, "Orlando"], [1, "Orlando", longText, null, "Orlando"]),
+                    new EditRowSnapshot(["2", "Keith", "India", "keith@example.com", "Keith (India)"], [2, "Keith", "India", "keith@example.com", "Keith (India)"])
+                ]
+            };
+            var server = new FakeEditRowsServerSession(fakeSession);
+            var tab = await OpenEditRowsAsync(window, server);
+            var view = Assert.IsType<EditRowsDocumentView>(tab.Content);
+            await WaitUntilAsync(window, () => view.Rows?.Surface.PlaceholderRow == 2);
+
+            var grid = Assert.IsType<ResultGrid>(view.Rows);
+            grid.Surface.MoveCurrentCell(0, 2);
+            grid.Surface.Focus();
+
+            // Typing on a >256-char cell opens the popup editor with the typed text.
+            grid.Surface.RaiseEvent(new TextInputEventArgs { Text = "Z", RoutedEvent = InputElement.TextInputEvent });
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<EditCellTextDialog>().Any());
+            var typedDialog = Assert.Single(window.OwnedWindows.OfType<EditCellTextDialog>());
+            var editor = FindControl<TextBox>(typedDialog, "EditRowsLongTextEditor");
+            Assert.Equal("Z", editor.Text);
+            ClickDialogButton(typedDialog, "EditRowsLongTextCancel");
+            await WaitUntilAsync(window, () => !window.OwnedWindows.OfType<EditCellTextDialog>().Any());
+            Assert.False(view.HasPendingRowEdit);
+
+            // Opening with F2 and pressing Ctrl+0 inside the popup sets the nullable cell to NULL.
+            PressKey(grid.Surface, Key.F2);
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<EditCellTextDialog>().Any());
+            var f2Dialog = Assert.Single(window.OwnedWindows.OfType<EditCellTextDialog>());
+            PressKey(f2Dialog, Key.D0, KeyModifiers.Control);
+            await WaitUntilAsync(window, () => !window.OwnedWindows.OfType<EditCellTextDialog>().Any());
+            Assert.True(view.HasPendingRowEdit);
+            Assert.Null(view.EditState!.GetDisplayRow(0)[2]);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private static async Task<Document> OpenEditRowsAsync(MainWindow window, FakeEditRowsServerSession server)
     {
         var (root, _) = window.Explorer.ConnectServer(server);
@@ -483,6 +701,7 @@ public class EditRowsUiTests
     {
         public int? CommandTimeoutSeconds { get; set; }
         public List<UpdateCall> UpdateCalls { get; } = [];
+        public Func<IReadOnlyList<EditRowSnapshot>>? RowsProvider { get; init; }
         public Func<EditRowsTableMetadata, EditRowSnapshot, IReadOnlyList<EditRowCellUpdate>, bool, Task<EditRowCommitResult>>? OnUpdate { get; init; }
 
         public Task<EditRowsTableMetadata> LoadMetadataAsync(CancellationToken cancellationToken = default) =>
@@ -504,6 +723,12 @@ public class EditRowsUiTests
             Action<EditRowSnapshot> onRow,
             CancellationToken cancellationToken = default)
         {
+            if (RowsProvider != null)
+            {
+                foreach (var row in RowsProvider())
+                    onRow(row);
+                return Task.CompletedTask;
+            }
             onRow(new EditRowSnapshot(
                 ["1", "Orlando", "Australia", null, "Orlando (Australia)"],
                 [1, "Orlando", "Australia", null, "Orlando (Australia)"]));

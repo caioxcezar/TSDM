@@ -294,6 +294,7 @@ internal sealed class EditRowsDocumentView : DockPanel
         }
 
         _isCommitting = true;
+        bool reloadAfterCommit = false;
         try
         {
             bool overwrite = false;
@@ -323,11 +324,16 @@ internal sealed class EditRowsDocumentView : DockPanel
                         if (result.RefreshedRow is { } committedRow)
                         {
                             var localized = LocalizeSnapshot(_state.Metadata, committedRow, binaryText, unableToReadText);
-                            _state.ApplyCommittedRow(rowIndex, localized);
+                            lock (_stateSync)
+                                _state.ApplyCommittedRow(rowIndex, localized);
                         }
                         else
                         {
-                            _state.DiscardPendingRowEdit();
+                            // Committed on the server, but the row could not be re-read at the expected key
+                            // (e.g., an AFTER UPDATE trigger changed the key). Clear pending state and reload.
+                            lock (_stateSync)
+                                _state.DiscardPendingRowEdit();
+                            reloadAfterCommit = true;
                         }
                         _editorDirty = false;
                         SetStatus("EditRowsRowCommitted");
@@ -359,22 +365,39 @@ internal sealed class EditRowsDocumentView : DockPanel
                     case EditRowCommitOutcome.ConcurrencyConflict:
                         var choice = await ShowConflictDialogAsync(
                             canOverwrite: !result.RowDeletedOnServer && _state.Metadata.HasKey,
-                            canRefresh: result.RefreshedRow != null,
+                            canRefresh: result.RefreshedRow != null || result.RowDeletedOnServer,
                             rowDeleted: result.RowDeletedOnServer);
                         if (choice == EditRowConflictChoice.Overwrite && !result.RowDeletedOnServer && _state.Metadata.HasKey)
                         {
                             overwrite = true;
                             continue;
                         }
-                        if (choice == EditRowConflictChoice.Refresh && result.RefreshedRow is { } serverRow)
+                        if (choice == EditRowConflictChoice.Refresh)
                         {
-                            var localized = LocalizeSnapshot(_state.Metadata, serverRow, binaryText, unableToReadText);
-                            _state.ApplyRefreshedRow(rowIndex, localized);
-                            _editorDirty = false;
-                            SetStatus(null);
-                            SyncModified();
-                            Rows?.Surface.InvalidateVisual();
-                            return true;
+                            if (result.RefreshedRow is { } serverRow)
+                            {
+                                var localized = LocalizeSnapshot(_state.Metadata, serverRow, binaryText, unableToReadText);
+                                lock (_stateSync)
+                                    _state.ApplyRefreshedRow(rowIndex, localized);
+                                _editorDirty = false;
+                                SetStatus(null);
+                                SyncModified();
+                                Rows?.Surface.InvalidateVisual();
+                                return true;
+                            }
+                            if (result.RowDeletedOnServer)
+                            {
+                                lock (_stateSync)
+                                    _state.RemoveRow(rowIndex);
+                                _editorDirty = false;
+                                SetStatus(null);
+                                Rows?.Refresh(showPlaceholder: true);
+                                _rowCount = Rows?.RowCount ?? _state.RowCount;
+                                UpdateNavigation();
+                                SyncModified();
+                                Rows?.Surface.InvalidateVisual();
+                                return true;
+                            }
                         }
                         // Keep Editing: leave pending edits intact and remain on the row.
                         Rows?.Surface.InvalidateVisual();
@@ -390,6 +413,12 @@ internal sealed class EditRowsDocumentView : DockPanel
         {
             _isCommitting = false;
             SyncModified();
+            if (reloadAfterCommit && !_closed && _server != null && _database != null && _fallbackSql != null)
+            {
+                await LoadAsync(_server, _database, _schema, _table, _fallbackSql);
+                if (!_closed && _statusKey == null)
+                    SetStatus("EditRowsRowCommitted");
+            }
         }
     }
 
@@ -473,7 +502,11 @@ internal sealed class EditRowsDocumentView : DockPanel
             Func<int, IReadOnlyList<string?>>? readOverride = rows.State is { } state
                 ? rowIndex => ReadStateDisplayRow(state, rowIndex)
                 : null;
-            Rows = new ResultGrid(_language, rows.Columns, rows.Store, settings: _settings, editRows: true, readRowOverride: readOverride);
+            Func<int>? rowCountOverride = rows.State is { } countState
+                ? () => ReadStateRowCount(countState)
+                : null;
+            Rows = new ResultGrid(_language, rows.Columns, rows.Store, settings: _settings, editRows: true,
+                readRowOverride: readOverride, rowCountOverride: rowCountOverride);
             Rows.SelectionChanged += (_, _) =>
             {
                 UpdateNavigation();
@@ -492,6 +525,12 @@ internal sealed class EditRowsDocumentView : DockPanel
     {
         lock (_stateSync)
             return state.GetDisplayRow(rowIndex);
+    }
+
+    private int ReadStateRowCount(EditRowsState state)
+    {
+        lock (_stateSync)
+            return state.RowCount;
     }
 
     private void WireEditGridEvents(ResultGrid grid)
@@ -542,10 +581,14 @@ internal sealed class EditRowsDocumentView : DockPanel
 
     private async Task CommitAndMoveAsync(int targetRow, int targetColumn)
     {
+        int? editingRow = _state?.EditingRowIndex;
+        int previousRowCount = _rowCount;
         if (!await CommitPendingEditAsync() || _closed || Rows is not { } grid)
             return;
         if (_rowCount == 0)
             return;
+        if (_rowCount < previousRowCount && editingRow.HasValue && editingRow.Value < targetRow)
+            targetRow--;
         grid.Surface.MoveCurrentCell(Math.Clamp(targetRow, 0, _rowCount - 1),
             Math.Clamp(targetColumn, 0, Math.Max(0, grid.Columns.Count - 1)));
         grid.Surface.Focus();
@@ -572,9 +615,9 @@ internal sealed class EditRowsDocumentView : DockPanel
         }
 
         string? currentText = _state.GetCellDisplayText(cell.Row, cell.Column);
-        if (initialTypedText == null && EditRowValueParser.RequiresPopupEditor(currentText))
+        if (EditRowValueParser.RequiresPopupEditor(currentText) || EditRowValueParser.RequiresPopupEditor(initialTypedText))
         {
-            _ = EditCellInPopupAsync(cell, currentText);
+            _ = EditCellInPopupAsync(cell, initialTypedText ?? currentText);
             return;
         }
 

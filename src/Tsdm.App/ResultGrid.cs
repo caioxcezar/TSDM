@@ -43,6 +43,7 @@ internal sealed class ResultGrid : Grid, IDisposable
     private readonly bool _jsonInTextAsLink;
     private readonly bool _editRows;
     private readonly Func<int, IReadOnlyList<string?>> _readRow;
+    private readonly Func<int>? _rowCountOverride;
     private readonly Dictionary<string, bool> _jsonValues = new(StringComparer.Ordinal);
     private Func<ResultGrid, Task<bool>>? _saveExport;
     private Func<ResultGrid, bool>? _canSaveExport;
@@ -59,13 +60,14 @@ internal sealed class ResultGrid : Grid, IDisposable
     public ResultGrid(Localizer language, IReadOnlyList<ResultColumn> columns, ResultRowStore store,
         bool jsonInTextAsLink = true, bool retainLineBreaksOnCopy = false, bool quoteCsvOnSave = true,
         SettingsStore? settings = null, int zoomPercent = GridZoom.DefaultPercent, bool editRows = false,
-        Func<int, IReadOnlyList<string?>>? readRowOverride = null)
+        Func<int, IReadOnlyList<string?>>? readRowOverride = null, Func<int>? rowCountOverride = null)
     {
         _language = language;
         _settings = settings;
         _zoomPercent = GridZoom.Clamp(zoomPercent);
         Store = store;
         _readRow = readRowOverride ?? store.Read;
+        _rowCountOverride = rowCountOverride;
         _columns = columns;
         Columns = [.. columns.Select(column => column.Name)];
         _jsonInTextAsLink = jsonInTextAsLink;
@@ -373,7 +375,7 @@ internal sealed class ResultGrid : Grid, IDisposable
     {
         if (_disposed)
             return;
-        int count = Store.Count;
+        int count = _rowCountOverride?.Invoke() ?? Store.Count;
         if (count == Surface.RowCount && showPlaceholder == Surface.PlaceholderRow.HasValue)
             return;
         FitColumns(remeasure: false, count);
@@ -594,6 +596,8 @@ internal sealed class ResultGrid : Grid, IDisposable
         }
         double maxTextWidth = _layout.EffectiveMaxInitialColumnWidth - _layout.EffectiveCellPadding;
         int rows = Math.Min(rowCount, ResultGridLayout.FitRows);
+        if (_fittedRows > rows)
+            _fittedRows = rows;
         for (int row = _fittedRows; row < rows; row++)
         {
             var cells = _readRow(row);

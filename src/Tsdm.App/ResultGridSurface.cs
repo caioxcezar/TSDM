@@ -424,7 +424,7 @@ internal sealed class ResultGridSurface : Control
             return;
         int targetRow = Math.Clamp(row, 0, RowCount - 1);
         int targetColumn = Math.Clamp(column, 0, Layout.ColumnCount - 1);
-        if (!extend && InterceptMoveCurrentCell?.Invoke(targetRow, targetColumn) == true)
+        if (InterceptMoveCurrentCell?.Invoke(targetRow, targetColumn) == true)
             return;
         Selection.MoveTo(targetRow, targetColumn, extend);
         ScrollCellIntoView(Selection.ActiveCell ?? Selection.FocusCell);
@@ -437,7 +437,7 @@ internal sealed class ResultGridSurface : Control
     {
         if (RowCount == 0 || Layout.ColumnCount == 0)
             return;
-        if (!extend && InterceptMoveCurrentCell != null && (Selection.ActiveCell ?? CurrentCell) is { } origin)
+        if (InterceptMoveCurrentCell != null && (Selection.ActiveCell ?? CurrentCell) is { } origin)
         {
             int targetRow = Math.Clamp(origin.Row + rowDelta, 0, RowCount - 1);
             int targetColumn = Math.Clamp(origin.Column + columnDelta, 0, Layout.ColumnCount - 1);
@@ -455,6 +455,8 @@ internal sealed class ResultGridSurface : Control
     {
         if (RowCount == 0 || Layout.ColumnCount == 0)
             return;
+        if (_editRows && InterceptMoveCurrentCell?.Invoke(0, 0) == true)
+            return;
         Selection.SelectAll();
         InvalidateVisual();
         SelectionChanged?.Invoke(this, EventArgs.Empty);
@@ -464,6 +466,9 @@ internal sealed class ResultGridSurface : Control
     public void SelectCurrentColumn()
     {
         if (RowCount == 0 || Layout.ColumnCount == 0)
+            return;
+        int column = (Selection.ActiveCell ?? CurrentCell)?.Column ?? 0;
+        if (_editRows && InterceptMoveCurrentCell?.Invoke(0, column) == true)
             return;
         Selection.SelectCurrentColumn();
         InvalidateVisual();
@@ -563,6 +568,11 @@ internal sealed class ResultGridSurface : Control
             }
             else if (target.Row == -1)
             {
+                if (_editRows && InterceptMoveCurrentCell?.Invoke(0, target.Column) == true)
+                {
+                    e.Handled = true;
+                    return;
+                }
                 Selection.SelectColumn(target.Column, extend: shift, add: control);
                 _drag = (e.Pointer, DragMode.Columns);
                 e.Pointer.Capture(this);
@@ -608,6 +618,11 @@ internal sealed class ResultGridSurface : Control
         else if (properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed
             && hit is { Row: >= 0, Column: >= 0 } rightHit && !Selection.IsSelected(rightHit))
         {
+            if (_editRows && InterceptMoveCurrentCell?.Invoke(rightHit.Row, rightHit.Column) == true)
+            {
+                e.Handled = true;
+                return;
+            }
             Selection.SelectCell(rightHit.Row, rightHit.Column);
             ScrollCellIntoView(rightHit);
             InvalidateVisual();
@@ -666,6 +681,13 @@ internal sealed class ResultGridSurface : Control
                         int column = Layout.ClampedColumnAt(point.X, _horizontalOffset);
                         if (row >= 0 && column >= 0)
                         {
+                            if (_editRows && InterceptMoveCurrentCell?.Invoke(row, column) == true)
+                            {
+                                _drag = null;
+                                e.Pointer.Capture(null);
+                                e.Handled = true;
+                                return;
+                            }
                             var cell = new GridCell(row, column);
                             if (_pressedLink is { } link && link != cell)
                                 _pressedLink = null;
@@ -691,6 +713,13 @@ internal sealed class ResultGridSurface : Control
                         int row = Layout.ClampedRowAt(point.Y, _firstRow, RowCount);
                         if (row >= 0)
                         {
+                            if (_editRows && InterceptMoveCurrentCell?.Invoke(row, CurrentCell?.Column ?? 0) == true)
+                            {
+                                _drag = null;
+                                e.Pointer.Capture(null);
+                                e.Handled = true;
+                                return;
+                            }
                             Selection.DragToRow(row);
                             SetOffsets(Layout.ScrollRowIntoView(row, _firstRow, Bounds.Height), _horizontalOffset);
                             InvalidateVisual();

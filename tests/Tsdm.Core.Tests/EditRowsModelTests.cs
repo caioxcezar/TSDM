@@ -182,4 +182,58 @@ public class EditRowsModelTests
         Assert.True(EditRowValueParser.RequiresPopupEditor("line1\nline2"));
         Assert.True(EditRowValueParser.RequiresPopupEditor("line1\r\nline2"));
     }
+
+    [Fact]
+    public void OE007_08_NumericParserRespectsDisplayCultureWithoutGroupingCorruption()
+    {
+        var ptBr = CultureInfo.GetCultureInfo("pt-BR");
+        var enUs = CultureInfo.GetCultureInfo("en-US");
+
+        var floatCol = new EditRowsColumn("Score", "float", IsNullable: true);
+        Assert.True(EditRowValueParser.TryParse(floatCol, isNull: false, "12,5", out var ptFloat, out _, ptBr));
+        Assert.Equal(12.5d, ptFloat);
+        Assert.True(EditRowValueParser.TryParse(floatCol, isNull: false, "12.5", out var ptInvariantFloat, out _, ptBr));
+        Assert.Equal(12.5d, ptInvariantFloat);
+        Assert.False(EditRowValueParser.TryParse(floatCol, isNull: false, "12,5", out _, out _, enUs));
+
+        var realCol = new EditRowsColumn("Ratio", "real", IsNullable: true);
+        Assert.True(EditRowValueParser.TryParse(realCol, isNull: false, "12,5", out var ptReal, out _, ptBr));
+        Assert.Equal(12.5f, ptReal);
+
+        var decimalCol = new EditRowsColumn("Amount", "decimal", IsNullable: true, Precision: 18, Scale: 2);
+        Assert.True(EditRowValueParser.TryParse(decimalCol, isNull: false, "12,5", out var ptDecimal, out _, ptBr));
+        Assert.Equal(12.5m, ptDecimal);
+        Assert.False(EditRowValueParser.TryParse(decimalCol, isNull: false, "12,5", out _, out _, enUs));
+
+        var moneyCol = new EditRowsColumn("Price", "money", IsNullable: true);
+        Assert.True(EditRowValueParser.TryParse(moneyCol, isNull: false, "12,50", out var ptMoney, out _, ptBr));
+        Assert.Equal(12.50m, ptMoney);
+        Assert.True(EditRowValueParser.TryParse(moneyCol, isNull: false, "12.50", out var ptInvariantMoney, out _, ptBr));
+        Assert.Equal(12.50m, ptInvariantMoney);
+    }
+
+    [Fact]
+    public void OE007_13_RemoveRowReconcilesDeletedRowAndClearsPendingEdit()
+    {
+        var state = CreateState();
+        Assert.True(state.SetCellText(0, 1, "Pending"));
+        Assert.True(state.HasPendingRowEdit);
+
+        state.RemoveRow(0);
+
+        Assert.Equal(1, state.RowCount);
+        Assert.False(state.HasPendingRowEdit);
+        Assert.Null(state.EditingRowIndex);
+        Assert.Equal("Keith", state.GetDisplayRow(0)[1]);
+    }
+
+    [Fact]
+    public void OE007_08_ValidationAndDataMessagesUseCoreResX()
+    {
+        var column = new EditRowsColumn("Score", "float", IsNullable: true);
+        Assert.False(EditRowValueParser.TryParse(column, isNull: false, "abc", out _, out var error, CultureInfo.InvariantCulture));
+        Assert.Equal(Localizer.CoreText("EditRowsInvalidValue", "abc", "Score", "float"), error);
+        Assert.False(string.IsNullOrWhiteSpace(Localizer.CoreStrings.GetString("EditRowsRowNotUniquelyIdentified", CultureInfo.InvariantCulture)));
+        Assert.False(string.IsNullOrWhiteSpace(Localizer.CoreStrings.GetString("EditRowsObjectNotReadable", CultureInfo.InvariantCulture)));
+    }
 }

@@ -25,7 +25,8 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
         await using var command = CreateCommand("""
             DECLARE @objectId int = OBJECT_ID(QUOTENAME(@schema) + N'.' + QUOTENAME(@table));
 
-            SELECT c.name,
+            SELECT c.column_id,
+                   c.name,
                    COALESCE(sysType.name, userType.name) AS system_type_name,
                    c.is_nullable,
                    c.is_identity,
@@ -43,16 +44,13 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
             SELECT i.index_id,
                    i.is_primary_key,
                    ic.key_ordinal,
-                   c.name
+                   ic.column_id
             FROM sys.indexes AS i
             JOIN sys.index_columns AS ic
               ON ic.object_id = i.object_id
              AND ic.index_id = i.index_id
              AND ic.is_included_column = 0
              AND ic.key_ordinal > 0
-            JOIN sys.columns AS c
-              ON c.object_id = ic.object_id
-             AND c.column_id = ic.column_id
             WHERE i.object_id = @objectId
               AND i.is_disabled = 0
               AND i.is_hypothetical = 0
@@ -64,26 +62,27 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
         command.Parameters.Add("@table", SqlDbType.NVarChar, 128).Value = _tableName;
 
         var columns = new List<EditRowsColumn>();
-        var columnIndexByName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var columnIndexById = new Dictionary<int, int>();
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            var name = reader.GetString(0);
-            var sqlType = SqlDisplayValue.TypeName(reader.GetString(1)).ToLowerInvariant();
-            bool isNullable = reader.GetBoolean(2);
-            bool isIdentity = reader.GetBoolean(3);
-            bool isComputed = reader.GetBoolean(4);
-            bool isGenerated = reader.GetByte(5) != 0;
-            int maxLength = reader.GetInt16(6);
-            byte precision = reader.GetByte(7);
-            byte scale = reader.GetByte(8);
-            columnIndexByName[name] = columns.Count;
+            int columnId = reader.GetInt32(0);
+            var name = reader.GetString(1);
+            var sqlType = SqlDisplayValue.TypeName(reader.GetString(2)).ToLowerInvariant();
+            bool isNullable = reader.GetBoolean(3);
+            bool isIdentity = reader.GetBoolean(4);
+            bool isComputed = reader.GetBoolean(5);
+            bool isGenerated = reader.GetByte(6) != 0;
+            int maxLength = reader.GetInt16(7);
+            byte precision = reader.GetByte(8);
+            byte scale = reader.GetByte(9);
+            columnIndexById[columnId] = columns.Count;
             columns.Add(new EditRowsColumn(name, sqlType, isNullable, isIdentity, isComputed, isGenerated, maxLength, precision, scale));
         }
 
         if (columns.Count == 0)
-            throw new InvalidOperationException($"Object '{_schemaName}.{_tableName}' was not found or has no readable columns.");
+            throw new InvalidOperationException(Localizer.CoreText("EditRowsObjectNotReadable", _schemaName, _tableName));
 
         var indexes = new List<(int IndexId, bool IsPrimaryKey, List<int> ColumnIndices)>();
         if (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false))
@@ -92,8 +91,8 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
             {
                 int indexId = reader.GetInt32(0);
                 bool isPk = reader.GetBoolean(1);
-                string colName = reader.GetString(3);
-                if (!columnIndexByName.TryGetValue(colName, out int colIdx))
+                int columnId = reader.GetInt32(3);
+                if (!columnIndexById.TryGetValue(columnId, out int colIdx))
                     continue;
 
                 if (indexes.Count == 0 || indexes[^1].IndexId != indexId)
@@ -142,6 +141,7 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
         var tableRef = FormatTableReference(metadata);
         await using var transaction = (SqlTransaction)await _connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         int affected;
+        EditRowSnapshot? refreshed = null;
         try
         {
             await using var command = CreateCommand(string.Empty, transaction);
@@ -167,10 +167,17 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
             if (predicateColumns.Count == 0)
             {
                 await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
-                return EditRowCommitResult.ServerError("The row cannot be uniquely identified for update.");
+                return EditRowCommitResult.ServerError(Localizer.CoreText("EditRowsRowNotUniquelyIdentified"));
             }
 
-            AppendWherePredicate(sql, command, metadata, predicateColumns, originalRow.OriginalValues, "orig");
+            AppendWherePredicate(
+                sql,
+                command,
+                metadata,
+                predicateColumns,
+                originalRow.OriginalValues,
+                "orig",
+                exactStringMatch: !overwriteConcurrencyConflict);
             sql.Append("; SELECT @@ROWCOUNT;");
             command.CommandText = sql.ToString();
 
@@ -179,6 +186,26 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
 
             if (affected == 1)
             {
+                // Re-read inside the transaction before committing so defaults, computed columns,
+                // triggers, and rowversion are captured atomically and a re-read error rolls back.
+                var updatedValues = originalRow.OriginalValues.ToArray();
+                foreach (var change in changes)
+                    updatedValues[change.ColumnIndex] = change.IsNull ? null : change.Value;
+
+                var lookupColumns = metadata.HasKey
+                    ? metadata.KeyColumnIndices
+                    : GetComparableColumnIndices(metadata, originalRow);
+                if (lookupColumns.Count > 0)
+                {
+                    refreshed = await ReadRowByColumnsAsync(
+                        metadata,
+                        lookupColumns,
+                        updatedValues,
+                        cancellationToken,
+                        transaction,
+                        exactStringMatch: !metadata.HasKey).ConfigureAwait(false);
+                }
+
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
             else
@@ -212,24 +239,7 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
             return EditRowCommitResult.ConcurrencyConflict(null, rowDeletedOnServer: true);
         }
 
-        // Re-read the committed row from the server to pick up defaults, computed columns, triggers, and rowversion (OE-007 §7.4).
-        var updatedValues = originalRow.OriginalValues.ToArray();
-        var updatedDisplay = originalRow.DisplayValues.ToArray();
-        foreach (var change in changes)
-        {
-            updatedValues[change.ColumnIndex] = change.IsNull ? null : change.Value;
-            updatedDisplay[change.ColumnIndex] = change.IsNull ? null : change.RawText;
-        }
-
-        var lookupColumns = metadata.HasKey
-            ? metadata.KeyColumnIndices
-            : GetComparableColumnIndices(metadata, originalRow);
-        var refreshed = lookupColumns.Count > 0
-            ? await ReadRowByColumnsAsync(metadata, lookupColumns, updatedValues, cancellationToken).ConfigureAwait(false)
-            : null;
-
-        return EditRowCommitResult.Committed(
-            refreshed ?? new EditRowSnapshot(updatedDisplay, updatedValues, originalRow.UnreadableColumns));
+        return EditRowCommitResult.Committed(refreshed);
     }
 
     public async ValueTask DisposeAsync()
@@ -244,12 +254,14 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
         EditRowsTableMetadata metadata,
         IReadOnlyList<int> matchColumns,
         IReadOnlyList<object?> matchValues,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        SqlTransaction? transaction = null,
+        bool exactStringMatch = false)
     {
         var sql = new StringBuilder(BuildSelectSql(metadata, topLimit: 1));
         sql.Append(" WHERE ");
-        await using var command = CreateCommand(string.Empty);
-        AppendWherePredicate(sql, command, metadata, matchColumns, matchValues, "k");
+        await using var command = CreateCommand(string.Empty, transaction);
+        AppendWherePredicate(sql, command, metadata, matchColumns, matchValues, "k", exactStringMatch);
         command.CommandText = sql.ToString();
 
         await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false);
@@ -303,7 +315,7 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
         var list = new List<int>(metadata.Columns.Count);
         for (int i = 0; i < metadata.Columns.Count; i++)
         {
-            if (metadata.Columns[i].IsComparable && !row.IsCellUnreadable(i))
+            if (metadata.Columns[i].IsComparable && (!row.IsCellUnreadable(i) || row.OriginalValues[i] is SqlDecimal))
                 list.Add(i);
         }
         return list;
@@ -315,7 +327,8 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
         EditRowsTableMetadata metadata,
         IReadOnlyList<int> columnIndices,
         IReadOnlyList<object?> values,
-        string prefix)
+        string prefix,
+        bool exactStringMatch = false)
     {
         for (int i = 0; i < columnIndices.Count; i++)
         {
@@ -332,7 +345,17 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
             else
             {
                 string paramName = FormattableString.Invariant($"@{prefix}_{i}");
-                sql.Append('(').Append(escaped).Append(" = ").Append(paramName).Append(')');
+                if (exactStringMatch && column.IsComparableString)
+                {
+                    sql.Append('(').Append(escaped).Append(" = ").Append(paramName)
+                        .Append(" AND CAST(CAST(").Append(escaped)
+                        .Append(" AS nvarchar(max)) AS varbinary(max)) = CAST(CAST(")
+                        .Append(paramName).Append(" AS nvarchar(max)) AS varbinary(max)))");
+                }
+                else
+                {
+                    sql.Append('(').Append(escaped).Append(" = ").Append(paramName).Append(')');
+                }
                 AddTypedParameter(command, paramName, column, value);
             }
         }

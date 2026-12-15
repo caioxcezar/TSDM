@@ -474,4 +474,16 @@
     <value>The selected securable changed on the server. Reopen Login Properties to refresh its securables.</value>
     <comment>SQL error raised when a target securable changed since permissions were loaded.</comment>
   </data>
+  <data name="EditRowsInvalidValue" xml:space="preserve">
+    <value>The value '{0}' is not valid for column '{1}' ({2}).</value>
+    <comment>Validation error when an entered value cannot be parsed for a column's SQL type in Edit Top Rows (OE-007 §7.8). {0} is the entered value, {1} is the column name, and {2} is the SQL type name.</comment>
+  </data>
+  <data name="EditRowsRowNotUniquelyIdentified" xml:space="preserve">
+    <value>The row cannot be uniquely identified for update.</value>
+    <comment>Error when a table row has no comparable columns to build an UPDATE predicate in Edit Top Rows (OE-007 §7.9).</comment>
+  </data>
+  <data name="EditRowsObjectNotReadable" xml:space="preserve">
+    <value>Object '{0}.{1}' was not found or has no readable columns.</value>
+    <comment>Error when Edit Top Rows cannot find the target table or view, or it has no readable columns (OE-007). {0} is the schema name and {1} is the object name.</comment>
+  </data>
 </root>

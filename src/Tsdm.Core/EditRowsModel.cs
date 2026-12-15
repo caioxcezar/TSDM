@@ -29,6 +29,9 @@ public sealed record EditRowsColumn(
 
     public bool IsStringType => NormalizedType is
         "char" or "nchar" or "varchar" or "nvarchar" or "text" or "ntext" or "xml" or "sysname";
+
+    public bool IsComparableString => NormalizedType is
+        "char" or "nchar" or "varchar" or "nvarchar" or "sysname";
 }
 
 /// <summary>Target object metadata and row-identifying key columns for Edit Top Rows (OE-007 §7.9, §9).</summary>
@@ -71,7 +74,7 @@ public sealed record EditRowCommitResult(
     string? ErrorMessage = null,
     IReadOnlyList<OperationError>? Errors = null)
 {
-    public static EditRowCommitResult Committed(EditRowSnapshot refreshedRow) =>
+    public static EditRowCommitResult Committed(EditRowSnapshot? refreshedRow) =>
         new(EditRowCommitOutcome.Committed, RefreshedRow: refreshedRow);
 
     public static EditRowCommitResult ValidationError(string message) =>
@@ -116,6 +119,11 @@ public enum EditCancelOutcome
 /// <summary>Parses and validates cell text entered in Edit Top Rows according to OE-007 §7.7a and §7.8.</summary>
 public static class EditRowValueParser
 {
+    private const NumberStyles DecimalNumberStyle =
+        NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
+
+    private const NumberStyles MoneyNumberStyle = DecimalNumberStyle | NumberStyles.AllowCurrencySymbol;
+
     /// <summary>Text threshold above which long strings open in the popup editor (OE-007 §7.8).</summary>
     public const int PopupEditorLengthThreshold = 256;
 
@@ -210,8 +218,8 @@ public static class EditRowValueParser
 
             case "decimal":
             case "numeric":
-                if (decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal decValue) ||
-                    decimal.TryParse(text, NumberStyles.Number, culture, out decValue))
+                if (decimal.TryParse(text, DecimalNumberStyle, CultureInfo.InvariantCulture, out decimal decValue) ||
+                    decimal.TryParse(text, DecimalNumberStyle, culture, out decValue))
                 {
                     value = decValue;
                     errorMessage = null;
@@ -221,8 +229,8 @@ public static class EditRowValueParser
 
             case "money":
             case "smallmoney":
-                if (decimal.TryParse(text, NumberStyles.Currency | NumberStyles.Number, culture, out decimal moneyValue) ||
-                    decimal.TryParse(text, NumberStyles.Currency | NumberStyles.Number, CultureInfo.InvariantCulture, out moneyValue))
+                if (decimal.TryParse(text, MoneyNumberStyle, culture, out decimal moneyValue) ||
+                    decimal.TryParse(text, MoneyNumberStyle, CultureInfo.InvariantCulture, out moneyValue))
                 {
                     value = moneyValue;
                     errorMessage = null;
@@ -231,8 +239,8 @@ public static class EditRowValueParser
                 return Fail(column, text, out value, out errorMessage);
 
             case "float":
-                if ((double.TryParse(text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out double doubleValue) ||
-                     double.TryParse(text, NumberStyles.Float | NumberStyles.AllowThousands, culture, out doubleValue)) &&
+                if ((double.TryParse(text, NumberStyles.Float, culture, out double doubleValue) ||
+                     double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out doubleValue)) &&
                     double.IsFinite(doubleValue))
                 {
                     value = doubleValue;
@@ -242,8 +250,8 @@ public static class EditRowValueParser
                 return Fail(column, text, out value, out errorMessage);
 
             case "real":
-                if ((float.TryParse(text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out float floatValue) ||
-                     float.TryParse(text, NumberStyles.Float | NumberStyles.AllowThousands, culture, out floatValue)) &&
+                if ((float.TryParse(text, NumberStyles.Float, culture, out float floatValue) ||
+                     float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out floatValue)) &&
                     float.IsFinite(floatValue))
                 {
                     value = floatValue;
@@ -336,7 +344,7 @@ public static class EditRowValueParser
     private static bool Fail(EditRowsColumn column, string text, out object? value, out string? errorMessage)
     {
         value = null;
-        errorMessage = $"The value '{text}' is not valid for column '{column.Name}' ({column.SqlType}).";
+        errorMessage = Localizer.CoreText("EditRowsInvalidValue", text, column.Name, column.SqlType);
         return false;
     }
 }
@@ -522,6 +530,15 @@ public sealed class EditRowsState
         _rows[rowIndex] = serverRow;
         if (EditingRowIndex == rowIndex)
             DiscardPendingRowEdit();
+    }
+
+    public void RemoveRow(int rowIndex)
+    {
+        _rows.RemoveAt(rowIndex);
+        if (EditingRowIndex == rowIndex)
+            DiscardPendingRowEdit();
+        else if (EditingRowIndex > rowIndex)
+            EditingRowIndex--;
     }
 
     public void MarkCommitError()
