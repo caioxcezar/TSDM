@@ -48,6 +48,7 @@ public static class GenerateScriptsOptionsMapper
             case GenerateScriptsDropAndCreate.ScriptDrop:
                 primary.ScriptDrops = true;
                 primary.ScriptForCreateDrop = false;
+                primary.ScriptData = !primary.ScriptSchema;
                 break;
 
             case GenerateScriptsDropAndCreate.ScriptDropAndCreate:
@@ -56,8 +57,7 @@ public static class GenerateScriptsOptionsMapper
                 dropOptions = CreateBaseOptions(snapshot, source);
                 dropOptions.ScriptDrops = true;
                 dropOptions.ScriptForCreateDrop = false;
-                dropOptions.ScriptSchema = true;
-                dropOptions.ScriptData = false;
+                dropOptions.ScriptData = !dropOptions.ScriptSchema;
                 break;
         }
 

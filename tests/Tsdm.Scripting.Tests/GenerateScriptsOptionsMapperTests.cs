@@ -144,6 +144,33 @@ public class GenerateScriptsOptionsMapperTests
         Assert.True(schemaAndData.PrimaryOptions.ScriptData);
     }
 
+    [Theory]
+    [InlineData(GenerateScriptsDataTypes.SchemaOnly, true)]
+    [InlineData(GenerateScriptsDataTypes.SchemaAndData, true)]
+    [InlineData(GenerateScriptsDataTypes.DataOnly, false)]
+    public void D38_DropPassUsesSchemaDropsOrDataDeletesAccordingToDataMode(
+        GenerateScriptsDataTypes dataTypes,
+        bool dropSchema)
+    {
+        var advanced = GenerateScriptsAdvancedOptions.CreateDefault(GenerateScriptsSelectionMode.EntireDatabase) with
+        {
+            TypesOfDataToScript = dataTypes,
+            ScriptDropAndCreate = GenerateScriptsDropAndCreate.ScriptDrop
+        };
+        var drop = GenerateScriptsOptionsMapper.ToSmo(CreateSnapshot(advanced)).PrimaryOptions;
+        var dropAndCreate = GenerateScriptsOptionsMapper.ToSmo(CreateSnapshot(advanced with
+        {
+            ScriptDropAndCreate = GenerateScriptsDropAndCreate.ScriptDropAndCreate
+        })).DropOptions!;
+
+        Assert.All(new[] { drop, dropAndCreate }, options =>
+        {
+            Assert.True(options.ScriptDrops);
+            Assert.Equal(dropSchema, options.ScriptSchema);
+            Assert.Equal(!dropSchema, options.ScriptData);
+        });
+    }
+
     [Fact]
     public void D35_FileTargetEncodingMapsToSmoAnsiFileAndEncoding()
     {

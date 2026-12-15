@@ -132,6 +132,26 @@ public sealed class GenerateScriptsFileTargetTests : IDisposable
         Assert.Equal(options.GetTextFileEncoding(), decoded.Format.Encoding);
     }
 
+    [Theory]
+    [InlineData(GenerateScriptsFileMode.SingleFile)]
+    [InlineData(GenerateScriptsFileMode.OneFilePerObject)]
+    public async Task D38_FileLineEndingsPreserveLineBreaksInValues(GenerateScriptsFileMode mode)
+    {
+        const string insert = "INSERT dbo.Customers VALUES (N'O''Brien\r\nGO\nnext line')";
+        var options = Options(mode);
+        var result = new GenerateScriptsGenerationResult("Shop",
+            [new(GenerateScriptsUnitKind.Object, "Table", "dbo", "Customers", ["SET NOCOUNT ON\r\n" + insert])]);
+        var files = GenerateScriptsFileTarget.BuildFiles(result, options);
+        var file = Assert.Single(files);
+        Assert.Equal("SET NOCOUNT ON\n" + insert + "\nGO\n", file.Text);
+
+        await GenerateScriptsFileTarget.WriteAsync(files, options, cancellationToken: TestContext.Current.CancellationToken);
+
+        string written = await File.ReadAllTextAsync(file.Path, TestContext.Current.CancellationToken);
+        Assert.Equal("SET NOCOUNT ON\r\n" + insert + "\r\nGO\r\n", written);
+        Assert.Single(BatchSplitter.Split(written));
+    }
+
     [Fact]
     public async Task D37_ExistingFileWithOverwriteOffIsReportedAndKept()
     {

@@ -9,6 +9,8 @@ namespace Tsdm.Scripting;
 /// <summary>Runs Generate Scripts generation with SMO in dependency order (DLG-009 §7 rules 4–9, §9).</summary>
 public sealed class SmoGenerateScriptsGenerator : IGenerateScriptsGenerator
 {
+    private const int InsertRowsPerBatch = 100; // DLG-009 §7 rule 7
+
     private static readonly HashSet<string> DependencyOrderedTypes = new(StringComparer.Ordinal)
     {
         nameof(Table),
@@ -128,9 +130,12 @@ public sealed class SmoGenerateScriptsGenerator : IGenerateScriptsGenerator
                 // DLG-009 §7 rule 13: encrypted modules are skipped with a row-level error.
                 if (IsEncrypted(server, urn))
                     throw new SmoException(Localizer.CoreText("ScriptErrorEncrypted"));
-                var batches = scripter.EnumScript(new Urn[] { urn })
-                    .Where(batch => !string.IsNullOrWhiteSpace(batch))
-                    .ToArray();
+                bool batchInserts = !scripter.Options.ScriptDrops && scripter.Options.ScriptData &&
+                    urn.Type == nameof(Table);
+                var statements = scripter.EnumScript(new Urn[] { urn });
+                var batches = batchInserts
+                    ? BatchTableInserts(statements).ToArray()
+                    : statements.Where(statement => !string.IsNullOrWhiteSpace(statement)).ToArray();
                 unit = new GenerateScriptsUnit(entry.Kind, entry.TypeName, entry.SchemaName, entry.ObjectName, batches);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
@@ -155,6 +160,37 @@ public sealed class SmoGenerateScriptsGenerator : IGenerateScriptsGenerator
         return new GenerateScriptsGenerationResult(database.Name, units);
     }
 
+    private static IEnumerable<string> BatchTableInserts(IEnumerable<string> statements)
+    {
+        var inserts = new List<string>(InsertRowsPerBatch);
+        foreach (var statement in statements)
+        {
+            if (string.IsNullOrWhiteSpace(statement))
+                continue;
+            // SMO emits one INSERT per row and separate SET statements for the table.
+            if (statement.StartsWith("INSERT ", StringComparison.Ordinal))
+            {
+                inserts.Add(statement);
+                if (inserts.Count == InsertRowsPerBatch)
+                {
+                    yield return string.Join('\n', inserts);
+                    inserts.Clear();
+                }
+            }
+            else
+            {
+                if (inserts.Count > 0)
+                {
+                    yield return string.Join('\n', inserts);
+                    inserts.Clear();
+                }
+                yield return statement;
+            }
+        }
+        if (inserts.Count > 0)
+            yield return string.Join('\n', inserts);
+    }
+
     /// <summary>Resolves the create order: tiers from <see cref="GenerateScriptsUnitKind"/>, with
     /// schema-scoped objects ordered by SMO's dependency walker. Foreign keys and DML triggers of
     /// scripted tables and views are split out so they run after every table.</summary>
@@ -167,9 +203,13 @@ public sealed class SmoGenerateScriptsGenerator : IGenerateScriptsGenerator
     {
         var entries = new List<GenerateScriptsPlanEntry>();
         var urnByKey = new Dictionary<string, Urn>(StringComparer.Ordinal);
+        bool scriptSchema = configuration.PrimaryOptions.ScriptSchema;
 
         void Add(Urn urn, GenerateScriptsUnitKind kind, string? schema = null)
         {
+            if (!scriptSchema && urn.Type != nameof(Table))
+                return;
+
             urnByKey.TryAdd(urn.Value, urn);
             entries.Add(new GenerateScriptsPlanEntry(
                 kind,
@@ -210,7 +250,6 @@ public sealed class SmoGenerateScriptsGenerator : IGenerateScriptsGenerator
         foreach (var urn in ordered)
             Add(urn, GenerateScriptsUnitKind.Object);
 
-        bool scriptSchema = configuration.PrimaryOptions.ScriptSchema;
         bool scriptsCreate = configuration.DropAndCreate != GenerateScriptsDropAndCreate.ScriptDrop;
         foreach (var urn in ordered)
         {
@@ -328,6 +367,7 @@ public sealed class SmoGenerateScriptsGenerator : IGenerateScriptsGenerator
         new(source)
         {
             WithDependencies = false,
+            ContinueScriptingOnError = false, // Report failures for the complete unit in Generate.
             IncludeDatabaseContext = false,
             DriForeignKeys = extra,
             Triggers = extra,
