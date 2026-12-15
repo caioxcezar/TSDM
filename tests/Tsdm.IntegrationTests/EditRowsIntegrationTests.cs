@@ -25,6 +25,114 @@ public class EditRowsIntegrationTests
     [InlineData(15417)]
     [InlineData(15422)]
     [InlineData(15425)]
+    public async Task OE007_06_07_11_12_14_SqlSessionInsertsAndDeletesWithConcurrencyProtection(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var explorer = await OpenExplorerAsync(port);
+        await using var setup = await explorer.OpenQuerySessionAsync("tempdb", ct);
+        string suffix = Guid.NewGuid().ToString("N");
+        string table = $"tsdm_o37_{suffix}";
+        string child = $"tsdm_o37_child_{suffix}";
+        string keyless = $"tsdm_o37_keyless_{suffix}";
+        string trigger = $"tsdm_o37_trigger_{suffix}";
+        string view = $"tsdm_o37_view_{suffix}";
+        try
+        {
+            await ExecuteAsync($"""
+                CREATE TABLE dbo.[{table}] (
+                    Id int IDENTITY(100,1) PRIMARY KEY,
+                    Name nvarchar(30) NOT NULL DEFAULT N'Default',
+                    Note nvarchar(30) NULL DEFAULT N'Default note',
+                    Label AS UPPER(Name));
+                CREATE TABLE dbo.[{child}] (ParentId int NOT NULL REFERENCES dbo.[{table}](Id));
+                CREATE TABLE dbo.[{keyless}] (Name nvarchar(30) NULL);
+                INSERT INTO dbo.[{keyless}] VALUES (N'Duplicate'), (N'Duplicate');
+                """);
+            await ExecuteAsync($"""
+                CREATE TRIGGER dbo.[{trigger}] ON dbo.[{table}] AFTER INSERT AS
+                BEGIN
+                    SELECT N'Diagnostic result from trigger' AS Diagnostic;
+                    UPDATE target SET Name = CONCAT(N'Trigger ', target.Name)
+                    FROM dbo.[{table}] AS target JOIN inserted ON inserted.Id = target.Id;
+                END;
+                """);
+
+            await using var session = await explorer.OpenEditRowsSessionAsync("tempdb", "dbo", table, ct);
+            Assert.NotNull(session);
+            var metadata = await session.LoadMetadataAsync(ct);
+            var first = await session.InsertRowAsync(metadata, [], ct);
+            Assert.True(first.Outcome == EditRowCommitOutcome.Committed, first.ErrorMessage);
+            Assert.Equal(new object?[] { 100, "Trigger Default", "Default note", "TRIGGER DEFAULT" },
+                first.RefreshedRow!.OriginalValues);
+            var second = await session.InsertRowAsync(metadata,
+                [new(1, false, "Second", "Second"), new(2, true, null, null)], ct);
+            Assert.True(second.Outcome == EditRowCommitOutcome.Committed, second.ErrorMessage);
+            Assert.Equal(new object?[] { 101, "Trigger Second", null, "TRIGGER SECOND" },
+                second.RefreshedRow!.OriginalValues);
+            var third = await session.InsertRowAsync(metadata, [new(1, false, "Third", "Third")], ct);
+            Assert.True(third.Outcome == EditRowCommitOutcome.Committed, third.ErrorMessage);
+
+            await ExecuteAsync($"INSERT INTO dbo.[{child}] VALUES (101);");
+            var rejected = await session.DeleteRowsAsync(metadata, [first.RefreshedRow, second.RefreshedRow, third.RefreshedRow!], ct);
+            Assert.Equal(EditRowCommitOutcome.ServerError, rejected.Result.Outcome);
+            Assert.Equal(1, rejected.FailedRowIndex);
+            Assert.Contains(rejected.Result.Errors!, error => error.Server?.Number == 547);
+            var persisted = new List<EditRowSnapshot>();
+            await session.LoadRowsAsync(metadata, 0, persisted.Add, ct);
+            Assert.Equal(new[] { 100, 101, 102 }, persisted.Select(row => Assert.IsType<int>(row.OriginalValues[0])).Order());
+
+            // A concurrent edit also rolls back a prior successful deletion in the same batch.
+            await ExecuteAsync($"UPDATE dbo.[{table}] SET Note = N'Changed' WHERE Id = 101;");
+            var stale = await session.DeleteRowsAsync(metadata, [first.RefreshedRow, second.RefreshedRow], ct);
+            Assert.Equal(EditRowCommitOutcome.ConcurrencyConflict, stale.Result.Outcome);
+            Assert.Equal(1, stale.FailedRowIndex);
+            Assert.Equal(EditRowCommitOutcome.Committed,
+                (await session.DeleteRowsAsync(metadata, [first.RefreshedRow, third.RefreshedRow!], ct)).Result.Outcome);
+            persisted.Clear();
+            await session.LoadRowsAsync(metadata, 0, persisted.Add, ct);
+            Assert.Equal(101, Assert.Single(persisted).OriginalValues[0]);
+
+            await ExecuteAsync($"CREATE VIEW dbo.[{view}] AS SELECT Id AS ViewId, Name, Note FROM dbo.[{table}];");
+            await using var viewSession = await explorer.OpenEditRowsSessionAsync("tempdb", "dbo", view, ct);
+            Assert.NotNull(viewSession);
+            var viewMetadata = await viewSession.LoadMetadataAsync(ct);
+            var viewInsert = await viewSession.InsertRowAsync(viewMetadata, [new(1, false, "View", "View")], ct);
+            Assert.True(viewInsert.Outcome == EditRowCommitOutcome.Committed, viewInsert.ErrorMessage);
+            Assert.Equal(new object?[] { 103, "Trigger View", "Default note" }, viewInsert.RefreshedRow!.OriginalValues);
+            Assert.Equal(EditRowCommitOutcome.Committed,
+                (await viewSession.DeleteRowsAsync(viewMetadata, [viewInsert.RefreshedRow], ct)).Result.Outcome);
+
+            await using var keylessSession = await explorer.OpenEditRowsSessionAsync("tempdb", "dbo", keyless, ct);
+            Assert.NotNull(keylessSession);
+            var keylessMetadata = await keylessSession.LoadMetadataAsync(ct);
+            Assert.False(keylessMetadata.HasKey);
+            persisted.Clear();
+            await keylessSession.LoadRowsAsync(keylessMetadata, 0, persisted.Add, ct);
+            Assert.Equal(EditRowCommitOutcome.MultipleRowsMatched,
+                (await keylessSession.UpdateRowAsync(keylessMetadata, persisted[0], [new(0, false, "Changed", "Changed")],
+                    cancellationToken: ct)).Outcome);
+            Assert.Equal(EditRowCommitOutcome.MultipleRowsMatched,
+                (await keylessSession.DeleteRowsAsync(keylessMetadata, [persisted[0]], ct)).Result.Outcome);
+            persisted.Clear();
+            await keylessSession.LoadRowsAsync(keylessMetadata, 0, persisted.Add, ct);
+            Assert.Equal(new[] { "Duplicate", "Duplicate" }, persisted.Select(row => row.DisplayValues[0]));
+        }
+        finally
+        {
+            await ExecuteAsync($"DROP VIEW IF EXISTS dbo.[{view}]; DROP TABLE IF EXISTS dbo.[{child}], dbo.[{table}], dbo.[{keyless}];");
+        }
+
+        async Task ExecuteAsync(string sql)
+        {
+            var result = await setup.ExecuteAsync(sql, _ => { }, ct);
+            Assert.Equal(BatchOutcome.Succeeded, result.Outcome);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
     public async Task OE007_04_08_09_10_13_SqlEditRowsSessionUpdatesValidatesNullsAndDetectsConflicts(int port)
     {
         var ct = TestContext.Current.CancellationToken;

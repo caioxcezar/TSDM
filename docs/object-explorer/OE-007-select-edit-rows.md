@@ -127,7 +127,8 @@ Criteria, SQL, Results). TSDM offers only one extra item at the end: `Edit Query
     missing DELETE permission still allows update. Non-updatable cases fail on commit with the
     server error.
 11. **Closing** with a pending row edit asks: "Save changes to the current row?" Yes/No/Cancel †.
-12. **No transactions across rows**: each row commit is its own autocommit statement.
+12. **Transaction boundaries.** Each insert and update commits independently, including each row
+    in a spreadsheet paste. Deleting a selection uses a single transaction as described in item 7.
 13. Sorting and filtering in this grid are not available; the query has no ORDER BY, so row
     order is whatever the engine returns.
 
@@ -167,7 +168,9 @@ SELECT @@ROWCOUNT;
 `TOP (2)` plus a row-count check inside a transaction detects the multi-row case; anything other
 than exactly 1 row rolls back.
 
-**Insert:** `INSERT INTO [dbo].[Customers] ([Name],[Location]) VALUES (@p1,@p2); SELECT SCOPE_IDENTITY();`
+**Insert:** A parameterized `INSERT` includes only supplied columns. Capture the inserted key with
+`OUTPUT INSERTED.<key> INTO` a temporary table, then use it to re-read server values after triggers.
+Without an unambiguous lookup, reload the grid.
 
 **Delete:** `DELETE TOP (2) FROM [dbo].[Customers] WHERE [CustomerId] = @k1;`
 

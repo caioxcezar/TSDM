@@ -342,6 +342,158 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
         return EditRowCommitResult.Committed(refreshed);
     }
 
+    public async Task<EditRowCommitResult> InsertRowAsync(
+        EditRowsTableMetadata metadata,
+        IReadOnlyList<EditRowCellUpdate> values,
+        CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        string table = FormatTableReference(metadata);
+        await using var transaction = (SqlTransaction)await _connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await using var command = CreateCommand(string.Empty, transaction);
+            var names = new List<string>();
+            var parameters = new List<string>();
+            var sql = new StringBuilder();
+            var encodingError = command.Parameters.Add("@__tsdm_encoding_error", SqlDbType.Int);
+            encodingError.Direction = ParameterDirection.Output;
+            for (int i = 0; i < values.Count; i++)
+            {
+                var value = values[i];
+                var column = metadata.Columns[value.ColumnIndex];
+                names.Add(ObjectExplorerCommands.EscapeBracketIdentifier(column.Name));
+                string name = FormattableString.Invariant($"@new_{i}");
+                string expression = AddTypedParameter(command, name, column, value.IsNull ? null : value.Value);
+                parameters.Add(expression);
+                if (IsAnsi(column) && !value.IsNull)
+                {
+                    sql.Append("IF NOT ");
+                    AppendExactTextMatch(sql, $"CONVERT(varchar(max), {expression})", name);
+                    sql.AppendLine(FormattableString.Invariant($" BEGIN SET @__tsdm_encoding_error = {i}; RETURN; END;"));
+                }
+            }
+
+            // Capture the key in the INSERT batch, then read the actual row after triggers have run.
+            // An identity alone can also locate the row if it matches exactly one server row.
+            var keyIndices = metadata.HasKey ? metadata.KeyColumnIndices :
+                metadata.Columns.Select((column, index) => (column, index))
+                    .Where(item => item.column.IsIdentity).Select(item => item.index).ToArray();
+            var keys = keyIndices.Select(index => metadata.Columns[index]).ToArray();
+            string keyTable = $"#TsdmInsert_{Guid.NewGuid():N}";
+            string marker = $"TsdmInsert_{Guid.NewGuid():N}";
+            if (keys.Length > 0)
+            {
+                string columns = string.Join(", ", keys.Select(column =>
+                {
+                    var name = ColumnReference(column);
+                    if (column.IsIdentity)
+                        return $"CONVERT(decimal(38,0), {name}) AS {name}";
+                    return column.IsRowVersion ? $"CONVERT(binary(8), {name}) AS {name}" : name;
+                }));
+                sql.AppendLine(CultureInfo.InvariantCulture, $"SELECT TOP (0) {columns} INTO {keyTable} FROM {table};");
+            }
+            sql.Append("INSERT INTO ").Append(table);
+            if (names.Count > 0)
+                sql.Append(" (").AppendJoin(", ", names).Append(')');
+            if (keys.Length > 0)
+            {
+                sql.Append(" OUTPUT ").AppendJoin(", ", keys.Select(column => $"INSERTED.{ColumnReference(column)}"))
+                    .Append(" INTO ").Append(keyTable);
+            }
+            if (names.Count > 0)
+                sql.Append(" VALUES (").AppendJoin(", ", parameters).Append(')');
+            else
+                sql.Append(" DEFAULT VALUES");
+            var affected = command.Parameters.Add("@__tsdm_rowcount", SqlDbType.Int);
+            affected.Direction = ParameterDirection.Output;
+            sql.AppendLine("; SET @__tsdm_rowcount = @@ROWCOUNT;");
+
+            if (keys.Length > 0)
+            {
+                var match = string.Join(" AND ", keys.Select(column =>
+                {
+                    string name = ColumnReference(column);
+                    return $"(target.{name} = inserted_key.{name} OR (target.{name} IS NULL AND inserted_key.{name} IS NULL))";
+                }));
+                sql.Append(BuildSelectSql(metadata, topLimit: 2, marker))
+                    .AppendLine(CultureInfo.InvariantCulture, $" AS target WHERE EXISTS (SELECT 1 FROM {keyTable} AS inserted_key WHERE {match});")
+                    .Append("DROP TABLE ").Append(keyTable).Append(';');
+            }
+            command.CommandText = sql.ToString();
+            EditRowSnapshot? refreshed = null;
+            await using (var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false))
+            {
+                do
+                {
+                    if (reader.FieldCount == 0 || reader.GetName(reader.FieldCount - 1) != marker ||
+                        !await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                        continue;
+                    refreshed = ReadSnapshot(reader, metadata);
+                    if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                        refreshed = null;
+                }
+                while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false));
+            }
+            if (encodingError.Value is int failedChange)
+                return EditRowCommitResult.ServerError(Localizer.CoreText("EditRowsUnrepresentableText",
+                    metadata.Columns[values[failedChange].ColumnIndex].Name));
+            if (affected.Value is not 1)
+                return EditRowCommitResult.ServerError(Localizer.CoreText("EditRowsInsertNotApplied"));
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return EditRowCommitResult.Committed(refreshed);
+        }
+        catch (Exception ex) when (ex is SqlException or SqlTypeException or OverflowException)
+        {
+            return EditRowCommitResult.ServerError(ex.Message, OperationErrors.Capture(ex));
+        }
+    }
+
+    public async Task<EditRowsDeleteResult> DeleteRowsAsync(
+        EditRowsTableMetadata metadata,
+        IReadOnlyList<EditRowSnapshot> rows,
+        CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (rows.Count == 0)
+            return new(EditRowCommitResult.Committed(null));
+
+        string table = FormatTableReference(metadata);
+        int? currentRow = null;
+        try
+        {
+            await using var transaction = (SqlTransaction)await _connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            for (int i = 0; i < rows.Count; i++)
+            {
+                currentRow = i;
+                var row = rows[i];
+                var columns = GetComparableColumnIndices(metadata, row);
+                if (columns.Count == 0)
+                    return new(EditRowCommitResult.ServerError(Localizer.CoreText("EditRowsRowNotUniquelyIdentified")), i);
+
+                await using var command = CreateCommand(string.Empty, transaction);
+                var sql = new StringBuilder("DELETE TOP (2) ").Append(table).Append(" WHERE ");
+                AppendWherePredicate(sql, command, metadata, columns, row.OriginalValues, "orig", exactValueMatch: true);
+                sql.Append("; SET @__tsdm_rowcount = @@ROWCOUNT;");
+                var affected = command.Parameters.Add("@__tsdm_rowcount", SqlDbType.Int);
+                affected.Direction = ParameterDirection.Output;
+                command.CommandText = sql.ToString();
+                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                if (affected.Value is int count && count > 1)
+                    return new(EditRowCommitResult.MultipleRowsMatched(), i);
+                if (affected.Value is not 1)
+                    return new(EditRowCommitResult.ConcurrencyConflict(null, rowDeletedOnServer: true), i);
+            }
+            currentRow = null;
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return new(EditRowCommitResult.Committed(null));
+        }
+        catch (Exception ex) when (ex is SqlException or SqlTypeException or OverflowException)
+        {
+            return new(EditRowCommitResult.ServerError(ex.Message, OperationErrors.Capture(ex)), currentRow);
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_disposed)
@@ -370,7 +522,7 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
         return ReadSnapshot(reader, metadata);
     }
 
-    private static string BuildSelectSql(EditRowsTableMetadata metadata, int? topLimit)
+    private static string BuildSelectSql(EditRowsTableMetadata metadata, int? topLimit, string? marker = null)
     {
         var sql = new StringBuilder("SELECT ");
         if (topLimit is > 0)
@@ -388,6 +540,8 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
             if (column.SqlType == "sql_variant")
                 sql.Append(", ").Append(VariantProperties(identifier)).Append(", ").Append(VariantBytes(identifier));
         }
+        if (marker != null)
+            sql.Append(", 1 AS ").Append(marker);
         sql.Append(" FROM ").Append(FormatTableReference(metadata));
         return sql.ToString();
     }

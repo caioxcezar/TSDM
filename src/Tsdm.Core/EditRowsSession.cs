@@ -22,4 +22,17 @@ public interface IEditRowsSession : IAsyncDisposable
         IReadOnlyList<EditRowCellUpdate> changes,
         bool overwriteConcurrencyConflict = false,
         CancellationToken cancellationToken = default);
+
+    Task<EditRowCommitResult> InsertRowAsync(
+        EditRowsTableMetadata metadata,
+        IReadOnlyList<EditRowCellUpdate> values,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes all supplied snapshots in one transaction. The failure index refers to the input list.</summary>
+    Task<EditRowsDeleteResult> DeleteRowsAsync(
+        EditRowsTableMetadata metadata,
+        IReadOnlyList<EditRowSnapshot> rows,
+        CancellationToken cancellationToken = default);
 }
+
+public sealed record EditRowsDeleteResult(EditRowCommitResult Result, int? FailedRowIndex = null);

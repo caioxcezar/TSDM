@@ -66,6 +66,7 @@ public sealed class ResultGridSelection
     }
 
     private readonly List<SelectionRange> _ranges = [];
+    private int _dataRowCount;
 
     public int RowCount { get; private set; }
 
@@ -93,20 +94,20 @@ public sealed class ResultGridSelection
         {
             if (!HasSelection)
                 return [];
-            var result = new GridCellRange[_ranges.Count];
-            for (int i = 0; i < _ranges.Count; i++)
-                result[i] = _ranges[i].Materialize(RowCount, ColumnCount);
-            return result;
+            return [.. _ranges
+                .Where(range => _dataRowCount > 0 || range.Kind is RangeKind.Cells or RangeKind.Rows)
+                .Select(range => range.Materialize(_dataRowCount, ColumnCount))];
         }
     }
 
     /// <summary>Updates the grid dimensions when rows stream in or reset.</summary>
-    public void SetDimensions(int rowCount, int columnCount)
+    public void SetDimensions(int rowCount, int columnCount, int? dataRowCount = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(rowCount);
         ArgumentOutOfRangeException.ThrowIfNegative(columnCount);
 
         RowCount = rowCount;
+        _dataRowCount = dataRowCount ?? rowCount;
         ColumnCount = columnCount;
 
         if (rowCount == 0 || columnCount == 0)
@@ -149,13 +150,27 @@ public sealed class ResultGridSelection
             return false;
         for (int i = 0; i < _ranges.Count; i++)
         {
-            if (_ranges[i].Contains(row, column))
+            var range = _ranges[i];
+            if (row >= _dataRowCount && range.Kind is RangeKind.Columns or RangeKind.All)
+                continue;
+            if (range.Contains(row, column))
                 return true;
         }
         return false;
     }
 
     public bool IsSelected(GridCell cell) => IsSelected(cell.Row, cell.Column);
+
+    public bool IsWholeRowSelected(int row) =>
+        _ranges.Any(range => range.Kind == RangeKind.Rows && range.Contains(row, 0));
+
+    public IEnumerable<int> SelectedWholeRows()
+    {
+        return _ranges.Where(range => range.Kind == RangeKind.Rows)
+            .Select(range => range.Materialize(RowCount, ColumnCount))
+            .SelectMany(range => Enumerable.Range(range.TopRow, Math.Max(0, Math.Min(_dataRowCount - 1, range.BottomRow) - range.TopRow + 1)))
+            .Distinct().Order();
+    }
 
     /// <summary>Selects a data cell: plain click replaces selection, Shift extends from the
     /// anchor, Ctrl adds a new disjoint range (RS-001 §7 Selection 2).</summary>

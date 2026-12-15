@@ -221,3 +221,52 @@ internal sealed class EditCellTextDialog : Window
         };
     }
 }
+
+internal sealed class EditRowsDeleteDialog : Window
+{
+    internal EditRowsDeleteDialog(Localizer language, int count)
+    {
+        Name = "EditRowsDeleteDialog";
+        Width = 420;
+        SizeToContent = SizeToContent.Height;
+        CanResize = false;
+        ShowInTaskbar = false;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        this.Bind(TitleProperty, LocExtension.Bind(language, "EditRowsDeleteTitle"));
+        this.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "EditRowsDeleteTitle"));
+
+        var no = CreateButton("EditRowsDeleteNo", "EditRowsPromptNo", false);
+        no.IsCancel = true;
+        no.IsDefault = true;
+        var yes = CreateButton("EditRowsDeleteYes", "EditRowsPromptYes", true);
+        Content = new StackPanel
+        {
+            Margin = new Thickness(16),
+            Spacing = 16,
+            Children =
+            {
+                new TextBlock
+                {
+                    Text = language.Format("EditRowsDeleteConfirm", count),
+                    TextWrapping = TextWrapping.Wrap
+                },
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    Spacing = 8,
+                    Children = { yes, no }
+                }
+            }
+        };
+        Opened += (_, _) => no.Focus();
+
+        Button CreateButton(string name, string label, bool choice)
+        {
+            var button = new Button { Name = name, MinWidth = 84, HorizontalContentAlignment = HorizontalAlignment.Center };
+            button.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, label));
+            button.Click += (_, _) => Close(choice);
+            return button;
+        }
+    }
+}

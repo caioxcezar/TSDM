@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
@@ -1182,6 +1183,194 @@ public class EditRowsUiTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task OE007_06_LeavingNewRowInsertsAndDisplaysGeneratedIdentity()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var session = new FakeEditRowsSession();
+            var tab = await OpenEditRowsAsync(window, new FakeEditRowsServerSession(session));
+            var view = Assert.IsType<EditRowsDocumentView>(tab.Content);
+            await WaitUntilAsync(window, () => view.Rows?.Surface.PlaceholderRow == 3);
+
+            var grid = view.Rows!;
+            ClickDialogButton(view, "EditRowsNewRow");
+            Assert.Equal(new GridCell(3, 1), grid.Surface.CurrentCell);
+            grid.Surface.RaiseEvent(new TextInputEventArgs
+            {
+                Text = "New customer",
+                RoutedEvent = InputElement.TextInputEvent
+            });
+            var editor = Assert.IsType<TextBox>(view.ActiveCellEditor);
+            PressKey(editor, Key.Up);
+            await WaitUntilAsync(window, () => grid.RowCount == 4 && !view.HasPendingRowEdit);
+
+            Assert.Equal("New customer", Assert.Single(Assert.Single(session.InsertCalls)).Value);
+            Assert.Equal("4", view.EditState!.GetCellDisplayText(3, 0));
+            Assert.Equal(new GridCell(2, 1), grid.Surface.CurrentCell);
+            Assert.Equal(4, grid.Surface.PlaceholderRow);
+
+            if (Environment.GetEnvironmentVariable("TSDM_CAPTURE_O37_SCREENSHOTS") is { Length: > 0 } screenshots)
+            {
+                foreach (var (theme, name) in new[] { (ThemeVariant.Light, "light"), (ThemeVariant.Dark, "dark") })
+                {
+                    window.RequestedThemeVariant = theme;
+                    Update(window);
+                    using var bitmap = Render(window);
+                    bitmap.Save(Path.Combine(screenshots, $"O-37-edit-rows-{name}.png"), new PngBitmapEncoderOptions());
+                }
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OE007_07_12_DeleteConfirmsWholeRowsAndReportsFailingRowWithoutRemovingAny(bool fails)
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var session = new FakeEditRowsSession { DeleteFails = fails };
+            var tab = await OpenEditRowsAsync(window, new FakeEditRowsServerSession(session));
+            var view = Assert.IsType<EditRowsDocumentView>(tab.Content);
+            await WaitUntilAsync(window, () => view.Rows?.Surface.PlaceholderRow == 3);
+            var grid = view.Rows!;
+
+            // A cell selection in a grid must not delete its row.
+            grid.Surface.MoveCurrentCell(0, 1);
+            PressKey(grid.Surface, Key.Delete);
+            Assert.Empty(window.OwnedWindows);
+            SelectRowHeader(grid, 0);
+            SelectRowHeader(grid, fails ? 2 : 1, RawInputModifiers.Shift);
+            PressKey(grid.Surface, Key.Delete);
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<EditRowsDeleteDialog>().Any());
+            Assert.Empty(session.DeleteCalls);
+            ClickDialogButton(Assert.Single(window.OwnedWindows.OfType<EditRowsDeleteDialog>()), "EditRowsDeleteNo");
+            await WaitUntilAsync(window, () => !view.IsCommitting);
+            Assert.Empty(session.DeleteCalls);
+
+            PressKey(grid.Surface, Key.Delete);
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<EditRowsDeleteDialog>().Any());
+            ClickDialogButton(Assert.Single(window.OwnedWindows.OfType<EditRowsDeleteDialog>()), "EditRowsDeleteYes");
+            if (fails)
+            {
+                await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ErrorDialog>().Any());
+                var dialog = Assert.Single(window.OwnedWindows.OfType<ErrorDialog>());
+                Assert.Contains(dialog.GetVisualDescendants().OfType<TextBlock>(), block =>
+                    block.Text?.Contains("Row 2: Foreign key constraint", StringComparison.Ordinal) == true);
+                Assert.Equal(3, grid.RowCount);
+                ClickDialogButton(dialog, "ErrorOk");
+            }
+            await WaitUntilAsync(window, () => !view.IsCommitting);
+            Assert.Equal(fails ? new object?[] { 1, 2, 3 } : [1, 2],
+                Assert.Single(session.DeleteCalls).Select(row => row.OriginalValues[0]));
+            Assert.Equal(fails ? 3 : 1, grid.RowCount);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OE007_11_PastingSpreadsheetRowsInsertsEachValidRowAndReportsFailures(bool invalidThirdRow)
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var session = new FakeEditRowsSession();
+            var tab = await OpenEditRowsAsync(window, new FakeEditRowsServerSession(session));
+            var view = Assert.IsType<EditRowsDocumentView>(tab.Content);
+            await WaitUntilAsync(window, () => view.Rows?.Surface.PlaceholderRow == 3);
+
+            var grid = view.Rows!;
+            SelectRowHeader(grid, 3);
+            await window.Clipboard!.SetTextAsync("\tNew One\tIndia\tNULL\t\r\n\t\"New\tTwo\"\tGermany\tNULL\t\r\n" +
+                (invalidThirdRow ? "wrong width\r\n" : ""));
+            if (invalidThirdRow)
+            {
+                var menu = grid.Surface.ContextMenu!;
+                menu.Open(grid.Surface);
+                Update(window);
+                var paste = Assert.Single(menu.Items.OfType<MenuItem>(), item => item.Name == "EditRowsPaste");
+                Assert.True(paste.IsEnabled);
+                paste.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                menu.Close();
+            }
+            else
+                PressKey(grid.Surface, Key.V, KeyModifiers.Control);
+            if (invalidThirdRow)
+            {
+                await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ErrorDialog>().Any());
+                var dialog = Assert.Single(window.OwnedWindows.OfType<ErrorDialog>());
+                Assert.Contains(dialog.GetVisualDescendants().OfType<TextBlock>(), block =>
+                    block.Text?.Contains("Row 3:", StringComparison.Ordinal) == true);
+                ClickDialogButton(dialog, "ErrorOk");
+            }
+            await WaitUntilAsync(window, () => grid.RowCount == 5 && !view.IsCommitting);
+
+            Assert.Equal(2, session.InsertCalls.Count);
+            Assert.Equal("New One", view.EditState!.GetCellDisplayText(3, 1));
+            Assert.Equal("New\tTwo", view.EditState.GetCellDisplayText(4, 1));
+            Assert.Equal(5, grid.Surface.PlaceholderRow);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OE007_11_PastingIntoDisjointWholeRowsUsesTheSelectedRowsInGridOrder()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var session = new FakeEditRowsSession();
+            var tab = await OpenEditRowsAsync(window, new FakeEditRowsServerSession(session));
+            var view = Assert.IsType<EditRowsDocumentView>(tab.Content);
+            await WaitUntilAsync(window, () => view.Rows?.Surface.PlaceholderRow == 3);
+
+            var grid = view.Rows!;
+            SelectRowHeader(grid, 2);
+            SelectRowHeader(grid, 0, RawInputModifiers.Control);
+            await window.Clipboard!.SetTextAsync("1\tFirst\tAustralia\tNULL\t\r\n3\tLast\tGermany\tdonna@example.com\t");
+            PressKey(grid.Surface, Key.V, KeyModifiers.Control);
+            await WaitUntilAsync(window, () => session.UpdateCalls.Count == 2 && !view.IsCommitting);
+
+            Assert.Equal(new object?[] { 1, 3 }, session.UpdateCalls.Select(call => call.OriginalRow.OriginalValues[0]));
+            Assert.Equal("Keith", view.EditState!.GetCellDisplayText(1, 1));
+            Assert.Equal("Last", view.EditState.GetCellDisplayText(2, 1));
+            Assert.Empty(session.InsertCalls);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static void SelectRowHeader(ResultGrid grid, int row, RawInputModifiers modifiers = RawInputModifiers.None)
+    {
+        var surface = grid.Surface;
+        var point = new Point(8, surface.Layout.RowHeight * (row + 1.5));
+        var window = (Window)TopLevel.GetTopLevel(grid)!;
+        var translated = surface.TranslatePoint(point, window)!.Value;
+        window.MouseDown(translated, MouseButton.Left, modifiers);
+        window.MouseUp(translated, MouseButton.Left, modifiers);
+    }
+
     private static async Task<Document> OpenEditRowsAsync(MainWindow window, FakeEditRowsServerSession server)
     {
         var (root, _) = window.Explorer.ConnectServer(server);
@@ -1202,7 +1391,7 @@ public class EditRowsUiTests
     private static void PressKey(InputElement target, Key key, KeyModifiers modifiers = KeyModifiers.None) =>
         target.RaiseEvent(new KeyEventArgs { Key = key, KeyModifiers = modifiers, RoutedEvent = InputElement.KeyDownEvent });
 
-    private static void ClickDialogButton(Window dialog, string buttonName)
+    private static void ClickDialogButton(Control dialog, string buttonName)
     {
         var button = Assert.Single(dialog.GetVisualDescendants().OfType<Button>(), b => b.Name == buttonName);
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -1300,6 +1489,30 @@ public class EditRowsUiTests
             if (OnUpdate != null)
                 return await OnUpdate(metadata, originalRow, changes, overwriteConcurrencyConflict);
             return EditRowCommitResult.Committed(ApplyChanges(originalRow, changes));
+        }
+
+        public List<IReadOnlyList<EditRowCellUpdate>> InsertCalls { get; } = [];
+        public List<IReadOnlyList<EditRowSnapshot>> DeleteCalls { get; } = [];
+        public bool DeleteFails { get; init; }
+
+        public Task<EditRowCommitResult> InsertRowAsync(EditRowsTableMetadata metadata,
+            IReadOnlyList<EditRowCellUpdate> values, CancellationToken cancellationToken = default)
+        {
+            InsertCalls.Add(values);
+            int id = 3 + InsertCalls.Count;
+            var original = new EditRowSnapshot(
+                [id.ToString(System.Globalization.CultureInfo.InvariantCulture), null, null, null, null],
+                [id, null, null, null, null]);
+            return Task.FromResult(EditRowCommitResult.Committed(ApplyChanges(original, values)));
+        }
+
+        public Task<EditRowsDeleteResult> DeleteRowsAsync(EditRowsTableMetadata metadata,
+            IReadOnlyList<EditRowSnapshot> rows, CancellationToken cancellationToken = default)
+        {
+            DeleteCalls.Add(rows);
+            return Task.FromResult(DeleteFails
+                ? new EditRowsDeleteResult(EditRowCommitResult.ServerError("Foreign key constraint"), 1)
+                : new EditRowsDeleteResult(EditRowCommitResult.Committed(null)));
         }
 
         public static EditRowSnapshot ApplyChanges(EditRowSnapshot original, IReadOnlyList<EditRowCellUpdate> changes)

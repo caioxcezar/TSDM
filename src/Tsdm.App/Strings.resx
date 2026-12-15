@@ -12029,4 +12029,40 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>OK</value>
     <comment>OK button in Edit Cell Text dialog (OE-007 §7.8).</comment>
   </data>
+  <data name="EditRowsNewRow" xml:space="preserve">
+    <value>Go to new row</value>
+    <comment>Accessible name of the new-row grid navigation button.</comment>
+  </data>
+  <data name="EditRowsDeleteTitle" xml:space="preserve">
+    <value>Delete Rows</value>
+    <comment>Title of the edit grid row deletion confirmation.</comment>
+  </data>
+  <data name="EditRowsDeleteConfirm" xml:space="preserve">
+    <value>Permanently delete the selected rows ({0})?</value>
+    <comment>Delete confirmation. {0} is the number of selected rows.</comment>
+  </data>
+  <data name="EditRowsDeleteFailed" xml:space="preserve">
+    <value>No rows were deleted.</value>
+    <comment>Heading for a failed transaction deleting selected grid rows.</comment>
+  </data>
+  <data name="EditRowsRowFailure" xml:space="preserve">
+    <value>Row {0}: {1}</value>
+    <comment>Failure detail. {0} is the displayed or pasted row number and {1} is the error.</comment>
+  </data>
+  <data name="EditRowsStaleRow" xml:space="preserve">
+    <value>The row changed or was deleted. Reload the grid and try again.</value>
+    <comment>Row mutation failed because the server row no longer matches.</comment>
+  </data>
+  <data name="EditRowsPasteFailed" xml:space="preserve">
+    <value>Some clipboard rows could not be saved.</value>
+    <comment>Heading for the list of clipboard rows that failed to commit.</comment>
+  </data>
+  <data name="EditRowsPasteMalformed" xml:space="preserve">
+    <value>Invalid quoted clipboard data.</value>
+    <comment>A spreadsheet row has invalid field quoting.</comment>
+  </data>
+  <data name="EditRowsPasteOutsideGrid" xml:space="preserve">
+    <value>There is no corresponding row in the grid.</value>
+    <comment>A paste into existing records extends past the end of the loaded rows.</comment>
+  </data>
 </root>

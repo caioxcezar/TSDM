@@ -498,4 +498,16 @@
     <value>Run this script as dbo in the destination database so it can check all referencing foreign keys before removing rows.</value>
     <comment>SQL error raised before a data-only script removes rows if the effective database user is not dbo. dbo is a built-in SQL Server user name.</comment>
   </data>
+  <data name="EditRowsPasteColumnCount" xml:space="preserve">
+    <value>The pasted row does not fit the target columns.</value>
+    <comment>Validation error when a pasted row has the wrong number of cells.</comment>
+  </data>
+  <data name="EditRowsPasteReadOnly" xml:space="preserve">
+    <value>The column {0} is read only.</value>
+    <comment>Validation error for a read-only paste target. {0} is the column name.</comment>
+  </data>
+  <data name="EditRowsInsertNotApplied" xml:space="preserve">
+    <value>The server did not insert the row.</value>
+    <comment>Server status for an INSERT that affected no rows.</comment>
+  </data>
 </root>
