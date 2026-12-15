@@ -477,13 +477,6 @@ internal sealed class ResultGrid : Grid, IDisposable
             else
                 Surface.FontSize = GridZoom.ScaleFontSize(baseFontSize, _zoomPercent);
 
-            if (_editRows)
-            {
-                Surface.ReadOnlyCellBackground = ActualThemeVariant == ThemeVariant.Dark
-                    ? new SolidColorBrush(Color.Parse("#2B2B30")).ToImmutable()
-                    : new SolidColorBrush(Color.Parse("#F0F0F0")).ToImmutable();
-            }
-
             if (_settings != null)
             {
                 var themeName = ActualThemeVariant == ThemeVariant.Dark ? "Dark" : "Light";

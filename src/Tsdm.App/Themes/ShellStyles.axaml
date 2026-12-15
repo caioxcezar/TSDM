@@ -192,6 +192,8 @@
     <Setter Property="EmptyBackground" Value="{DynamicResource ShellBrush}" />
     <Setter Property="GridLineBrush" Value="{DynamicResource BorderBrush}" />
     <Setter Property="LinkForeground" Value="{DynamicResource LinkCellBrush}" />
+    <Setter Property="ReadOnlyCellBackground" Value="{DynamicResource GridReadOnlyCellBrush}" />
+    <Setter Property="ErrorRowHeaderBrush" Value="{DynamicResource ErrorIconBrush}" />
   </Style>
 
   <Style Selector="Border.clientStatisticsCell">

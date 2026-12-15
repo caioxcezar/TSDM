@@ -74,7 +74,7 @@ internal sealed class ResultGridSurface : Control
     public static readonly StyledProperty<IBrush?> ReadOnlyCellBackgroundProperty =
         AvaloniaProperty.Register<ResultGridSurface, IBrush?>(nameof(ReadOnlyCellBackground));
     public static readonly StyledProperty<IBrush?> ErrorRowHeaderBrushProperty =
-        AvaloniaProperty.Register<ResultGridSurface, IBrush?>(nameof(ErrorRowHeaderBrush), Brushes.Crimson);
+        AvaloniaProperty.Register<ResultGridSurface, IBrush?>(nameof(ErrorRowHeaderBrush));
     public static readonly StyledProperty<FontWeight> PlainTextFontWeightProperty =
         AvaloniaProperty.Register<ResultGridSurface, FontWeight>(nameof(PlainTextFontWeight), FontWeight.Normal);
     public static readonly StyledProperty<FontWeight> NullFontWeightProperty =
@@ -1019,7 +1019,7 @@ internal sealed class ResultGridSurface : Control
                 var headerState = _editRows ? GetEditRowHeaderState(row) : EditRowHeaderState.None;
                 var headerText = _editRows ? FormatRowHeaderGlyph(headerState) : (row + 1).ToString(CultureInfo.InvariantCulture);
                 DrawCellText(context, headerText, new Rect(0, top, header, rowHeight), new GridCell(row, -1),
-                    foregroundOverride: headerState == EditRowHeaderState.Error ? ErrorRowHeaderBrush ?? Brushes.Crimson : null);
+                    foregroundOverride: headerState == EditRowHeaderState.Error ? ErrorRowHeaderBrush : null);
                 if (line != null)
                     HorizontalLine(context, line, 0, header, top + rowHeight);
             }
