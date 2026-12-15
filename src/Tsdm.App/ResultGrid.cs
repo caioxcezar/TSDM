@@ -142,6 +142,11 @@ internal sealed class ResultGrid : Grid, IDisposable
                 UpdateLayoutForCurrentFont();
             }
         };
+        ResourcesChanged += (_, _) =>
+        {
+            if (_presenterFont != PresenterTypography.EnvironmentFont)
+                ApplyFontsAndColors();
+        };
         Surface.ActualThemeVariantChanged += (_, _) => ApplyFontsAndColors();
         AttachedToVisualTree += (_, _) => ApplyFontsAndColors();
         if (_settings != null)
@@ -459,6 +464,8 @@ internal sealed class ResultGrid : Grid, IDisposable
             Dispatcher.UIThread.Post(ApplyFontsAndColors);
     }
 
+    private PresenterFont? _presenterFont;
+
     internal void ApplyFontsAndColors()
     {
         if (_disposed)
@@ -468,15 +475,18 @@ internal sealed class ResultGrid : Grid, IDisposable
         _suppressSurfaceRefit = true;
         try
         {
-            if (_settings != null && FontsAndColorsCatalog.GetCustomFontFamily(_settings, category) is { } customFamily)
+            _presenterFont = PresenterTypography.EnvironmentFont;
+            if (_presenterFont is { } presenting)
+                Surface.FontFamily = presenting.Family;
+            else if (_settings != null && FontsAndColorsCatalog.GetCustomFontFamily(_settings, category) is { } customFamily)
                 Surface.FontFamily = ResolveFontFamily(customFamily);
             else
                 Surface.ClearValue(ResultGridSurface.FontFamilyProperty);
 
-            double baseFontSize = _settings != null
+            double baseFontSize = _presenterFont?.Size ?? (_settings != null
                 ? FontsAndColorsCatalog.PointsToDips(FontsAndColorsCatalog.GetEffectiveFontSize(_settings, category))
-                : ResolveDefaultGridFontSize();
-            if (_settings == null && _zoomPercent == GridZoom.DefaultPercent)
+                : ResolveDefaultGridFontSize());
+            if (_presenterFont == null && _settings == null && _zoomPercent == GridZoom.DefaultPercent)
                 Surface.ClearValue(ResultGridSurface.FontSizeProperty);
             else
                 Surface.FontSize = GridZoom.ScaleFontSize(baseFontSize, _zoomPercent);

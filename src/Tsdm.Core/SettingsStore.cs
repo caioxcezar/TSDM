@@ -633,6 +633,8 @@ public sealed class SettingsStore
     /// (with null) so open editors and tool windows apply changes immediately.</summary>
     public event EventHandler<string?>? Changed;
 
+    public SettingsStore CreatePresenterStore() => new(_paths, _reportRecovery, "presenter-settings.json");
+
     public void Reload()
     {
         using var lease = OpenLock();

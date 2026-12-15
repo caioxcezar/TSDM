@@ -1834,6 +1834,9 @@
     <value>Edit Presenter Mode Settings</value>
     <comment>Main menu label.</comment>
   </data>
+  <data name="PresenterSettingsFileError" xml:space="preserve">
+    <value>TSDM could not read or write the presenter mode settings file.</value>
+  </data>
   <data name="ResetPresenterFonts" xml:space="preserve">
     <value>Restore Default Font Settings</value>
     <comment>Main menu label.</comment>

@@ -274,6 +274,8 @@ public sealed class MainWindow : Window
             optionsSettings = new SettingsStore(ephemeralPaths, _ => { });
         }
 
+        var presenterSettings = optionsSettings.CreatePresenterStore();
+        var presenterTypography = app == null ? null : new PresenterTypography(app);
         OutputLog = new OutputLogStore(optionsSettings);
         var navigator = new DocumentNavigator(language);
         var databaseSelector = new AvailableDatabasesSelector(language);
@@ -413,6 +415,12 @@ public sealed class MainWindow : Window
             Commands["ViewHelp"].Execute(null);
         });
         Commands.Global.Register("PresenterMode", TogglePresenterMode);
+        presenterSettings.Changed += PresenterSettingsChanged;
+        Closed += (_, _) =>
+        {
+            presenterSettings.Changed -= PresenterSettingsChanged;
+            presenterTypography?.Apply(null);
+        };
         Commands.Global.Register("ContextMenu", OpenFocusedContextMenu);
         Commands.Global.Register("CloseToolWindow", () => CloseFocusedToolWindow(), () => CanCloseFocusedToolWindow());
         Commands.Global.Register("DockMenu", () => OpenFocusedToolDockMenu(), () => CanCloseFocusedToolWindow());
@@ -662,6 +670,8 @@ public sealed class MainWindow : Window
         if (documents != null)
         {
             Commands.Global.Register("Options", OpenOptions);
+            Commands.Global.Register("PresenterSettings", async () => await UpdatePresenterSettingsAsync(restoreDefaults: false));
+            Commands.Global.Register("ResetPresenterFonts", async () => await UpdatePresenterSettingsAsync(restoreDefaults: true));
             Commands.Global.Register("ObjectExplorerDetails", OpenObjectExplorerDetails);
             Commands.Global.Register("NewQuery", async () => await OpenNewQueryAsync());
             Commands.Global.Register(
@@ -1309,12 +1319,14 @@ public sealed class MainWindow : Window
             view.FocusList();
         }
 
-        void OpenSettingsJson()
+        void OpenSettingsJson() => OpenJsonSettingsDocument("settings-json", optionsSettings);
+
+        void OpenJsonSettingsDocument(string id, SettingsStore documentSettings)
         {
             if (GetTargetDocumentDock() == null)
                 return;
 
-            if (factory.GetOpenDocuments(layout).FirstOrDefault(doc => doc.Id == "settings-json") is { } existing)
+            if (factory.GetOpenDocuments(layout).FirstOrDefault(doc => doc.Id == id) is { } existing)
             {
                 ActivateDocumentWindow(existing);
                 if (existing.Content is SettingsJsonEditor existingEditor)
@@ -1324,11 +1336,12 @@ public sealed class MainWindow : Window
 
             var tab = new Document
             {
-                Id = "settings-json",
-                Title = Path.GetFileName(optionsSettings.FilePath)
+                Id = id,
+                Title = Path.GetFileName(documentSettings.FilePath)
             };
-            tab.SetValue(CaptureTabReopenProperty, () => () => ReopenSynchronousTab(OpenSettingsJson));
-            var jsonEditor = new SettingsJsonEditor(this, language, tab, optionsSettings);
+            tab.SetValue(CaptureTabReopenProperty, () => () => ReopenSynchronousTab(
+                () => OpenJsonSettingsDocument(id, documentSettings)));
+            var jsonEditor = new SettingsJsonEditor(this, language, tab, documentSettings);
             jsonEditor.PropertyChanged += (_, args) =>
             {
                 if (args.Property == SettingsJsonEditor.WordWrapProperty)
@@ -2442,7 +2455,51 @@ public sealed class MainWindow : Window
         {
             IsPresenterMode = !IsPresenterMode;
             Classes.Set("presenterMode", IsPresenterMode);
+            if (IsPresenterMode)
+                _ = ReloadPresenterSettingsAsync();
+            else
+                ApplyPresenterTypography();
         }
+
+        void ApplyPresenterTypography() => presenterTypography?.Apply(
+            IsPresenterMode ? PresenterSettings.Read(presenterSettings) : null);
+
+        void PresenterSettingsChanged(object? sender, string? key)
+        {
+            if (IsPresenterMode)
+                ApplyPresenterTypography();
+        }
+
+        async Task ReloadPresenterSettingsAsync()
+        {
+            try
+            {
+                presenterSettings.Reload();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                ApplyPresenterTypography();
+                await ShowPresenterSettingsErrorAsync(ex);
+            }
+        }
+
+        async Task UpdatePresenterSettingsAsync(bool restoreDefaults)
+        {
+            try
+            {
+                if (restoreDefaults || !File.Exists(presenterSettings.FilePath))
+                    presenterSettings.SaveRawJson(PresenterSettings.DefaultJson + "\n");
+                if (!restoreDefaults)
+                    OpenJsonSettingsDocument("presenter-settings-json", presenterSettings);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                await ShowPresenterSettingsErrorAsync(ex);
+            }
+        }
+
+        Task ShowPresenterSettingsErrorAsync(Exception error) => new ErrorDialog(language["PresenterSettings"],
+            language["PresenterSettingsFileError"], [new OperationError(error.Message)]).ShowDialog(this);
 
         Control? CurrentFocusTarget() =>
             FocusManager?.GetFocusedElement() as Control ?? focusedControl;
