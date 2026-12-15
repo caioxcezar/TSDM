@@ -28,7 +28,7 @@ query editor active:   File  Edit  View  Query  Tools  Window  Help
 table designer active: File  Edit  View  Table Designer  Tools  Window  Help
 ```
 
-- **Git**, **Extensions** and the **Search** box are out of scope and not shown.
+- **Git** and **Extensions** are out of scope. The **Search** box follows the menus (SH-001).
 - **Query** is visible only while a query editor is the active document. In the reference it is
   also hidden while the Options tab is active (M-FILE-QE, O-FRAME).
 - **Project** appears in the reference only while a document is active and then holds a single

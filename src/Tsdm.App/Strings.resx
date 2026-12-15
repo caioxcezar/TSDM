@@ -1826,6 +1826,18 @@
     <value>Presenter Mode</value>
     <comment>Main menu label.</comment>
   </data>
+  <data name="FeatureSearchButton" xml:space="preserve">
+    <value>Search ▾</value>
+  </data>
+  <data name="FeatureSearchLabel" xml:space="preserve">
+    <value>Search commands and settings</value>
+  </data>
+  <data name="FeatureSearchResults" xml:space="preserve">
+    <value>Feature search results</value>
+  </data>
+  <data name="FeatureSearchEmpty" xml:space="preserve">
+    <value>No matching commands or settings.</value>
+  </data>
   <data name="PresenterMode" xml:space="preserve">
     <value>Toggle Presenter Mode</value>
     <comment>Main menu label.</comment>

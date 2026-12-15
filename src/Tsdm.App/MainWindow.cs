@@ -426,6 +426,7 @@ public sealed class MainWindow : Window
             _ => null
         };
         var menuBar = new ShellMenu(language, app, Commands, toolbar, KeyMap);
+        menuBar.RestoreSearchFocus = () => focusedControl?.Focus();
         menuBar.ActiveEditorAppearance = () => optionsSettings.Get(SettingsStore.EditorAppearance);
         Commands.Global.Register("MatchTheme", () => optionsSettings.Set(SettingsStore.EditorAppearance, EditorAppearanceOption.MatchTheme));
         Commands.Global.Register("EditorLight", () => optionsSettings.Set(SettingsStore.EditorAppearance, EditorAppearanceOption.Light));
@@ -662,6 +663,13 @@ public sealed class MainWindow : Window
         if (documents != null)
         {
             Commands.Global.Register("Options", OpenOptions);
+            menuBar.OpenSetting = label =>
+            {
+                OpenOptions();
+                var options = factory.GetOpenDocuments(layout).FirstOrDefault(doc => doc.Id == "options");
+                (options?.Content as OptionsDocumentView)?.SearchForSetting(label);
+            };
+
             Commands.Global.Register("ObjectExplorerDetails", OpenObjectExplorerDetails);
             Commands.Global.Register("NewQuery", async () => await OpenNewQueryAsync());
             Commands.Global.Register(
@@ -1362,7 +1370,9 @@ public sealed class MainWindow : Window
         {
             if (args.Source is Control control && control is not MenuItem and not MenuBase
                 && control.FindAncestorOfType<MenuItem>() == null
-                && control.FindAncestorOfType<ContextMenu>() == null)
+                && control.FindAncestorOfType<ContextMenu>() == null
+                && control.FindAncestorOfType<ShellMenu>() == null
+                && !FeatureSearch.IsSearchControl(control))
             {
                 focusedControl = control;
                 UpdateMenu();
