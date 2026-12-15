@@ -49,6 +49,7 @@ internal static class GenerateScriptsDataReplay
         }
 
         text.AppendLine("""
+            SET ROWCOUNT 0;
             SET IMPLICIT_TRANSACTIONS OFF;
             SET XACT_ABORT ON;
             BEGIN TRY

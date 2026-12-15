@@ -170,12 +170,13 @@ public partial class GenerateScriptsReplayTests
     }
 
     [Theory]
-    [InlineData(GenerateScriptsDropAndCreate.ScriptDropAndCreate, false, false)]
-    [InlineData(GenerateScriptsDropAndCreate.ScriptDropAndCreate, true, false)]
-    [InlineData(GenerateScriptsDropAndCreate.ScriptDropAndCreate, false, true)]
-    [InlineData(GenerateScriptsDropAndCreate.ScriptDrop, false, false)]
+    [InlineData(GenerateScriptsDropAndCreate.ScriptDropAndCreate, false, false, 0)]
+    [InlineData(GenerateScriptsDropAndCreate.ScriptDropAndCreate, false, false, 1)]
+    [InlineData(GenerateScriptsDropAndCreate.ScriptDropAndCreate, true, false, 1)]
+    [InlineData(GenerateScriptsDropAndCreate.ScriptDropAndCreate, false, true, 1)]
+    [InlineData(GenerateScriptsDropAndCreate.ScriptDrop, false, false, 1)]
     public async Task D38_DataOnlyReplayPreservesForeignKeysAndUnselectedRows(
-        GenerateScriptsDropAndCreate mode, bool perObject, bool parentOnly)
+        GenerateScriptsDropAndCreate mode, bool perObject, bool parentOnly, int rowCount)
     {
         string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
         Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL fixtures and export MSSQL_SA_PASSWORD.");
@@ -233,6 +234,12 @@ public partial class GenerateScriptsReplayTests
             };
             var result = await GenerateAsync(profile, database, password!, selection, options, null, cancellation);
             await ExecuteAsync(sql, "UPDATE dbo.Parent SET Value = 0; UPDATE dbo.Peer SET Value = 0;", cancellation);
+            await ExecuteAsync(sql, FormattableString.Invariant($"SET ROWCOUNT {rowCount};"), cancellation);
+            const string rowCountProbe = """
+                DECLARE @id int;
+                SELECT @id = id FROM (VALUES (1), (2)) AS probe(id);
+                SELECT @@ROWCOUNT;
+                """;
 
             if (perObject)
             {
@@ -244,8 +251,9 @@ public partial class GenerateScriptsReplayTests
             else if (mode == GenerateScriptsDropAndCreate.ScriptDrop)
             {
                 // Removing the selected parent would orphan the third table. The whole replay must roll back.
-                await Assert.ThrowsAsync<SqlException>(
+                var error = await Assert.ThrowsAsync<SqlException>(
                     () => ExecuteScriptAsync(sql, result.ToScript(), cancellation));
+                Assert.Equal(547, error.Number);
                 Assert.Equal(0, await ScalarAsync(sql, "SELECT @@TRANCOUNT", cancellation));
             }
             else
@@ -266,6 +274,7 @@ public partial class GenerateScriptsReplayTests
                 await ExecuteScriptAsync(sql, result.ToScript(), cancellation);
             }
 
+            Assert.Equal(rowCount == 0 ? 2 : rowCount, await ScalarAsync(sql, rowCountProbe, cancellation));
             Assert.Equal(mode == GenerateScriptsDropAndCreate.ScriptDrop ? 0 : 42,
                 await ScalarAsync(sql, "SELECT Value FROM dbo.Parent WHERE Id = 1 AND PeerId = 1", cancellation));
             Assert.Equal(mode == GenerateScriptsDropAndCreate.ScriptDrop || parentOnly ? 0 : 84,
@@ -293,6 +302,7 @@ public partial class GenerateScriptsReplayTests
                 await ExecuteScriptAsync(sql, create.ToScript(), cancellation);
                 Assert.Equal(1, await ScalarAsync(sql, "SELECT PeerId FROM dbo.Parent WHERE Id = 1", cancellation));
                 Assert.Equal(1, await ScalarAsync(sql, "SELECT ParentId FROM dbo.Peer WHERE Id = 1", cancellation));
+                Assert.Equal(rowCount, await ScalarAsync(sql, rowCountProbe, cancellation));
             }
         }
         finally
@@ -340,7 +350,7 @@ public partial class GenerateScriptsReplayTests
             Assert.DoesNotContain("DROP ", script, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("CREATE ", script, StringComparison.OrdinalIgnoreCase);
 
-            await ExecuteAsync(sql, "UPDATE dbo.Items SET Value = 99", cancellation);
+            await ExecuteAsync(sql, "UPDATE dbo.Items SET Value = 99; INSERT dbo.Items (Value) VALUES (100); SET ROWCOUNT 1;", cancellation);
             await ExecuteScriptAsync(sql, script, cancellation);
             Assert.Equal(42, await ScalarAsync(sql, "SELECT Value FROM dbo.vItems", cancellation));
             Assert.Equal(1, await ScalarAsync(sql, "SELECT COUNT(*) FROM dbo.Items WHERE Id = 1", cancellation));

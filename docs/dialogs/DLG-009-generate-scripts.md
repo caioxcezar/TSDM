@@ -208,6 +208,7 @@ None beyond the property grid menu.
    foreign keys between tables being inserted together and incoming keys on tables being emptied.
    It validates and restores the affected keys before commit, and rolls back when the replacement
    would orphan rows. Per-object files require valid references at the end of each file.
+   Replay processes all rows and preserves the caller's `SET ROWCOUNT` setting.
    The executing login needs permission to alter affected constraints, plus database-level
    `VIEW DEFINITION` when removing rows. Run these scripts outside an existing transaction.
    The source warns
