@@ -107,7 +107,7 @@ internal sealed class EditRowsDocumentView : DockPanel
 
     internal TextBox? ActiveCellEditor => _editingCell.HasValue ? _cellEditor : null;
 
-    internal bool HasPendingRowEdit => (_state?.HasPendingRowEdit ?? false) || _editorDirty;
+    internal bool HasPendingRowEdit => _state?.HasPendingRowEdit == true;
 
     internal bool IsCommitting => _isCommitting;
 
@@ -265,10 +265,15 @@ internal sealed class EditRowsDocumentView : DockPanel
         }
     }
 
-    internal async Task<bool> ConfirmCloseAsync()
+    internal bool PrepareToClose()
     {
         CommitInlineEditorToState();
-        if (!HasPendingRowEdit)
+        return HasPendingRowEdit;
+    }
+
+    internal async Task<bool> ConfirmCloseAsync()
+    {
+        if (!PrepareToClose())
             return true;
 
         var choice = await ShowSavePromptAsync();
@@ -862,7 +867,7 @@ internal sealed class EditRowsDocumentView : DockPanel
 
         if (e.Key == Key.Escape && !control && !shift)
         {
-            CloseInlineEditor(commitToState: false);
+            CloseInlineEditor(commitToState: true);
             CancelEdit(cell);
             Rows?.Surface.Focus();
             e.Handled = true;
@@ -871,9 +876,12 @@ internal sealed class EditRowsDocumentView : DockPanel
 
         if ((e.Key == Key.D0 || e.Key == Key.NumPad0) && control && !shift)
         {
-            CloseInlineEditor(commitToState: false);
-            SetCellNull(cell);
-            Rows?.Surface.Focus();
+            if (_state?.CanSetCellNull(cell.Row, cell.Column) == true)
+            {
+                CloseInlineEditor(commitToState: false);
+                SetCellNull(cell);
+                Rows?.Surface.Focus();
+            }
             e.Handled = true;
             return;
         }
@@ -935,7 +943,7 @@ internal sealed class EditRowsDocumentView : DockPanel
         {
             if (commitToState && _editingCell is { } cell && _cellEditor != null)
             {
-                // A navigation key can arrive before Avalonia delivers TextChanged.
+                // An action can close the editor before Avalonia delivers TextChanged.
                 string currentText = _cellEditor.Text ?? string.Empty;
                 if (_editorDirty || !string.Equals(currentText, _inlineEditOrigin?.DisplayText ?? string.Empty, StringComparison.Ordinal))
                     ApplyInlineEditorTextToState(cell, currentText);

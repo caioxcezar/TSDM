@@ -3304,7 +3304,7 @@ public sealed class MainWindow : Window
                 {
                     entries.Add(new CloseDocumentEntry(
                         language.Format("ModifiedDocumentName", doc.Title ?? language["EditRowsCommitErrorTitle"]),
-                        editRows.HasPendingRowEdit,
+                        editRows.PrepareToClose(),
                         IsExecuting: false,
                         ShouldCheckOpenTransactions: false,
                         SaveAsync: () => editRows.CommitPendingEditAsync()));

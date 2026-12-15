@@ -360,7 +360,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         {
             if (editRows.IsCommitting || _pendingClose.Contains(document))
                 return false;
-            if (!editRows.HasPendingRowEdit)
+            if (!editRows.PrepareToClose())
                 return true;
 
             _pendingClose.Add(document);
@@ -474,7 +474,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         {
             if (editRows.IsCommitting)
                 return false;
-            if (editRows.HasPendingRowEdit)
+            if (editRows.PrepareToClose())
             {
                 _pendingClose.Add(document);
                 try

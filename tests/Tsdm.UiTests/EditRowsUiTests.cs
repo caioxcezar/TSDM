@@ -86,8 +86,10 @@ public class EditRowsUiTests
         }
     }
 
-    [AvaloniaFact]
-    public async Task OE007_05_EscBeforeLeavingRowRestoresOriginalValuesAndSendsNothing()
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OE007_05_EscBeforeLeavingRowRestoresOriginalValuesAndSendsNothing(bool editLocation)
     {
         var window = new MainWindow();
         window.Show();
@@ -112,21 +114,24 @@ public class EditRowsUiTests
             Assert.Equal(new GridCell(0, 2), grid.Surface.CurrentCell);
             PressKey(grid.Surface, Key.F2);
             Update(window);
-            view.ActiveCellEditor!.Text = "Temp Location";
-            Update(window);
-
-            // First Esc cancels Location (current modified cell), keeping Name modified.
-            PressKey(view.ActiveCellEditor, Key.Escape);
+            var editor = Assert.IsType<TextBox>(view.ActiveCellEditor);
+            if (editLocation)
+                editor.Text = "Temp Location";
+            PressKey(editor, Key.Escape);
             Update(window);
             Assert.Null(view.ActiveCellEditor);
-            Assert.Equal("Australia", view.EditState!.GetDisplayRow(0)[2]);
-            Assert.Equal("Temp Name", view.EditState.GetDisplayRow(0)[1]);
-            Assert.True(view.HasPendingRowEdit);
+            if (editLocation)
+            {
+                // Esc cancels the live Location change and keeps Name pending.
+                Assert.Equal("Australia", view.EditState!.GetDisplayRow(0)[2]);
+                Assert.Equal("Temp Name", view.EditState.GetDisplayRow(0)[1]);
+                Assert.True(view.HasPendingRowEdit);
 
-            // Second Esc on unmodified Location cancels the entire row and sends nothing.
-            PressKey(grid.Surface, Key.Escape);
-            Update(window);
-            Assert.Equal("Orlando", view.EditState.GetDisplayRow(0)[1]);
+                PressKey(grid.Surface, Key.Escape);
+                Update(window);
+            }
+
+            Assert.Equal("Orlando", view.EditState!.GetDisplayRow(0)[1]);
             Assert.Equal("Australia", view.EditState.GetDisplayRow(0)[2]);
             Assert.False(view.HasPendingRowEdit);
             Assert.False(tab.IsModified);
@@ -263,10 +268,13 @@ public class EditRowsUiTests
             Assert.True(Assert.Single(nullCall.Changes).IsNull);
             Assert.Null(view.EditState!.GetDisplayRow(0)[2]);
 
-            // Pressing Ctrl+0 on row 1, col 3 (Email = keith@example.com) sets SQL NULL.
+            // Ctrl+0 supersedes queued text in a nullable cell.
             grid.Surface.MoveCurrentCell(1, 3);
             grid.Surface.Focus();
-            PressKey(grid.Surface, Key.D0, KeyModifiers.Control);
+            PressKey(grid.Surface, Key.F2);
+            var editor = Assert.IsType<TextBox>(view.ActiveCellEditor);
+            editor.Text = "other@example.com";
+            PressKey(editor, Key.D0, KeyModifiers.Control);
             Update(window);
             Assert.Null(view.EditState.GetDisplayRow(1)[3]);
             Assert.True(view.HasPendingRowEdit);
@@ -288,6 +296,36 @@ public class EditRowsUiTests
             Assert.False(mixedChange.IsNull);
             Assert.Equal("Null", mixedChange.Value);
             Assert.Equal("Null", view.EditState.GetDisplayRow(2)[2]);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OE007_10_CtrlZeroInNonNullableEditorPreservesQueuedText()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var session = new FakeEditRowsSession();
+            var tab = await OpenEditRowsAsync(window, new FakeEditRowsServerSession(session));
+            var view = Assert.IsType<EditRowsDocumentView>(tab.Content);
+            await WaitUntilAsync(window, () => view.Rows?.Surface.PlaceholderRow == 3);
+            var grid = Assert.IsType<ResultGrid>(view.Rows);
+            grid.Surface.MoveCurrentCell(0, 1);
+            grid.Surface.Focus();
+            PressKey(grid.Surface, Key.F2);
+            var editor = Assert.IsType<TextBox>(view.ActiveCellEditor);
+            editor.Text = "Still editing";
+            PressKey(editor, Key.D0, KeyModifiers.Control);
+            Assert.Same(editor, view.ActiveCellEditor);
+
+            PressKey(editor, Key.Down);
+            await WaitUntilAsync(window, () => session.UpdateCalls.Count == 1 && !view.HasPendingRowEdit);
+            Assert.Equal("Still editing", Assert.Single(session.UpdateCalls[0].Changes).Value);
         }
         finally
         {
@@ -366,11 +404,14 @@ public class EditRowsUiTests
     }
 
     [AvaloniaTheory]
-    [InlineData("EditRowsPromptCancel", false, 0)]
-    [InlineData("EditRowsPromptNo", true, 0)]
-    [InlineData("EditRowsPromptYes", true, 1)]
+    [InlineData("EditRowsPromptCancel", false, 0, false)]
+    [InlineData("EditRowsPromptNo", true, 0, false)]
+    [InlineData("EditRowsPromptYes", true, 1, false)]
+    [InlineData("EditRowsPromptCancel", false, 0, true)]
+    [InlineData("EditRowsPromptNo", true, 0, true)]
+    [InlineData("EditRowsPromptYes", true, 1, true)]
     public async Task OE007_15_ClosingTabWithPendingRowEditPromptsToSave(
-        string buttonName, bool shouldClose, int expectedCommits)
+        string buttonName, bool shouldClose, int expectedCommits, bool closeAll)
     {
         var window = new MainWindow();
         window.Show();
@@ -388,11 +429,12 @@ public class EditRowsUiTests
             PressKey(grid.Surface, Key.F2);
             Update(window);
             view.ActiveCellEditor!.Text = "Pending Close Edit";
-            Update(window);
-            Assert.True(view.HasPendingRowEdit);
 
-            // Trigger tab close via factory (same path as clicking X or Ctrl+F4).
-            tab.Factory!.CloseDockable(tab);
+            // Close before Avalonia delivers TextChanged.
+            if (closeAll)
+                window.Commands["CloseAllTabs"].Execute(null);
+            else
+                tab.Factory!.CloseDockable(tab);
             await WaitUntilAsync(window, () => window.OwnedWindows.OfType<EditRowSavePromptDialog>().Any());
             ClickDialogButton(Assert.Single(window.OwnedWindows.OfType<EditRowSavePromptDialog>()), buttonName);
             await WaitUntilAsync(window, () => !window.OwnedWindows.OfType<EditRowSavePromptDialog>().Any());
@@ -408,9 +450,80 @@ public class EditRowsUiTests
                 Update(window);
                 Assert.Contains(tab, dock.VisibleDockables!);
                 Assert.True(view.HasPendingRowEdit);
+                Assert.Equal("Pending Close Edit", view.EditState!.GetCellDisplayText(0, 1));
             }
 
             Assert.Equal(expectedCommits, fakeSession.UpdateCalls.Count);
+            if (expectedCommits == 1)
+                Assert.Equal("Pending Close Edit", Assert.Single(fakeSession.UpdateCalls[0].Changes).Value);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OE007_15_ExitingWithQueuedCellEditIncludesItInTheSavePrompt()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var session = new FakeEditRowsSession();
+            var tab = await OpenEditRowsAsync(window, new FakeEditRowsServerSession(session));
+            var view = Assert.IsType<EditRowsDocumentView>(tab.Content);
+            await WaitUntilAsync(window, () => view.Rows?.Surface.PlaceholderRow == 3);
+
+            var grid = Assert.IsType<ResultGrid>(view.Rows);
+            grid.Surface.MoveCurrentCell(0, 1);
+            grid.Surface.Focus();
+            PressKey(grid.Surface, Key.F2);
+            Update(window);
+            Assert.IsType<TextBox>(view.ActiveCellEditor).Text = "Pending Exit Edit";
+
+            window.Commands["Exit"].Execute(null);
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<SaveChangesDialog>().Any());
+            ClickDialogButton(Assert.Single(window.OwnedWindows.OfType<SaveChangesDialog>()), "Save");
+            await WaitUntilAsync(window, () => !window.IsVisible);
+
+            var update = Assert.Single(session.UpdateCalls);
+            Assert.Equal("Pending Exit Edit", Assert.Single(update.Changes).Value);
+        }
+        finally
+        {
+            if (window.IsVisible)
+                window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OE007_15_ClosingAfterRevertingCellTextNeedsNoSavePrompt()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var session = new FakeEditRowsSession();
+            var tab = await OpenEditRowsAsync(window, new FakeEditRowsServerSession(session));
+            var view = Assert.IsType<EditRowsDocumentView>(tab.Content);
+            await WaitUntilAsync(window, () => view.Rows?.Surface.PlaceholderRow == 3);
+            var dock = FindDock(window);
+
+            var grid = Assert.IsType<ResultGrid>(view.Rows);
+            grid.Surface.MoveCurrentCell(0, 1);
+            grid.Surface.Focus();
+            PressKey(grid.Surface, Key.F2);
+            var editor = Assert.IsType<TextBox>(view.ActiveCellEditor);
+            editor.Text = "Temporary";
+            Update(window);
+            Assert.True(tab.IsModified);
+            editor.Text = "Orlando";
+
+            tab.Factory!.CloseDockable(tab);
+            Assert.DoesNotContain(tab, dock.VisibleDockables!);
+            Assert.Empty(window.OwnedWindows.OfType<EditRowSavePromptDialog>());
+            Assert.Empty(session.UpdateCalls);
         }
         finally
         {
