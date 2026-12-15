@@ -337,10 +337,12 @@ public partial class GenerateScriptsWizardTests
     }
 
     [AvaloniaFact]
-    public async Task DLG009_6_AdvancedDialogShowsGeneralAndTableViewCategoriesAndPreservesSelectionsThroughSummary()
+    public async Task DLG009_6_AdvancedDialogPreservesSelectionsThroughGeneration()
     {
         using var env = new IsolatedSettingsEnv();
         var (window, session, _) = CreateWindow();
+        var generator = new FakeGenerateScriptsGenerator();
+        window.CreateGenerateScriptsGenerator = (_, _) => generator;
         window.Show();
         try
         {
@@ -471,7 +473,10 @@ public partial class GenerateScriptsWizardTests
             Assert.Contains("Script DROP and CREATE: Script DROP and CREATE", generalSummaryRows);
             Assert.Contains("Script Triggers: True", tableViewSummaryRows);
 
-            Click(Find<Button>(wizard, "WizardCancel"));
+            Click(Find<Button>(wizard, "WizardNext"));
+            await WaitUntilAsync(wizard, () => window.GetVisualDescendants().OfType<QueryDocumentView>().Any());
+            Assert.Equal(GenerateScriptsDataTypes.SchemaAndData, generator.Options?.Advanced.TypesOfDataToScript);
+            Click(Find<Button>(wizard, "WizardFinish"));
             await WaitUntilAsync(window, () => !window.OwnedWindows.OfType<WizardWindow>().Any());
 
             // DLG-009 §7 rule 12: Advanced options are not persisted across wizard runs.

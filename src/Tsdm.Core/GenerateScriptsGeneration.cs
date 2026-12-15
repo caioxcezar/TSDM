@@ -83,23 +83,60 @@ public sealed record GenerateScriptsGenerationResult(
 {
     public bool HasErrors => Units.Any(unit => unit.Failed);
 
+    /// <summary>Replay units when the script requires a shared batch across object steps.</summary>
+    public IReadOnlyList<GenerateScriptsUnit>? ReplayUnits { get; init; }
+
+    internal IReadOnlyList<GenerateScriptsUnit> OutputUnits => ReplayUnits ?? Units;
+
     /// <summary>Joins every batch in order into one script, with a batch separator line after
-    /// each batch (OE-006 §9 "Shape of generated scripts"). Line endings are LF.</summary>
+    /// each batch (OE-006 §9 "Shape of generated scripts"). Script lines use LF, with embedded
+    /// line endings preserved inside literals and quoted names.</summary>
     public string ToScript(string batchSeparator = "GO")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(batchSeparator);
         var text = new System.Text.StringBuilder();
-        foreach (var unit in Units)
+        foreach (var unit in OutputUnits)
         {
             foreach (var batch in unit.Batches)
             {
-                string body = batch.ReplaceLineEndings("\n").Trim('\n');
+                string body = NormalizeLineEndings(batch.Trim('\r', '\n'), "\n");
                 if (body.Trim().Length == 0)
                     continue;
                 if (text.Length > 0)
                     text.Append('\n');
                 text.Append(body).Append('\n').Append(batchSeparator).Append('\n');
             }
+        }
+        return text.ToString();
+    }
+
+    internal static string NormalizeLineEndings(string script, string newLine)
+    {
+        if (newLine == "\n" && !script.Contains('\r', StringComparison.Ordinal))
+            return script;
+
+        var state = SqlLexState.Initial;
+        var text = new System.Text.StringBuilder(script.Length);
+        int start = 0;
+        while (start < script.Length)
+        {
+            var rest = script.AsSpan(start);
+            int lineLength = rest.IndexOfAny('\r', '\n');
+            if (lineLength == -1)
+            {
+                text.Append(rest);
+                break;
+            }
+
+            var line = rest[..lineLength];
+            int endLength = rest[lineLength..].StartsWith("\r\n", StringComparison.Ordinal) ? 2 : 1;
+            state = SqlTokenizer.ScanLineState(line, state);
+            text.Append(line);
+            if (state.Mode is SqlLexMode.String or SqlLexMode.BracketIdentifier or SqlLexMode.QuotedIdentifier)
+                text.Append(rest.Slice(lineLength, endLength));
+            else
+                text.Append(newLine);
+            start += lineLength + endLength;
         }
         return text.ToString();
     }

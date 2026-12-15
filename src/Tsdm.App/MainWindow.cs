@@ -3790,7 +3790,7 @@ public sealed class MainWindow : Window
                     serverSession.OpenScriptingConnectionAsync,
                     databaseName);
                 generator = CreateGenerateScriptsGenerator?.Invoke(node, databaseName)
-                    ?? new SmoGenerateScriptsGenerator(serverSession.OpenScriptingConnectionAsync);
+                    ?? new SmoGenerateScriptsGenerator(token => serverSession.OpenScriptingConnectionAsync(databaseName, token));
             }
             else
             {
@@ -4505,7 +4505,8 @@ public sealed class MainWindow : Window
                     candidate,
                     Opener(candidate, secret, deviceCode, pooled: true),
                     Opener(candidate, secret, deviceCode, pooled: false),
-                    token));
+                    token,
+                    ScriptingOpener(candidate, secret, deviceCode)));
             var connected = await CreateConnectDialog(async (profile, password, showDeviceCode, token) =>
             {
                 if (pending is not null)
@@ -4545,6 +4546,16 @@ public sealed class MainWindow : Window
                 ? SqlConnections.OpenEntraAsync(profile, entra, showDeviceCode, token, pooled)
                 : SqlConnections.OpenAsync(profile, password, token, pooled);
 
+        Func<string, CancellationToken, Task<Microsoft.Data.SqlClient.SqlConnection>> ScriptingOpener(
+            ConnectionProfile profile, string password, Func<EntraDeviceCode, Task> showDeviceCode) =>
+            (database, token) =>
+            {
+                var scoped = profile with { Database = database };
+                return scoped.Authentication == ConnectionAuthentication.EntraMfa
+                    ? SqlConnections.OpenEntraAsync(scoped, entra, showDeviceCode, token)
+                    : SqlConnections.OpenScriptingAsync(scoped, password, token);
+            };
+
         OpenQuerySessionHandler CreateQueryOpener() =>
             OpenQuerySession ?? (OpenExplorerSession != null
                 ? (OpenQuerySessionHandler)(async (profile, password, showDeviceCode, token) =>
@@ -4553,7 +4564,8 @@ public sealed class MainWindow : Window
                     return await explorerSession.OpenQuerySessionAsync(token);
                 })
                 : async (profile, password, showDeviceCode, token) =>
-                    await QuerySession.OpenAsync(profile.Server, Opener(profile, password, showDeviceCode), token, profile));
+                    await QuerySession.OpenAsync(profile.Server, Opener(profile, password, showDeviceCode), token, profile,
+                        ScriptingOpener(profile, password, showDeviceCode)));
 
         // P2-005 §7.3: a project query connects with its associated connection. A remembered password
         // (or a method without one) connects directly; otherwise DLG-001 opens pre-filled to ask for it.

@@ -4,7 +4,7 @@ namespace Tsdm.Core;
 
 /// <summary>One file to write for the Generate Scripts file target (DLG-009 §5, §7 rule 10).</summary>
 /// <param name="Path">Full path of the file.</param>
-/// <param name="Text">Script text with LF line endings; line endings are converted when written.</param>
+/// <param name="Text">Script text with LF line endings outside literals and quoted names.</param>
 public sealed record GenerateScriptsFile(string Path, string Text);
 
 /// <summary>Builds and writes the Generate Scripts "Save as script file" output: one script file,
@@ -38,7 +38,7 @@ public static class GenerateScriptsFileTarget
         var files = new List<(string Name, List<GenerateScriptsUnit> Units)>();
         var byName = new Dictionary<string, List<GenerateScriptsUnit>>(StringComparer.Ordinal);
         GenerateScriptsUnit? context = null;
-        foreach (var unit in result.Units)
+        foreach (var unit in result.OutputUnits)
         {
             if (unit.Kind == GenerateScriptsUnitKind.DatabaseContext)
             {
@@ -122,7 +122,8 @@ public static class GenerateScriptsFileTarget
         CancellationToken cancellationToken)
     {
         bool appending = append && File.Exists(file.Path) && new FileInfo(file.Path).Length > 0;
-        byte[] bytes = TextFileCodec.Encode(file.Text, format);
+        string text = GenerateScriptsGenerationResult.NormalizeLineEndings(file.Text, format.NewLine);
+        byte[] bytes = TextFileCodec.Encode(text, format, preserveExistingLineEndings: true);
         int skip = 0;
         if (appending)
         {

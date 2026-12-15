@@ -20,6 +20,10 @@ public interface IServerSession : IObjectExplorerConnection
     Task<SqlConnection> OpenScriptingConnectionAsync(CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Scripting connection is not supported by this session.");
 
+    /// <summary>Opens a scripting connection with the specified initial catalog for SMO data reads.</summary>
+    Task<SqlConnection> OpenScriptingConnectionAsync(string database, CancellationToken cancellationToken) =>
+        OpenScriptingConnectionAsync(cancellationToken);
+
     /// <summary>Opens a dedicated task dialog session for New Database (DLG-002 §7.1, DLG-005 §9).</summary>
     Task<TaskDialogSession<INewDatabaseSession>> OpenNewDatabaseSessionAsync(CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("New Database session is not supported by this session.");
@@ -584,6 +588,7 @@ public sealed partial class ObjectExplorerSession : IServerSession
 
     private readonly Func<CancellationToken, Task<SqlConnection>> _openPooled;
     private readonly Func<CancellationToken, Task<SqlConnection>> _openQuery;
+    private readonly Func<string, CancellationToken, Task<SqlConnection>>? _openScripting;
     private string? _pooledConnectionString;
     private bool _disposed;
 
@@ -592,13 +597,15 @@ public sealed partial class ObjectExplorerSession : IServerSession
         ServerFacts facts,
         string? pooledConnectionString,
         Func<CancellationToken, Task<SqlConnection>> openPooled,
-        Func<CancellationToken, Task<SqlConnection>> openQuery)
+        Func<CancellationToken, Task<SqlConnection>> openQuery,
+        Func<string, CancellationToken, Task<SqlConnection>>? openScripting)
     {
         Profile = profile;
         Facts = facts;
         _pooledConnectionString = pooledConnectionString;
         _openPooled = openPooled;
         _openQuery = openQuery;
+        _openScripting = openScripting;
     }
 
     public ConnectionProfile Profile { get; }
@@ -611,7 +618,8 @@ public sealed partial class ObjectExplorerSession : IServerSession
         ConnectionProfile profile,
         Func<CancellationToken, Task<SqlConnection>> openPooled,
         Func<CancellationToken, Task<SqlConnection>> openQuery,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<string, CancellationToken, Task<SqlConnection>>? openScripting = null)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(openPooled);
@@ -619,7 +627,7 @@ public sealed partial class ObjectExplorerSession : IServerSession
 
         var (facts, connectionString) = await ReadFactsAsync(profile, openPooled, cancellationToken)
             .ConfigureAwait(false);
-        return new ObjectExplorerSession(profile, facts, connectionString, openPooled, openQuery);
+        return new ObjectExplorerSession(profile, facts, connectionString, openPooled, openQuery, openScripting);
     }
 
     public async Task<ServerFacts> RefreshFactsAsync(CancellationToken cancellationToken = default)
@@ -1779,7 +1787,8 @@ public sealed partial class ObjectExplorerSession : IServerSession
     public async Task<IQuerySession> OpenQuerySessionAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return await QuerySession.OpenAsync(Profile.Server, _openQuery, cancellationToken, Profile).ConfigureAwait(false);
+        return await QuerySession.OpenAsync(Profile.Server, _openQuery, cancellationToken, Profile, _openScripting)
+            .ConfigureAwait(false);
     }
 
     public async Task<IQuerySession> OpenQuerySessionAsync(string database, CancellationToken cancellationToken = default)
@@ -1800,13 +1809,22 @@ public sealed partial class ObjectExplorerSession : IServerSession
                 await connection.DisposeAsync().ConfigureAwait(false);
                 throw;
             }
-        }, cancellationToken, profile).ConfigureAwait(false);
+        }, cancellationToken, profile, _openScripting).ConfigureAwait(false);
     }
 
     public Task<SqlConnection> OpenScriptingConnectionAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         return _openQuery(cancellationToken);
+    }
+
+    public Task<SqlConnection> OpenScriptingConnectionAsync(string database, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(database);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        // SMO copies connections for data reads in another initial catalog. Use the original
+        // authentication opener for that catalog before SqlClient hides the login credentials.
+        return _openScripting?.Invoke(database, cancellationToken) ?? _openQuery(cancellationToken);
     }
 
     public async Task<TaskDialogSession<INewDatabaseSession>> OpenNewDatabaseSessionAsync(CancellationToken cancellationToken = default)

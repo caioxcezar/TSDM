@@ -490,4 +490,12 @@
     <value>Object '{0}.{1}' was not found or has no readable columns.</value>
     <comment>Error when Edit Top Rows cannot find the target table or view, or it has no readable columns (OE-007). {0} is the schema name and {1} is the object name.</comment>
   </data>
+  <data name="GenerateScriptsReplayActiveTransaction" xml:space="preserve">
+    <value>Run this data script outside an existing transaction.</value>
+    <comment>SQL error raised before running a generated data-only script in an existing transaction.</comment>
+  </data>
+  <data name="GenerateScriptsReplayRequiresDbo" xml:space="preserve">
+    <value>Run this script as dbo in the destination database so it can check all referencing foreign keys before removing rows.</value>
+    <comment>SQL error raised before a data-only script removes rows if the effective database user is not dbo. dbo is a built-in SQL Server user name.</comment>
+  </data>
 </root>
