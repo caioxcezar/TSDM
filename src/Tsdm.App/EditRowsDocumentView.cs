@@ -662,23 +662,47 @@ internal sealed class EditRowsDocumentView : DockPanel
             return;
 
         _isCommitting = true;
+        bool reload = false;
         try
         {
             if (!await new EditRowsDeleteDialog(_language, selected.Length).ShowDialog<bool>(owner))
                 return;
 
-            EditRowsDeleteResult deletion;
-            try
+            var snapshots = selected.Select(state.GetRow).ToArray();
+            var overwrite = new HashSet<int>();
+            while (true)
             {
-                var snapshots = selected.Select(state.GetRow).ToArray();
-                deletion = await session.DeleteRowsAsync(state.Metadata, snapshots);
-            }
-            catch (Exception ex) when (ex is DbException or IOException or InvalidOperationException)
-            {
-                deletion = new(EditRowCommitResult.ServerError(ex.Message, OperationErrors.Capture(ex)));
-            }
-            if (deletion.Result.Outcome != EditRowCommitOutcome.Committed)
-            {
+                EditRowsDeleteResult deletion;
+                try
+                {
+                    deletion = await session.DeleteRowsAsync(state.Metadata, snapshots, overwriteRowIndices: overwrite);
+                }
+                catch (Exception ex) when (ex is DbException or IOException or InvalidOperationException)
+                {
+                    deletion = new(EditRowCommitResult.ServerError(ex.Message, OperationErrors.Capture(ex)));
+                }
+                if (deletion.Result.Outcome == EditRowCommitOutcome.Committed)
+                    break;
+
+                if (deletion.Result.Outcome == EditRowCommitOutcome.ConcurrencyConflict &&
+                    deletion.FailedRowIndex is int conflictingIndex)
+                {
+                    int row = selected[conflictingIndex];
+                    var choice = await ShowMutationConflictAsync(state.Metadata, deletion.Result, row + 1);
+                    if (choice == EditRowConflictChoice.Overwrite)
+                    {
+                        overwrite.Add(conflictingIndex);
+                        continue;
+                    }
+                    if (choice == EditRowConflictChoice.Refresh)
+                    {
+                        reload = !TryApplyMutationSnapshot(state, row, deletion.Result.RefreshedRow);
+                        if (!reload)
+                            grid.Surface.InvalidateVisual();
+                    }
+                    return;
+                }
+
                 string error = MutationError(deletion.Result);
                 if (deletion.FailedRowIndex is int failure)
                     error = _language.Format("EditRowsRowFailure", selected[failure] + 1, error);
@@ -698,30 +722,42 @@ internal sealed class EditRowsDocumentView : DockPanel
         {
             _isCommitting = false;
             UpdateNavigation();
-            grid.Surface.Focus();
+            if (reload)
+                await ReloadAsync();
+            else
+                Rows?.Surface.Focus();
         }
     }
 
     private async Task PasteAsync()
     {
         if (Rows is not { } grid || !CanPaste(grid) || grid.Surface.CurrentCell is not { } cell ||
-            _state is not { } state || _session is not { } session ||
+            _state is not { } previousState ||
             TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
             return;
 
         bool wholeRow = grid.Selection.IsWholeRowSelected(cell.Row);
         bool insert = cell.Row == grid.Surface.PlaceholderRow;
         int[] selected = wholeRow && !insert ? [.. grid.Selection.SelectedWholeRows()] : [];
-        int rowCount = state.RowCount;
+        int previousRowCount = previousState.RowCount;
         if (HasPendingRowEdit && !await CommitPendingEditAsync())
             return;
-        if (!CanMutate || !ReferenceEquals(_state, state) || (!insert && state.RowCount != rowCount))
+        if (!CanMutate || Rows is not { } currentGrid || _state is not { } state || _session is not { } session)
             return;
 
         _isCommitting = true;
         bool reload = false;
         try
         {
+            // The placeholder is a logical destination and can be rebound after draft readback reloads the grid.
+            // Existing selections are positional and cannot be reused after an unordered reload.
+            if (insert ? currentGrid.Surface.PlaceholderRow == null || !currentGrid.Surface.CanEditPlaceholder :
+                !ReferenceEquals(previousState, state) || state.RowCount != previousRowCount)
+            {
+                await ShowErrorAsync(_language["EditRowsPasteFailed"], [], _language["EditRowsPasteTargetChanged"]);
+                return;
+            }
+
             string? text = await clipboard.TryGetTextAsync();
             if (string.IsNullOrEmpty(text))
                 return;
@@ -747,7 +783,7 @@ internal sealed class EditRowsDocumentView : DockPanel
                 else if (!insert && inputRow <= selected.Length)
                     row = selected[inputRow - 1];
                 string? error;
-                if (!insert && row >= rowCount)
+                if (!insert && row >= state.RowCount)
                     error = _language["EditRowsPasteOutsideGrid"];
                 else if (state.TryBuildPastedUpdates(row, wholeRow ? 0 : cell.Column, fields, wholeRow,
                     out var values, out error))
@@ -755,24 +791,20 @@ internal sealed class EditRowsDocumentView : DockPanel
                     if (insert || values.Count > 0)
                     {
                         var result = await CommitPastedRowAsync(session, state, row, insert, values);
-                        if (result.Outcome == EditRowCommitOutcome.Committed)
+                        while (!insert && result.Outcome == EditRowCommitOutcome.ConcurrencyConflict)
                         {
-                            if (result.RefreshedRow is { } snapshot)
+                            var choice = await ShowMutationConflictAsync(state.Metadata, result, inputRow, paste: true);
+                            if (choice == EditRowConflictChoice.Overwrite)
                             {
-                                try
-                                {
-                                    lock (_stateSync)
-                                        state.ApplyCommittedRow(row, LocalizeSnapshot(state.Metadata, snapshot,
-                                            _language["EditRowsBinary"], _language["EditRowsUnableToRead"]));
-                                }
-                                catch (IOException)
-                                {
-                                    reload = true;
-                                }
+                                result = await CommitPastedRowAsync(session, state, row, insert, values, overwrite: true);
+                                continue;
                             }
-                            else
-                                reload = true;
+                            if (choice == EditRowConflictChoice.Refresh)
+                                reload |= !TryApplyMutationSnapshot(state, row, result.RefreshedRow);
+                            break;
                         }
+                        if (result.Outcome == EditRowCommitOutcome.Committed)
+                            reload |= !TryApplyMutationSnapshot(state, row, result.RefreshedRow);
                         else
                             error = MutationError(result);
                     }
@@ -783,7 +815,7 @@ internal sealed class EditRowsDocumentView : DockPanel
             }
 
             RefreshRows(showPlaceholder: true);
-            grid.Surface.InvalidateVisual();
+            currentGrid.Surface.InvalidateVisual();
             if (failures.Count > 0)
                 await ShowErrorAsync(_language["EditRowsPasteFailed"], [], string.Join(Environment.NewLine, failures));
         }
@@ -799,18 +831,46 @@ internal sealed class EditRowsDocumentView : DockPanel
     }
 
     private static async Task<EditRowCommitResult> CommitPastedRowAsync(
-        IEditRowsSession session, EditRowsState state, int row, bool insert, IReadOnlyList<EditRowCellUpdate> values)
+        IEditRowsSession session, EditRowsState state, int row, bool insert, IReadOnlyList<EditRowCellUpdate> values,
+        bool overwrite = false)
     {
         try
         {
             return insert
                 ? await session.InsertRowAsync(state.Metadata, values)
-                : await session.UpdateRowAsync(state.Metadata, state.GetRow(row), values);
+                : await session.UpdateRowAsync(state.Metadata, state.GetRow(row), values, overwrite);
         }
         catch (Exception ex) when (ex is DbException or IOException or InvalidOperationException)
         {
             return EditRowCommitResult.ServerError(ex.Message, OperationErrors.Capture(ex));
         }
+    }
+
+    private bool TryApplyMutationSnapshot(EditRowsState state, int row, EditRowSnapshot? snapshot)
+    {
+        if (snapshot == null)
+            return false;
+        try
+        {
+            var localized = LocalizeSnapshot(state.Metadata, snapshot, _language["EditRowsBinary"],
+                _language["EditRowsUnableToRead"]);
+            lock (_stateSync)
+                state.ApplyCommittedRow(row, localized);
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+
+    private async Task<EditRowConflictChoice> ShowMutationConflictAsync(
+        EditRowsTableMetadata metadata, EditRowCommitResult result, int rowNumber, bool paste = false)
+    {
+        string message = _language.Format(
+            paste ? "EditRowsPasteConflictMessage" : "EditRowsDeleteConflictMessage", rowNumber);
+        return await ShowConflictDialogAsync(canOverwrite: metadata.HasKey && result.RefreshedRow != null,
+            canRefresh: true, rowDeleted: result.RowDeletedOnServer, message);
     }
 
     private string MutationError(EditRowCommitResult result) => result.Outcome switch
@@ -1265,11 +1325,12 @@ internal sealed class EditRowsDocumentView : DockPanel
         await dialog.ShowDialog(owner);
     }
 
-    private async Task<EditRowConflictChoice> ShowConflictDialogAsync(bool canOverwrite, bool canRefresh, bool rowDeleted)
+    private async Task<EditRowConflictChoice> ShowConflictDialogAsync(
+        bool canOverwrite, bool canRefresh, bool rowDeleted, string? message = null)
     {
         if (TopLevel.GetTopLevel(this) is not Window owner)
             return EditRowConflictChoice.KeepEditing;
-        var dialog = new EditRowConflictDialog(_language, canOverwrite, canRefresh, rowDeleted);
+        var dialog = new EditRowConflictDialog(_language, canOverwrite, canRefresh, rowDeleted, message);
         return await dialog.ShowDialog<EditRowConflictChoice>(owner);
     }
 

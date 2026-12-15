@@ -12050,8 +12050,20 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <comment>Failure detail. {0} is the displayed or pasted row number and {1} is the error.</comment>
   </data>
   <data name="EditRowsStaleRow" xml:space="preserve">
-    <value>The row changed or was deleted. Reload the grid and try again.</value>
-    <comment>Row mutation failed because the server row no longer matches.</comment>
+    <value>The clipboard row was skipped because the server row changed or was deleted.</value>
+    <comment>Paste summary detail for an unresolved row conflict.</comment>
+  </data>
+  <data name="EditRowsPasteConflictMessage" xml:space="preserve">
+    <value>The server row for clipboard row {0} changed or was deleted. Overwrite retries this row. Refresh shows the current server data. Keep Editing skips this clipboard row.</value>
+    <comment>Conflict prompt for a paste. {0} is the one-based clipboard row number.</comment>
+  </data>
+  <data name="EditRowsDeleteConflictMessage" xml:space="preserve">
+    <value>Grid row {0} changed or was deleted on the server. Overwrite retries the entire selection, including the changed row. Refresh shows the current server data. Keep Editing cancels the deletion.</value>
+    <comment>Conflict prompt for a delete. {0} is the one-based grid row number.</comment>
+  </data>
+  <data name="EditRowsPasteTargetChanged" xml:space="preserve">
+    <value>The paste destination changed after saving your edit. Select the destination and paste again.</value>
+    <comment>Shown when the grid changed while the pending edit was being committed.</comment>
   </data>
   <data name="EditRowsPasteFailed" xml:space="preserve">
     <value>Some clipboard rows could not be saved.</value>

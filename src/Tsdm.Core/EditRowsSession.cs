@@ -28,11 +28,12 @@ public interface IEditRowsSession : IAsyncDisposable
         IReadOnlyList<EditRowCellUpdate> values,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Deletes all supplied snapshots in one transaction. The failure index refers to the input list.</summary>
+    /// <summary>Deletes all supplied snapshots in one transaction. The failure and overwrite indices refer to the input list.</summary>
     Task<EditRowsDeleteResult> DeleteRowsAsync(
         EditRowsTableMetadata metadata,
         IReadOnlyList<EditRowSnapshot> rows,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        IReadOnlySet<int>? overwriteRowIndices = null);
 }
 
 public sealed record EditRowsDeleteResult(EditRowCommitResult Result, int? FailedRowIndex = null);

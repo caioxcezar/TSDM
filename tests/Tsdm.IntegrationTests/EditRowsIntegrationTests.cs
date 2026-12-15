@@ -86,11 +86,28 @@ public class EditRowsIntegrationTests
             var stale = await session.DeleteRowsAsync(metadata, [first.RefreshedRow, second.RefreshedRow], ct);
             Assert.Equal(EditRowCommitOutcome.ConcurrencyConflict, stale.Result.Outcome);
             Assert.Equal(1, stale.FailedRowIndex);
-            Assert.Equal(EditRowCommitOutcome.Committed,
-                (await session.DeleteRowsAsync(metadata, [first.RefreshedRow, third.RefreshedRow!], ct)).Result.Outcome);
+            Assert.False(stale.Result.RowDeletedOnServer);
+            Assert.Equal("Changed", stale.Result.RefreshedRow!.OriginalValues[2]);
+
+            await ExecuteAsync($"DELETE FROM dbo.[{child}]; UPDATE dbo.[{table}] SET Note = N'Also changed' WHERE Id = 102;");
+            EditRowSnapshot[] selection = [first.RefreshedRow, second.RefreshedRow, third.RefreshedRow!];
+            var secondConflict = await session.DeleteRowsAsync(metadata, selection, ct, new HashSet<int> { 1 });
+            Assert.Equal(EditRowCommitOutcome.ConcurrencyConflict, secondConflict.Result.Outcome);
+            Assert.Equal(2, secondConflict.FailedRowIndex);
+            Assert.Equal("Also changed", secondConflict.Result.RefreshedRow!.OriginalValues[2]);
             persisted.Clear();
             await session.LoadRowsAsync(metadata, 0, persisted.Add, ct);
-            Assert.Equal(101, Assert.Single(persisted).OriginalValues[0]);
+            Assert.Equal(new[] { 100, 101, 102 }, persisted.Select(row => Assert.IsType<int>(row.OriginalValues[0])).Order());
+
+            var deleted = await session.DeleteRowsAsync(metadata, selection, ct, new HashSet<int> { 1, 2 });
+            Assert.Equal(EditRowCommitOutcome.Committed, deleted.Result.Outcome);
+            persisted.Clear();
+            await session.LoadRowsAsync(metadata, 0, persisted.Add, ct);
+            Assert.Empty(persisted);
+            var missing = await session.DeleteRowsAsync(metadata, [first.RefreshedRow], ct);
+            Assert.Equal(EditRowCommitOutcome.ConcurrencyConflict, missing.Result.Outcome);
+            Assert.True(missing.Result.RowDeletedOnServer);
+            Assert.Null(missing.Result.RefreshedRow);
 
             await ExecuteAsync($"CREATE VIEW dbo.[{view}] AS SELECT Id AS ViewId, Name, Note FROM dbo.[{table}];");
             await using var viewSession = await explorer.OpenEditRowsSessionAsync("tempdb", "dbo", view, ct);
@@ -112,10 +129,14 @@ public class EditRowsIntegrationTests
                 (await keylessSession.UpdateRowAsync(keylessMetadata, persisted[0], [new(0, false, "Changed", "Changed")],
                     cancellationToken: ct)).Outcome);
             Assert.Equal(EditRowCommitOutcome.MultipleRowsMatched,
-                (await keylessSession.DeleteRowsAsync(keylessMetadata, [persisted[0]], ct)).Result.Outcome);
+                (await keylessSession.DeleteRowsAsync(keylessMetadata, [persisted[0]], ct, new HashSet<int> { 0 })).Result.Outcome);
+            var keylessInsert = await keylessSession.InsertRowAsync(keylessMetadata, [new(0, false, "New", "New")], ct);
+            Assert.Equal(EditRowCommitOutcome.Committed, keylessInsert.Outcome);
+            Assert.Null(keylessInsert.RefreshedRow);
             persisted.Clear();
             await keylessSession.LoadRowsAsync(keylessMetadata, 0, persisted.Add, ct);
-            Assert.Equal(new[] { "Duplicate", "Duplicate" }, persisted.Select(row => row.DisplayValues[0]));
+            Assert.Equal(new[] { "Duplicate", "Duplicate", "New" },
+                persisted.Select(row => row.DisplayValues[0]).Order(StringComparer.Ordinal));
         }
         finally
         {

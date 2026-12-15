@@ -12,7 +12,7 @@ namespace Tsdm.App;
 /// <summary>Modal prompt offering Overwrite / Refresh / Keep Editing when another session modified the row (OE-007 §7.9, #13).</summary>
 internal sealed class EditRowConflictDialog : Window
 {
-    internal EditRowConflictDialog(Localizer language, bool canOverwrite, bool canRefresh, bool rowDeleted)
+    internal EditRowConflictDialog(Localizer language, bool canOverwrite, bool canRefresh, bool rowDeleted, string? detail = null)
     {
         Name = "EditRowConflictDialog";
         Width = 480;
@@ -29,8 +29,11 @@ internal sealed class EditRowConflictDialog : Window
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 16)
         };
-        message.Bind(TextBlock.TextProperty, LocExtension.Bind(language,
-            rowDeleted ? "EditRowsConflictDeletedMessage" : "EditRowsConflictModifiedMessage"));
+        if (detail != null)
+            message.Text = detail;
+        else
+            message.Bind(TextBlock.TextProperty, LocExtension.Bind(language,
+                rowDeleted ? "EditRowsConflictDeletedMessage" : "EditRowsConflictModifiedMessage"));
 
         var buttons = new StackPanel
         {

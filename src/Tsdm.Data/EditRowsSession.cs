@@ -329,15 +329,7 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
             return EditRowCommitResult.MultipleRowsMatched();
 
         if (affected == 0)
-        {
-            if (metadata.HasKey)
-            {
-                var currentRow = await ReadRowByColumnsAsync(
-                    metadata, metadata.KeyColumnIndices, originalRow.OriginalValues, cancellationToken).ConfigureAwait(false);
-                return EditRowCommitResult.ConcurrencyConflict(currentRow, rowDeletedOnServer: currentRow is null);
-            }
-            return EditRowCommitResult.ConcurrencyConflict(null, rowDeletedOnServer: true);
-        }
+            return await ReadConflictAsync(metadata, originalRow, cancellationToken).ConfigureAwait(false);
 
         return EditRowCommitResult.Committed(refreshed);
     }
@@ -452,7 +444,8 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
     public async Task<EditRowsDeleteResult> DeleteRowsAsync(
         EditRowsTableMetadata metadata,
         IReadOnlyList<EditRowSnapshot> rows,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IReadOnlySet<int>? overwriteRowIndices = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (rows.Count == 0)
@@ -467,13 +460,14 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
             {
                 currentRow = i;
                 var row = rows[i];
-                var columns = GetComparableColumnIndices(metadata, row);
+                bool overwrite = metadata.HasKey && overwriteRowIndices?.Contains(i) == true;
+                var columns = overwrite ? metadata.KeyColumnIndices : GetComparableColumnIndices(metadata, row);
                 if (columns.Count == 0)
                     return new(EditRowCommitResult.ServerError(Localizer.CoreText("EditRowsRowNotUniquelyIdentified")), i);
 
                 await using var command = CreateCommand(string.Empty, transaction);
                 var sql = new StringBuilder("DELETE TOP (2) ").Append(table).Append(" WHERE ");
-                AppendWherePredicate(sql, command, metadata, columns, row.OriginalValues, "orig", exactValueMatch: true);
+                AppendWherePredicate(sql, command, metadata, columns, row.OriginalValues, "orig", exactValueMatch: !overwrite);
                 sql.Append("; SET @__tsdm_rowcount = @@ROWCOUNT;");
                 var affected = command.Parameters.Add("@__tsdm_rowcount", SqlDbType.Int);
                 affected.Direction = ParameterDirection.Output;
@@ -482,7 +476,12 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
                 if (affected.Value is int count && count > 1)
                     return new(EditRowCommitResult.MultipleRowsMatched(), i);
                 if (affected.Value is not 1)
-                    return new(EditRowCommitResult.ConcurrencyConflict(null, rowDeletedOnServer: true), i);
+                {
+                    // The read must see the server state after any earlier deletes in this batch are undone.
+                    await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                    var conflict = await ReadConflictAsync(metadata, row, cancellationToken).ConfigureAwait(false);
+                    return new(conflict, i);
+                }
             }
             currentRow = null;
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -492,6 +491,16 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
         {
             return new(EditRowCommitResult.ServerError(ex.Message, OperationErrors.Capture(ex)), currentRow);
         }
+    }
+
+    private async Task<EditRowCommitResult> ReadConflictAsync(
+        EditRowsTableMetadata metadata, EditRowSnapshot originalRow, CancellationToken cancellationToken)
+    {
+        var currentRow = metadata.HasKey
+            ? await ReadRowByColumnsAsync(metadata, metadata.KeyColumnIndices, originalRow.OriginalValues,
+                cancellationToken).ConfigureAwait(false)
+            : null;
+        return EditRowCommitResult.ConcurrencyConflict(currentRow, rowDeletedOnServer: currentRow is null);
     }
 
     public async ValueTask DisposeAsync()

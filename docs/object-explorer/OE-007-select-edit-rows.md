@@ -121,6 +121,10 @@ Criteria, SQL, Results). TSDM offers only one extra item at the end: `Edit Query
    dialog offers the documented choices: **overwrite** the other change, **refresh** the row with
    the other user's values, or **keep editing** without committing. If the statement would affect
    more than one row the change is rolled back with a message that the row is not unique.
+   For a delete conflict, Overwrite retries the whole selection in one transaction and bypasses
+   the snapshot comparison only for rows the user has approved. Refresh or Keep Editing cancels
+   the deletion. For a paste conflict, Refresh or Keep Editing skips that clipboard row and
+   includes it in the summary. Overwrite requires a row that can still be located by its key.
 10. **Updatable sources** (documented rules): single tables with a key; views over one table or
     whose constraints allow it; not updatable: multi-table queries, aggregates, DISTINCT, GROUP BY,
     multi-statement table-valued functions. Missing UPDATE permission still allows delete, and
