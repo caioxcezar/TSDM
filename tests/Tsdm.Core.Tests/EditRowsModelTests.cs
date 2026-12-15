@@ -236,4 +236,25 @@ public class EditRowsModelTests
         Assert.False(string.IsNullOrWhiteSpace(Localizer.CoreStrings.GetString("EditRowsRowNotUniquelyIdentified", CultureInfo.InvariantCulture)));
         Assert.False(string.IsNullOrWhiteSpace(Localizer.CoreStrings.GetString("EditRowsObjectNotReadable", CultureInfo.InvariantCulture)));
     }
+
+    [Fact]
+    public void OE007_04_SqlVariantAndHierarchyIdAreComparableWhileLobTypesAreNot()
+    {
+        Assert.True(new EditRowsColumn("Id", "sql_variant", IsNullable: false).IsComparable);
+        Assert.True(new EditRowsColumn("Node", "hierarchyid", IsNullable: false).IsComparable);
+        Assert.True(new EditRowsColumn("When", "datetimeoffset", IsNullable: false).IsComparable);
+        Assert.False(new EditRowsColumn("Payload", "xml", IsNullable: true).IsComparable);
+        Assert.False(new EditRowsColumn("Doc", "json", IsNullable: true).IsComparable);
+        Assert.False(new EditRowsColumn("Geo", "geography", IsNullable: true).IsComparable);
+        Assert.False(new EditRowsColumn("Geom", "geometry", IsNullable: true).IsComparable);
+        Assert.False(new EditRowsColumn("Embedding", "vector", IsNullable: true).IsComparable);
+
+        var state = CreateState();
+        Assert.True(state.SetCellText(0, 1, "Orlando II"));
+        Assert.True(state.SetCellText(0, 2, "Temp"));
+        state.RestoreSingleCell(0, 2);
+        Assert.Equal("Australia", state.GetDisplayRow(0)[2]);
+        Assert.Equal("Orlando II", state.GetDisplayRow(0)[1]);
+        Assert.True(state.HasPendingRowEdit);
+    }
 }

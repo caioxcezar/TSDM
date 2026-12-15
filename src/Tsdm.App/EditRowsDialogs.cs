@@ -134,7 +134,7 @@ internal sealed class EditRowSavePromptDialog : Window
 }
 
 /// <summary>Result of the multiline cell text editor dialog (OE-007 §7.8).</summary>
-internal sealed record EditCellTextResult(bool Accepted, bool SetNull, string Text);
+internal sealed record EditCellTextResult(bool Accepted, bool SetNull, string Text, bool CancelledByEscape = false);
 
 /// <summary>Multiline popup editor for long strings (&gt; 256 chars) or values containing line breaks (OE-007 §7.8).</summary>
 internal sealed class EditCellTextDialog : Window
@@ -174,19 +174,27 @@ internal sealed class EditCellTextDialog : Window
             setNull.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "EditRowsSetNullMenuAction"));
             setNull.Click += (_, _) => Close(new EditCellTextResult(true, true, string.Empty));
             buttons.Children.Add(setNull);
-
-            AddHandler(InputElement.KeyDownEvent, (_, e) =>
-            {
-                if ((e.Key == Key.D0 || e.Key == Key.NumPad0)
-                    && e.KeyModifiers.HasFlag(KeyModifiers.Control)
-                    && !e.KeyModifiers.HasFlag(KeyModifiers.Shift)
-                    && !e.KeyModifiers.HasFlag(KeyModifiers.Alt))
-                {
-                    e.Handled = true;
-                    Close(new EditCellTextResult(true, true, string.Empty));
-                }
-            }, RoutingStrategies.Tunnel);
         }
+
+        AddHandler(InputElement.KeyDownEvent, (_, e) =>
+        {
+            if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
+            {
+                e.Handled = true;
+                Close(new EditCellTextResult(false, false, editor.Text ?? string.Empty, CancelledByEscape: true));
+                return;
+            }
+
+            if (isNullable
+                && (e.Key == Key.D0 || e.Key == Key.NumPad0)
+                && e.KeyModifiers.HasFlag(KeyModifiers.Control)
+                && !e.KeyModifiers.HasFlag(KeyModifiers.Shift)
+                && !e.KeyModifiers.HasFlag(KeyModifiers.Alt))
+            {
+                e.Handled = true;
+                Close(new EditCellTextResult(true, true, string.Empty));
+            }
+        }, RoutingStrategies.Tunnel);
 
         var ok = new Button { Name = "EditRowsLongTextOk", MinWidth = 84, HorizontalContentAlignment = HorizontalAlignment.Center, IsDefault = true };
         ok.Classes.Add("accent");
@@ -194,9 +202,9 @@ internal sealed class EditCellTextDialog : Window
         ok.Click += (_, _) => Close(new EditCellTextResult(true, false, editor.Text ?? string.Empty));
         buttons.Children.Add(ok);
 
-        var cancel = new Button { Name = "EditRowsLongTextCancel", MinWidth = 84, HorizontalContentAlignment = HorizontalAlignment.Center, IsCancel = true };
+        var cancel = new Button { Name = "EditRowsLongTextCancel", MinWidth = 84, HorizontalContentAlignment = HorizontalAlignment.Center };
         cancel.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "ConnectionCancel"));
-        cancel.Click += (_, _) => Close(new EditCellTextResult(false, false, string.Empty));
+        cancel.Click += (_, _) => Close(new EditCellTextResult(false, false, editor.Text ?? string.Empty, CancelledByEscape: false));
         buttons.Children.Add(cancel);
 
         var panel = new DockPanel { Margin = new Thickness(16) };

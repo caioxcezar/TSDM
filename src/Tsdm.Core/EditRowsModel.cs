@@ -22,7 +22,7 @@ public sealed record EditRowsColumn(
 
     /// <summary>Whether SQL Server supports equality comparison (<c>=</c>) for this type in a WHERE predicate.</summary>
     public bool IsComparable => NormalizedType is not
-        ("text" or "ntext" or "image" or "xml" or "geography" or "geometry" or "sql_variant" or "vector");
+        ("text" or "ntext" or "image" or "xml" or "json" or "geography" or "geometry" or "vector");
 
     /// <summary>Read-only columns cannot be edited in the grid (OE-007 §5, §7.8, #9).</summary>
     public bool IsReadOnly => IsIdentity || IsComputed || IsGenerated || IsBinary || IsRowVersion;
@@ -417,6 +417,21 @@ public sealed class EditRowsState
 
     public bool IsCellModified(int rowIndex, int columnIndex) =>
         EditingRowIndex == rowIndex && _pendingCells.ContainsKey(columnIndex);
+
+    public bool IsPendingCellNull(int rowIndex, int columnIndex) =>
+        EditingRowIndex == rowIndex && _pendingCells.TryGetValue(columnIndex, out var pending) && pending.IsNull;
+
+    /// <summary>Restores one cell to its original snapshot value without discarding other pending cells in the row.</summary>
+    public void RestoreSingleCell(int rowIndex, int columnIndex)
+    {
+        if (EditingRowIndex != rowIndex || !_pendingCells.Remove(columnIndex))
+            return;
+        if (_pendingCells.Count == 0)
+        {
+            EditingRowIndex = null;
+            HasCommitError = false;
+        }
+    }
 
     public EditRowHeaderState GetRowHeaderState(int rowIndex, int? currentRow, int? placeholderRow)
     {

@@ -158,11 +158,17 @@ public class EditRowsIntegrationTests
         await using var setup = await explorer.OpenQuerySessionAsync("tempdb", ct);
         var suffix = Guid.NewGuid().ToString("N");
         var wideTable = $"tsdm_widepk_{suffix}";
+        var variantTable = $"tsdm_varpk_{suffix}";
         var caseTable = $"tsdm_caseci_{suffix}";
+        var dtoTable = $"tsdm_dto_{suffix}";
         var trigTable = $"tsdm_trigpk_{suffix}";
+        var trigResultTable = $"tsdm_trigres_{suffix}";
         var wideEsc = ObjectExplorerCommands.EscapeBracketIdentifier(wideTable);
+        var variantEsc = ObjectExplorerCommands.EscapeBracketIdentifier(variantTable);
         var caseEsc = ObjectExplorerCommands.EscapeBracketIdentifier(caseTable);
+        var dtoEsc = ObjectExplorerCommands.EscapeBracketIdentifier(dtoTable);
         var trigEsc = ObjectExplorerCommands.EscapeBracketIdentifier(trigTable);
+        var trigResultEsc = ObjectExplorerCommands.EscapeBracketIdentifier(trigResultTable);
 
         try
         {
@@ -206,6 +212,71 @@ public class EditRowsIntegrationTests
                 Assert.Equal("Beta", swapConflict.RefreshedRow.DisplayValues[1]);
             }
 
+            // 1b. sql_variant primary key is discovered and included in predicates so swapped names never update the wrong row.
+            var createVariant = await setup.ExecuteAsync($"""
+                CREATE TABLE dbo.{variantEsc} (
+                    VariantId sql_variant NOT NULL PRIMARY KEY,
+                    Name nvarchar(50) NOT NULL
+                );
+                INSERT INTO dbo.{variantEsc} (VariantId, Name)
+                VALUES (CAST(1 AS int), N'Alice'),
+                       (CAST(2 AS int), N'Bob'),
+                       (CAST(1234567890123456789012345678 AS decimal(38,0)), N'WideVariant');
+                """, _ => { }, ct);
+            Assert.Equal(BatchOutcome.Succeeded, createVariant.Outcome);
+
+            await using (var variantSession = await explorer.OpenEditRowsSessionAsync("tempdb", "dbo", variantTable, ct))
+            {
+                Assert.NotNull(variantSession);
+                var variantMeta = await variantSession.LoadMetadataAsync(ct);
+                Assert.Equal([0], variantMeta.KeyColumnIndices);
+                var variantRows = new List<EditRowSnapshot>();
+                await variantSession.LoadRowsAsync(variantMeta, 200, variantRows.Add, ct);
+                Assert.Equal(3, variantRows.Count);
+
+                // Swap Alice and Bob in another session, then attempt to commit an edit on row A (VariantId = 1).
+                await setup.ExecuteAsync($"""
+                    UPDATE dbo.{variantEsc} SET Name = N'Bob' WHERE VariantId = CAST(1 AS int);
+                    UPDATE dbo.{variantEsc} SET Name = N'Alice' WHERE VariantId = CAST(2 AS int);
+                    """, _ => { }, ct);
+
+                var variantRowA = Assert.Single(variantRows, r => r.DisplayValues[1] == "Alice");
+                var variantConflict = await variantSession.UpdateRowAsync(
+                    variantMeta,
+                    variantRowA,
+                    [new EditRowCellUpdate(1, IsNull: false, "Alicia", "Alicia")],
+                    overwriteConcurrencyConflict: false,
+                    ct);
+                Assert.Equal(EditRowCommitOutcome.ConcurrencyConflict, variantConflict.Outcome);
+                Assert.NotNull(variantConflict.RefreshedRow);
+                Assert.Equal("Bob", variantConflict.RefreshedRow.DisplayValues[1]);
+
+                // Overwriting row A updates VariantId = 1 alone and leaves VariantId = 2 untouched as 'Alice'.
+                var variantOverwrite = await variantSession.UpdateRowAsync(
+                    variantMeta,
+                    variantRowA,
+                    [new EditRowCellUpdate(1, IsNull: false, "Alicia", "Alicia")],
+                    overwriteConcurrencyConflict: true,
+                    ct);
+                Assert.Equal(EditRowCommitOutcome.Committed, variantOverwrite.Outcome);
+                Assert.Equal("Alicia", variantOverwrite.RefreshedRow!.DisplayValues[1]);
+
+                var refreshedVariantRows = new List<EditRowSnapshot>();
+                await variantSession.LoadRowsAsync(variantMeta, 200, refreshedVariantRows.Add, ct);
+                Assert.Contains(refreshedVariantRows, r => r.DisplayValues[0] == "2" && r.DisplayValues[1] == "Alice");
+
+                // Wide 28-digit decimal stored inside sql_variant PK updates cleanly without overflow.
+                var wideVariantRow = Assert.Single(refreshedVariantRows, r => r.DisplayValues[1] == "WideVariant");
+                var wideVariantCommit = await variantSession.UpdateRowAsync(
+                    variantMeta,
+                    wideVariantRow,
+                    [new EditRowCellUpdate(1, IsNull: false, "WideVariantUpdated", "WideVariantUpdated")],
+                    overwriteConcurrencyConflict: false,
+                    ct);
+                Assert.Equal(EditRowCommitOutcome.Committed, wideVariantCommit.Outcome);
+                Assert.Equal("WideVariantUpdated", wideVariantCommit.RefreshedRow!.DisplayValues[1]);
+            }
+
             // 2. Optimistic concurrency detects case-only string edits under case-insensitive collation without rowversion.
             var createCase = await setup.ExecuteAsync($"""
                 CREATE TABLE dbo.{caseEsc} (
@@ -233,6 +304,39 @@ public class EditRowsIntegrationTests
                     ct);
                 Assert.Equal(EditRowCommitOutcome.ConcurrencyConflict, caseConflict.Outcome);
                 Assert.Equal("ALICE", caseConflict.RefreshedRow!.DisplayValues[1]);
+            }
+
+            // 2b. Optimistic concurrency detects offset-only datetimeoffset changes that share the same UTC instant.
+            var createDto = await setup.ExecuteAsync($"""
+                CREATE TABLE dbo.{dtoEsc} (
+                    Id int NOT NULL PRIMARY KEY,
+                    ScheduledAt datetimeoffset(0) NOT NULL
+                );
+                INSERT INTO dbo.{dtoEsc} (Id, ScheduledAt) VALUES (1, '2026-05-01 12:00:00 +00:00');
+                """, _ => { }, ct);
+            Assert.Equal(BatchOutcome.Succeeded, createDto.Outcome);
+
+            await using (var dtoSession = await explorer.OpenEditRowsSessionAsync("tempdb", "dbo", dtoTable, ct))
+            {
+                Assert.NotNull(dtoSession);
+                var dtoMeta = await dtoSession.LoadMetadataAsync(ct);
+                var dtoRows = new List<EditRowSnapshot>();
+                await dtoSession.LoadRowsAsync(dtoMeta, 200, dtoRows.Add, ct);
+                Assert.Single(dtoRows);
+
+                // Session B changes 12:00 +00:00 to 09:00 -03:00 (equal in SQL UTC comparison, different offset).
+                await setup.ExecuteAsync($"UPDATE dbo.{dtoEsc} SET ScheduledAt = '2026-05-01 09:00:00 -03:00' WHERE Id = 1;", _ => { }, ct);
+
+                var newDto = DateTimeOffset.Parse("2026-05-01 15:00:00 +02:00", System.Globalization.CultureInfo.InvariantCulture);
+                var dtoConflict = await dtoSession.UpdateRowAsync(
+                    dtoMeta,
+                    dtoRows[0],
+                    [new EditRowCellUpdate(1, IsNull: false, newDto, "2026-05-01 15:00:00 +02:00")],
+                    overwriteConcurrencyConflict: false,
+                    ct);
+                Assert.Equal(EditRowCommitOutcome.ConcurrencyConflict, dtoConflict.Outcome);
+                Assert.NotNull(dtoConflict.RefreshedRow);
+                Assert.Equal("2026-05-01 09:00:00 -03:00", dtoConflict.RefreshedRow.DisplayValues[1]);
             }
 
             // 3. AFTER UPDATE trigger that moves the primary key returns Committed with RefreshedRow == null (no stale synthetic row).
@@ -275,13 +379,54 @@ public class EditRowsIntegrationTests
                 Assert.Equal(EditRowCommitOutcome.Committed, trigResult.Outcome);
                 Assert.Null(trigResult.RefreshedRow);
             }
+
+            // 4. AFTER UPDATE trigger that returns a scalar zero result set does not replace the UPDATE row count.
+            var createTrigResult = await setup.ExecuteAsync($"""
+                CREATE TABLE dbo.{trigResultEsc} (
+                    Id int NOT NULL PRIMARY KEY,
+                    Name nvarchar(50) NOT NULL
+                );
+                INSERT INTO dbo.{trigResultEsc} (Id, Name) VALUES (1, N'Initial');
+                """, _ => { }, ct);
+            Assert.Equal(BatchOutcome.Succeeded, createTrigResult.Outcome);
+            var addResultTrig = await setup.ExecuteAsync($"""
+                CREATE TRIGGER dbo.[TR_{trigResultTable}_EmitZero]
+                ON dbo.{trigResultEsc}
+                AFTER UPDATE
+                AS
+                BEGIN
+                    SELECT 0 AS TriggerResult;
+                END
+                """, _ => { }, ct);
+            Assert.Equal(BatchOutcome.Succeeded, addResultTrig.Outcome);
+
+            await using (var trigResSession = await explorer.OpenEditRowsSessionAsync("tempdb", "dbo", trigResultTable, ct))
+            {
+                Assert.NotNull(trigResSession);
+                var trigResMeta = await trigResSession.LoadMetadataAsync(ct);
+                var trigResRows = new List<EditRowSnapshot>();
+                await trigResSession.LoadRowsAsync(trigResMeta, 200, trigResRows.Add, ct);
+
+                var trigResCommit = await trigResSession.UpdateRowAsync(
+                    trigResMeta,
+                    trigResRows[0],
+                    [new EditRowCellUpdate(1, IsNull: false, "UpdatedDespiteTriggerSelect", "UpdatedDespiteTriggerSelect")],
+                    overwriteConcurrencyConflict: false,
+                    ct);
+                Assert.Equal(EditRowCommitOutcome.Committed, trigResCommit.Outcome);
+                Assert.NotNull(trigResCommit.RefreshedRow);
+                Assert.Equal("UpdatedDespiteTriggerSelect", trigResCommit.RefreshedRow.DisplayValues[1]);
+            }
         }
         finally
         {
             await setup.ExecuteAsync($"""
                 DROP TABLE IF EXISTS dbo.{wideEsc};
+                DROP TABLE IF EXISTS dbo.{variantEsc};
                 DROP TABLE IF EXISTS dbo.{caseEsc};
+                DROP TABLE IF EXISTS dbo.{dtoEsc};
                 DROP TABLE IF EXISTS dbo.{trigEsc};
+                DROP TABLE IF EXISTS dbo.{trigResultEsc};
                 """, _ => { }, ct);
         }
     }

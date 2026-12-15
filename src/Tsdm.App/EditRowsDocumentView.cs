@@ -43,6 +43,8 @@ internal sealed class EditRowsDocumentView : DockPanel
     private readonly Button _last;
     private readonly Button _stop;
 
+    private readonly record struct InlineCellOrigin(GridCell Cell, bool WasModified, bool WasNull, string? DisplayText);
+
     private IServerSession? _server;
     private string? _database;
     private string? _schema;
@@ -55,10 +57,12 @@ internal sealed class EditRowsDocumentView : DockPanel
     private LoadedRows? _loaded;
     private TextBox? _cellEditor;
     private GridCell? _editingCell;
+    private InlineCellOrigin? _inlineEditOrigin;
     private bool _editorDirty;
     private bool _suppressEditorTextChanged;
     private bool _closingEditor;
     private bool _isCommitting;
+    private bool _isPopupOpen;
     private bool _closed;
     private int _rowCount;
     private string? _statusKey;
@@ -416,19 +420,25 @@ internal sealed class EditRowsDocumentView : DockPanel
             if (reloadAfterCommit && !_closed && _server != null && _database != null && _fallbackSql != null)
             {
                 await LoadAsync(_server, _database, _schema, _table, _fallbackSql);
-                if (!_closed && _statusKey == null)
-                    SetStatus("EditRowsRowCommitted");
+                if (!_closed)
+                {
+                    if (_statusKey == null)
+                        SetStatus("EditRowsRowCommitted");
+                    Rows?.Surface.Focus();
+                }
             }
         }
     }
 
     internal async Task ReloadAsync()
     {
-        if (_closed || _server == null || _database == null || _fallbackSql == null || _loading != null || _isCommitting)
+        if (_closed || _server == null || _database == null || _fallbackSql == null || _loading != null || _isCommitting || _isPopupOpen)
             return;
         if (!await ConfirmCloseAsync())
             return;
         await LoadAsync(_server, _database, _schema, _table, _fallbackSql);
+        if (!_closed)
+            Rows?.Surface.Focus();
     }
 
     internal void Close()
@@ -460,6 +470,7 @@ internal sealed class EditRowsDocumentView : DockPanel
 
     private void ResetGridForReload()
     {
+        DetachInlineEditor();
         if (Rows is { } existing)
         {
             Children.Remove(existing);
@@ -475,7 +486,14 @@ internal sealed class EditRowsDocumentView : DockPanel
             _state = null;
         _rowCount = 0;
         _editorDirty = false;
+        _inlineEditOrigin = null;
         SyncModified();
+    }
+
+    private void DetachInlineEditor()
+    {
+        if (_cellEditor?.Parent is Panel parent)
+            parent.Children.Remove(_cellEditor);
     }
 
     private async Task DisposeSessionAsync()
@@ -543,7 +561,7 @@ internal sealed class EditRowsDocumentView : DockPanel
                 : row == (grid.Selection.ActiveCell ?? grid.Surface.CurrentCell)?.Row
                     ? EditRowHeaderState.Current
                     : EditRowHeaderState.None;
-        grid.Surface.InterceptMoveCurrentCell = InterceptMoveCurrentCell;
+        grid.Surface.InterceptRowChange = InterceptRowChange;
         grid.Surface.EditCellRequested += (_, cell) => BeginCellEdit(cell);
         grid.Surface.TextInputEditRequested += (_, args) => BeginCellEdit(args.Cell, args.Text);
         grid.Surface.CancelEditRequested += (_, cell) => CancelEdit(cell);
@@ -566,8 +584,10 @@ internal sealed class EditRowsDocumentView : DockPanel
                 _state.CanSetCellNull(current.Row, current.Column));
     }
 
-    private bool InterceptMoveCurrentCell(int targetRow, int targetColumn)
+    private bool InterceptRowChange(int targetRow, Action<ResultGridSurface, int> replay)
     {
+        if (_isCommitting || _isPopupOpen)
+            return true;
         if (_state == null)
             return false;
 
@@ -575,28 +595,32 @@ internal sealed class EditRowsDocumentView : DockPanel
         if (!_state.HasPendingRowEdit || _state.EditingRowIndex == targetRow)
             return false;
 
-        _ = CommitAndMoveAsync(targetRow, targetColumn);
+        _ = CommitAndReplaySelectionAsync(targetRow, replay);
         return true;
     }
 
-    private async Task CommitAndMoveAsync(int targetRow, int targetColumn)
+    private async Task CommitAndReplaySelectionAsync(int targetRow, Action<ResultGridSurface, int> replay)
     {
+        var previousGrid = Rows;
         int? editingRow = _state?.EditingRowIndex;
         int previousRowCount = _rowCount;
         if (!await CommitPendingEditAsync() || _closed || Rows is not { } grid)
             return;
         if (_rowCount == 0)
             return;
-        if (_rowCount < previousRowCount && editingRow.HasValue && editingRow.Value < targetRow)
-            targetRow--;
-        grid.Surface.MoveCurrentCell(Math.Clamp(targetRow, 0, _rowCount - 1),
-            Math.Clamp(targetColumn, 0, Math.Max(0, grid.Columns.Count - 1)));
+        int rowShift = ReferenceEquals(grid, previousGrid)
+            && _rowCount < previousRowCount
+            && editingRow.HasValue
+            && editingRow.Value < targetRow
+                ? -1
+                : 0;
+        replay(grid.Surface, rowShift);
         grid.Surface.Focus();
     }
 
     private void BeginCellEdit(GridCell cell, string? initialTypedText = null)
     {
-        if (_state == null || _loading != null || _isCommitting || Rows is not { EditorOverlay: { } overlay } grid)
+        if (_state == null || _loading != null || _isCommitting || _isPopupOpen || Rows is not { EditorOverlay: { } overlay })
             return;
 
         if (_state.IsCellReadOnly(cell.Row, cell.Column))
@@ -617,16 +641,22 @@ internal sealed class EditRowsDocumentView : DockPanel
         string? currentText = _state.GetCellDisplayText(cell.Row, cell.Column);
         if (EditRowValueParser.RequiresPopupEditor(currentText) || EditRowValueParser.RequiresPopupEditor(initialTypedText))
         {
-            _ = EditCellInPopupAsync(cell, initialTypedText ?? currentText);
+            _ = EditCellInPopupAsync(cell, initialTypedText ?? currentText, cellChangedInSession: initialTypedText != null);
             return;
         }
 
-        if (_cellEditor == null)
+        _cellEditor ??= CreateInlineEditor();
+        if (!ReferenceEquals(_cellEditor.Parent, overlay))
         {
-            _cellEditor = CreateInlineEditor();
+            DetachInlineEditor();
             overlay.Children.Add(_cellEditor);
         }
 
+        _inlineEditOrigin = new InlineCellOrigin(
+            cell,
+            WasModified: _state.IsCellModified(cell.Row, cell.Column),
+            WasNull: _state.IsPendingCellNull(cell.Row, cell.Column),
+            DisplayText: currentText);
         _editingCell = cell;
         _editorDirty = initialTypedText != null;
 
@@ -656,26 +686,60 @@ internal sealed class EditRowsDocumentView : DockPanel
 
     private async Task CommitAndEditAsync(GridCell cell, string? initialTypedText)
     {
-        if (!await CommitPendingEditAsync() || _closed || Rows is not { } grid)
+        var previousGrid = Rows;
+        int? editingRow = _state?.EditingRowIndex;
+        int previousRowCount = _rowCount;
+        if (!await CommitPendingEditAsync() || _closed || Rows is not { } grid || _rowCount == 0)
             return;
-        grid.Surface.MoveCurrentCell(cell.Row, cell.Column);
-        BeginCellEdit(cell, initialTypedText);
+        int rowShift = ReferenceEquals(grid, previousGrid)
+            && _rowCount < previousRowCount
+            && editingRow.HasValue
+            && editingRow.Value < cell.Row
+                ? -1
+                : 0;
+        var target = new GridCell(Math.Clamp(cell.Row + rowShift, 0, _rowCount - 1), cell.Column);
+        grid.Surface.ApplyMoveCurrentCell(target.Row, target.Column);
+        BeginCellEdit(target, initialTypedText);
     }
 
-    private async Task EditCellInPopupAsync(GridCell cell, string? currentText)
+    private async Task EditCellInPopupAsync(GridCell cell, string? currentText, bool cellChangedInSession)
     {
-        if (_state == null || TopLevel.GetTopLevel(this) is not Window owner)
+        if (_state == null || _isPopupOpen || TopLevel.GetTopLevel(this) is not Window owner)
             return;
         var column = _state.Metadata.Columns[cell.Column];
         var dialog = new EditCellTextDialog(_language, column.Name, currentText, column.IsNullable);
-        var result = await dialog.ShowDialog<EditCellTextResult?>(owner);
-        if (result is not { Accepted: true } || _closed || _state == null)
+        EditCellTextResult? result;
+        _isPopupOpen = true;
+        try
+        {
+            result = await dialog.ShowDialog<EditCellTextResult?>(owner);
+        }
+        finally
+        {
+            _isPopupOpen = false;
+        }
+
+        if (_closed || _state == null)
             return;
 
-        if (result.SetNull)
-            SetCellNull(cell);
-        else
-            ApplyInlineEditorTextToState(cell, result.Text);
+        if (result is { Accepted: true })
+        {
+            if (result.SetNull)
+                SetCellNull(cell);
+            else
+                ApplyInlineEditorTextToState(cell, result.Text);
+            Rows?.Surface.Focus();
+            return;
+        }
+
+        if (result is { CancelledByEscape: true })
+        {
+            bool editedPopupText = !string.Equals(result.Text, currentText ?? string.Empty, StringComparison.Ordinal);
+            bool cellWasChanged = _state.IsCellModified(cell.Row, cell.Column) || cellChangedInSession || editedPopupText;
+            if (!cellWasChanged || _state.IsCellModified(cell.Row, cell.Column))
+                CancelEdit(cell);
+        }
+
         Rows?.Surface.Focus();
     }
 
@@ -687,6 +751,7 @@ internal sealed class EditRowsDocumentView : DockPanel
             Padding = new Thickness(4, 0),
             MinWidth = 0,
             MinHeight = 0,
+            AcceptsReturn = true,
             VerticalContentAlignment = VerticalAlignment.Center,
             BorderThickness = new Thickness(1)
         };
@@ -695,8 +760,14 @@ internal sealed class EditRowsDocumentView : DockPanel
         {
             if (_suppressEditorTextChanged || _editingCell is not { } cell)
                 return;
+            string currentText = editor.Text ?? string.Empty;
+            if (EditRowValueParser.RequiresPopupEditor(currentText))
+            {
+                PromoteInlineEditorToPopup(cell, currentText);
+                return;
+            }
             _editorDirty = true;
-            ApplyInlineEditorTextToState(cell, editor.Text ?? string.Empty);
+            ApplyInlineEditorTextToState(cell, currentText);
         };
         editor.AddHandler(InputElement.KeyDownEvent, OnInlineEditorKeyDown, RoutingStrategies.Tunnel);
         editor.LostFocus += (_, _) =>
@@ -705,6 +776,26 @@ internal sealed class EditRowsDocumentView : DockPanel
                 CloseInlineEditor(commitToState: true);
         };
         return editor;
+    }
+
+    private void PromoteInlineEditorToPopup(GridCell cell, string promotedText)
+    {
+        var origin = _inlineEditOrigin;
+        CloseInlineEditor(commitToState: false);
+        if (_state != null && origin is { } saved && saved.Cell == cell)
+        {
+            if (!saved.WasModified)
+                _state.RestoreSingleCell(cell.Row, cell.Column);
+            else if (saved.WasNull)
+                _state.SetCellNull(cell.Row, cell.Column);
+            else
+                _state.SetCellText(cell.Row, cell.Column, saved.DisplayText ?? string.Empty);
+
+            SetStatus(_state.HasPendingRowEdit ? "EditRowsCellModified" : null);
+            SyncModified();
+            Rows?.Surface.InvalidateVisual();
+        }
+        _ = EditCellInPopupAsync(cell, promotedText, cellChangedInSession: true);
     }
 
     private void OnInlineEditorKeyDown(object? sender, KeyEventArgs e)
@@ -795,6 +886,7 @@ internal sealed class EditRowsDocumentView : DockPanel
                 ApplyInlineEditorTextToState(cell, _cellEditor.Text ?? string.Empty);
 
             _editingCell = null;
+            _inlineEditOrigin = null;
             _editorDirty = false;
             if (Rows?.EditorOverlay is { } overlay)
                 overlay.IsVisible = false;
@@ -828,7 +920,7 @@ internal sealed class EditRowsDocumentView : DockPanel
 
     private void CancelEdit(GridCell cell)
     {
-        if (_state == null)
+        if (_state == null || _loading != null || _isCommitting)
             return;
         var outcome = _state.CancelCellOrRowEdit(cell.Row, cell.Column);
         if (outcome == EditCancelOutcome.None)
@@ -886,7 +978,7 @@ internal sealed class EditRowsDocumentView : DockPanel
 
     private void HandleEnterCommit(GridCell cell)
     {
-        if (Rows is not { } grid || _rowCount == 0)
+        if (Rows is not { } grid || _rowCount == 0 || _loading != null || _isCommitting)
             return;
         if (cell.Row + 1 < _rowCount)
             grid.Surface.MoveCurrentCell(cell.Row + 1, cell.Column);
@@ -898,7 +990,7 @@ internal sealed class EditRowsDocumentView : DockPanel
     {
         if (Rows is not { } grid || _rowCount == 0)
             return;
-        grid.Surface.MoveCurrentCell(Math.Clamp(row, 0, _rowCount - 1),
+        grid.Surface.ApplyMoveCurrentCell(Math.Clamp(row, 0, _rowCount - 1),
             Math.Clamp(column, 0, Math.Max(0, grid.Columns.Count - 1)));
         grid.Surface.Focus();
     }
@@ -953,10 +1045,10 @@ internal sealed class EditRowsDocumentView : DockPanel
         {
             if (localized[i] == null)
                 continue;
-            if (snapshot.IsCellUnreadable(i))
-                localized[i] = unableToReadText;
-            else if (metadata.Columns[i].IsBinary || metadata.Columns[i].IsRowVersion)
+            if (metadata.Columns[i].IsBinary || metadata.Columns[i].IsRowVersion || localized[i] == "<Binary data>")
                 localized[i] = binaryText;
+            else if (snapshot.IsCellUnreadable(i))
+                localized[i] = unableToReadText;
         }
         return new EditRowSnapshot(localized, snapshot.OriginalValues, snapshot.UnreadableColumns);
     }

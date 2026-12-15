@@ -2,7 +2,10 @@ using System.Data;
 using System.Data.SqlTypes;
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Data.SqlClient;
+using Microsoft.Data.SqlTypes;
+using Microsoft.SqlServer.Types;
 using Tsdm.Core;
 
 namespace Tsdm.Data;
@@ -170,6 +173,9 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
                 return EditRowCommitResult.ServerError(Localizer.CoreText("EditRowsRowNotUniquelyIdentified"));
             }
 
+            var rowCountParam = command.Parameters.Add("@__tsdm_rowcount", SqlDbType.Int);
+            rowCountParam.Direction = ParameterDirection.Output;
+
             AppendWherePredicate(
                 sql,
                 command,
@@ -177,12 +183,14 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
                 predicateColumns,
                 originalRow.OriginalValues,
                 "orig",
-                exactStringMatch: !overwriteConcurrencyConflict);
-            sql.Append("; SELECT @@ROWCOUNT;");
+                exactValueMatch: !overwriteConcurrencyConflict);
+            sql.Append("; SET @__tsdm_rowcount = @@ROWCOUNT;");
             command.CommandText = sql.ToString();
 
-            var scalar = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
-            affected = Convert.ToInt32(scalar, CultureInfo.InvariantCulture);
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            affected = rowCountParam.Value is int count
+                ? count
+                : Convert.ToInt32(rowCountParam.Value, CultureInfo.InvariantCulture);
 
             if (affected == 1)
             {
@@ -203,7 +211,7 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
                         updatedValues,
                         cancellationToken,
                         transaction,
-                        exactStringMatch: !metadata.HasKey).ConfigureAwait(false);
+                        exactValueMatch: !metadata.HasKey).ConfigureAwait(false);
                 }
 
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -256,12 +264,12 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
         IReadOnlyList<object?> matchValues,
         CancellationToken cancellationToken,
         SqlTransaction? transaction = null,
-        bool exactStringMatch = false)
+        bool exactValueMatch = false)
     {
         var sql = new StringBuilder(BuildSelectSql(metadata, topLimit: 1));
         sql.Append(" WHERE ");
         await using var command = CreateCommand(string.Empty, transaction);
-        AppendWherePredicate(sql, command, metadata, matchColumns, matchValues, "k", exactStringMatch);
+        AppendWherePredicate(sql, command, metadata, matchColumns, matchValues, "k", exactValueMatch);
         command.CommandText = sql.ToString();
 
         await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false);
@@ -315,7 +323,7 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
         var list = new List<int>(metadata.Columns.Count);
         for (int i = 0; i < metadata.Columns.Count; i++)
         {
-            if (metadata.Columns[i].IsComparable && (!row.IsCellUnreadable(i) || row.OriginalValues[i] is SqlDecimal))
+            if (metadata.Columns[i].IsComparable && (!row.IsCellUnreadable(i) || row.OriginalValues[i] is SqlDecimal or byte[]))
                 list.Add(i);
         }
         return list;
@@ -328,7 +336,7 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
         IReadOnlyList<int> columnIndices,
         IReadOnlyList<object?> values,
         string prefix,
-        bool exactStringMatch = false)
+        bool exactValueMatch = false)
     {
         for (int i = 0; i < columnIndices.Count; i++)
         {
@@ -345,18 +353,38 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
             else
             {
                 string paramName = FormattableString.Invariant($"@{prefix}_{i}");
-                if (exactStringMatch && column.IsComparableString)
+                string paramExpr = AddTypedParameter(command, paramName, column, value);
+                if (exactValueMatch && column.IsComparableString)
                 {
-                    sql.Append('(').Append(escaped).Append(" = ").Append(paramName)
+                    sql.Append('(').Append(escaped).Append(" = ").Append(paramExpr)
                         .Append(" AND CAST(CAST(").Append(escaped)
                         .Append(" AS nvarchar(max)) AS varbinary(max)) = CAST(CAST(")
-                        .Append(paramName).Append(" AS nvarchar(max)) AS varbinary(max)))");
+                        .Append(paramExpr).Append(" AS nvarchar(max)) AS varbinary(max)))");
+                }
+                else if (exactValueMatch && column.SqlType is "datetimeoffset")
+                {
+                    sql.Append('(').Append(escaped).Append(" = ").Append(paramExpr)
+                        .Append(" AND DATEPART(tzoffset, ").Append(escaped)
+                        .Append(") = DATEPART(tzoffset, ").Append(paramExpr).Append("))");
+                }
+                else if (exactValueMatch && column.SqlType is "sql_variant" && value is string)
+                {
+                    sql.Append('(').Append(escaped).Append(" = ").Append(paramExpr)
+                        .Append(" AND CAST(CONVERT(nvarchar(4000), ").Append(escaped)
+                        .Append(") AS varbinary(8000)) = CAST(CONVERT(nvarchar(4000), ")
+                        .Append(paramExpr).Append(") AS varbinary(8000)))");
+                }
+                else if (exactValueMatch && column.SqlType is "sql_variant" && value is DateTimeOffset)
+                {
+                    sql.Append('(').Append(escaped).Append(" = ").Append(paramExpr)
+                        .Append(" AND RIGHT(CONVERT(nvarchar(64), ").Append(escaped)
+                        .Append(", 121), 6) = RIGHT(CONVERT(nvarchar(64), ")
+                        .Append(paramExpr).Append(", 121), 6))");
                 }
                 else
                 {
-                    sql.Append('(').Append(escaped).Append(" = ").Append(paramName).Append(')');
+                    sql.Append('(').Append(escaped).Append(" = ").Append(paramExpr).Append(')');
                 }
-                AddTypedParameter(command, paramName, column, value);
             }
         }
     }
@@ -451,6 +479,43 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
                 continue;
             }
 
+            if (column.SqlType is "sql_variant")
+            {
+                ReadVariantCell(reader, i, count, display, original, ref unreadable);
+                continue;
+            }
+
+            if (column.SqlType is "hierarchyid")
+            {
+                using var binary = new BinaryReader(reader.GetSqlBytes(i).Stream);
+                var hierarchy = new SqlHierarchyId();
+                hierarchy.Read(binary);
+                var text = hierarchy.ToString();
+                original[i] = text;
+                display[i] = text;
+                continue;
+            }
+
+            if (column.SqlType is "geometry" or "geography")
+            {
+                var bytes = reader.GetSqlBytes(i).Value;
+                original[i] = bytes;
+                unreadable ??= new bool[count];
+                unreadable[i] = true;
+                display[i] = "0x" + Convert.ToHexString(bytes);
+                continue;
+            }
+
+            if (column.SqlType is "vector")
+            {
+                var json = JsonSerializer.Serialize(reader.GetFieldValue<SqlVector<float>>(i).Memory);
+                original[i] = json;
+                unreadable ??= new bool[count];
+                unreadable[i] = true;
+                display[i] = json;
+                continue;
+            }
+
             // General CLR value (strings, integers, float/real, xml, etc.)
             var value = reader.GetValue(i);
             original[i] = value;
@@ -493,8 +558,165 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
         return digits;
     }
 
-    private static void AddTypedParameter(SqlCommand command, string name, EditRowsColumn column, object? value)
+    private static void ReadVariantCell(
+        SqlDataReader reader,
+        int ordinal,
+        int columnCount,
+        string?[] display,
+        object?[] original,
+        ref bool[]? unreadable)
     {
+        var sqlValue = reader.GetSqlValue(ordinal);
+        switch (sqlValue)
+        {
+            case SqlDecimal sqlDec:
+                original[ordinal] = sqlDec;
+                string decText = sqlDec.ToString();
+                if (CountDigits(decText) > MaxRepresentableDecimalDigits)
+                {
+                    unreadable ??= new bool[columnCount];
+                    unreadable[ordinal] = true;
+                    display[ordinal] = "<Unable to read data>";
+                }
+                else
+                {
+                    display[ordinal] = decText;
+                }
+                break;
+
+            case SqlBytes sqlBytes:
+                original[ordinal] = sqlBytes.Value;
+                unreadable ??= new bool[columnCount];
+                unreadable[ordinal] = true;
+                display[ordinal] = "<Binary data>";
+                break;
+
+            case SqlBinary sqlBinary:
+                original[ordinal] = sqlBinary.Value;
+                unreadable ??= new bool[columnCount];
+                unreadable[ordinal] = true;
+                display[ordinal] = "<Binary data>";
+                break;
+
+            case SqlBoolean sqlBool:
+                original[ordinal] = sqlBool.Value;
+                display[ordinal] = sqlBool.Value ? "1" : "0";
+                break;
+
+            case SqlByte sqlByte:
+                original[ordinal] = sqlByte.Value;
+                display[ordinal] = sqlByte.Value.ToString(CultureInfo.InvariantCulture);
+                break;
+
+            case SqlInt16 sqlInt16:
+                original[ordinal] = sqlInt16.Value;
+                display[ordinal] = sqlInt16.Value.ToString(CultureInfo.InvariantCulture);
+                break;
+
+            case SqlInt32 sqlInt32:
+                original[ordinal] = sqlInt32.Value;
+                display[ordinal] = sqlInt32.Value.ToString(CultureInfo.InvariantCulture);
+                break;
+
+            case SqlInt64 sqlInt64:
+                original[ordinal] = sqlInt64.Value;
+                display[ordinal] = sqlInt64.Value.ToString(CultureInfo.InvariantCulture);
+                break;
+
+            case SqlSingle sqlSingle:
+                original[ordinal] = sqlSingle.Value;
+                display[ordinal] = sqlSingle.Value.ToString("R", CultureInfo.CurrentCulture);
+                break;
+
+            case SqlDouble sqlDouble:
+                original[ordinal] = sqlDouble.Value;
+                display[ordinal] = sqlDouble.Value.ToString("R", CultureInfo.CurrentCulture);
+                break;
+
+            case SqlMoney sqlMoney:
+                original[ordinal] = sqlMoney.Value;
+                display[ordinal] = sqlMoney.Value.ToString("0.00##", CultureInfo.CurrentCulture);
+                break;
+
+            case SqlDateTime sqlDateTime:
+                original[ordinal] = sqlDateTime.Value;
+                display[ordinal] = sqlDateTime.Value.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
+                break;
+
+            case SqlGuid sqlGuid:
+                original[ordinal] = sqlGuid.Value;
+                display[ordinal] = sqlGuid.Value.ToString().ToUpperInvariant();
+                break;
+
+            case SqlString sqlString:
+                original[ordinal] = sqlString.Value;
+                display[ordinal] = sqlString.Value;
+                break;
+
+            case SqlChars sqlChars:
+                var str = new string(sqlChars.Value);
+                original[ordinal] = str;
+                display[ordinal] = str;
+                break;
+
+            case DateTimeOffset dto:
+                original[ordinal] = dto;
+                display[ordinal] = dto.ToString("yyyy-MM-dd HH:mm:ss.fffffff zzz", CultureInfo.InvariantCulture);
+                break;
+
+            case TimeSpan ts:
+                original[ordinal] = ts;
+                display[ordinal] = ts.ToString(@"hh\:mm\:ss\.fffffff", CultureInfo.InvariantCulture);
+                break;
+
+            case DateTime dt:
+                original[ordinal] = dt;
+                display[ordinal] = dt.TimeOfDay == TimeSpan.Zero
+                    ? dt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                    : dt.ToString("yyyy-MM-dd HH:mm:ss.fffffff", CultureInfo.InvariantCulture);
+                break;
+
+            default:
+                original[ordinal] = sqlValue;
+                display[ordinal] = Convert.ToString(sqlValue, CultureInfo.InvariantCulture);
+                break;
+        }
+    }
+
+    private static string AddTypedParameter(SqlCommand command, string name, EditRowsColumn column, object? value)
+    {
+        if (column.SqlType is "sql_variant")
+        {
+            if (value is SqlDecimal variantDec)
+            {
+                var decParam = command.Parameters.Add(name, SqlDbType.Decimal);
+                decParam.Precision = variantDec.Precision;
+                decParam.Scale = variantDec.Scale;
+                decParam.Value = variantDec;
+                return $"CAST({name} AS sql_variant)";
+            }
+
+            if (value is DateTimeOffset variantDto)
+            {
+                var dtoParam = command.Parameters.Add(name, SqlDbType.DateTimeOffset);
+                dtoParam.Scale = 7;
+                dtoParam.Value = variantDto;
+                return $"CAST({name} AS sql_variant)";
+            }
+
+            if (value is TimeSpan variantTs)
+            {
+                var tsParam = command.Parameters.Add(name, SqlDbType.Time);
+                tsParam.Scale = 7;
+                tsParam.Value = variantTs;
+                return $"CAST({name} AS sql_variant)";
+            }
+
+            var variantParam = command.Parameters.Add(name, SqlDbType.Variant);
+            variantParam.Value = value ?? DBNull.Value;
+            return name;
+        }
+
         var dbType = MapSqlDbType(column.SqlType);
         var param = command.Parameters.Add(name, dbType);
 
@@ -510,7 +732,7 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
                 param.Size = -1;
             }
             param.Value = DBNull.Value;
-            return;
+            return name;
         }
 
         if (value is SqlDecimal sqlDec)
@@ -518,7 +740,7 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
             param.Precision = sqlDec.Precision;
             param.Scale = sqlDec.Scale;
             param.Value = sqlDec;
-            return;
+            return name;
         }
 
         if (value is decimal dec && dbType == SqlDbType.Decimal)
@@ -529,21 +751,21 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
                 param.Scale = column.Scale;
             }
             param.Value = dec;
-            return;
+            return name;
         }
 
         if (value is byte[] bytes)
         {
             param.Size = bytes.Length == 0 ? -1 : bytes.Length;
             param.Value = bytes;
-            return;
+            return name;
         }
 
         if (dbType is SqlDbType.DateTime2 or SqlDbType.DateTimeOffset or SqlDbType.Time)
         {
             param.Scale = column.Scale;
             param.Value = value;
-            return;
+            return name;
         }
 
         if (dbType is SqlDbType.NVarChar or SqlDbType.VarChar or SqlDbType.NChar or SqlDbType.Char)
@@ -551,10 +773,11 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
             // Use -1 so SQL Server enforces the column length rather than SqlClient silently truncating.
             param.Size = -1;
             param.Value = value;
-            return;
+            return name;
         }
 
         param.Value = value;
+        return name;
     }
 
     private static SqlDbType MapSqlDbType(string sqlType) => sqlType switch
@@ -579,6 +802,7 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
         "smalldatetime" => SqlDbType.SmallDateTime,
         "smallint" => SqlDbType.SmallInt,
         "smallmoney" => SqlDbType.SmallMoney,
+        "sql_variant" => SqlDbType.Variant,
         "text" => SqlDbType.Text,
         "time" => SqlDbType.Time,
         "timestamp" or "rowversion" => SqlDbType.Timestamp,
