@@ -12,7 +12,9 @@ public sealed record EditRowsColumn(
     bool IsGenerated = false,
     int MaxLength = 0,
     byte Precision = 0,
-    byte Scale = 0)
+    byte Scale = 0,
+    string? Collation = null,
+    string? ProjectionName = null)
 {
     private string NormalizedType => SqlType.ToLowerInvariant();
 
@@ -43,6 +45,12 @@ public sealed record EditRowsTableMetadata(
 {
     public bool HasKey => KeyColumnIndices.Count > 0;
 }
+
+/// <summary>A decimal snapshot that preserves the server's precision beyond the CLR decimal range.</summary>
+public readonly record struct EditRowsDecimalValue(byte Precision, byte Scale, bool IsPositive, int Word0, int Word1, int Word2, int Word3);
+
+/// <summary>The original server representation used to identify a SQL variant value.</summary>
+public sealed record EditRowsVariantValue(string Properties, byte[] Bytes);
 
 /// <summary>Snapshot of one loaded or refreshed row: display strings for rendering and typed values for optimistic concurrency.</summary>
 public sealed record EditRowSnapshot(
@@ -350,21 +358,31 @@ public static class EditRowValueParser
 }
 
 /// <summary>Manages loaded row snapshots, pending cell edits, Esc cancellation, and commit state for Edit Top Rows (OE-007 §7).</summary>
-public sealed class EditRowsState
+public sealed class EditRowsState : IDisposable
 {
     private readonly record struct PendingCell(bool IsNull, string? DisplayText);
 
-    private readonly List<EditRowSnapshot> _rows = [];
+    private readonly List<EditRowSnapshot>? _rows;
+    private readonly EditRowSnapshotStore? _store;
     private readonly Dictionary<int, PendingCell> _pendingCells = [];
 
     public EditRowsState(EditRowsTableMetadata metadata)
     {
         Metadata = metadata ?? throw new ArgumentNullException(nameof(metadata));
+        _rows = [];
     }
+
+    public EditRowsState(EditRowsTableMetadata metadata, AppPaths paths, ResultRowStore displayStore)
+    {
+        Metadata = metadata ?? throw new ArgumentNullException(nameof(metadata));
+        _store = new EditRowSnapshotStore(paths, displayStore);
+    }
+
+    public void Dispose() => _store?.Dispose();
 
     public EditRowsTableMetadata Metadata { get; }
 
-    public int RowCount => _rows.Count;
+    public int RowCount => _store?.Count ?? _rows!.Count;
 
     public int? EditingRowIndex { get; private set; }
 
@@ -377,20 +395,26 @@ public sealed class EditRowsState
         ArgumentNullException.ThrowIfNull(snapshot);
         if (snapshot.DisplayValues.Count != Metadata.Columns.Count)
             throw new ArgumentException($"Expected {Metadata.Columns.Count} cells, got {snapshot.DisplayValues.Count}.", nameof(snapshot));
-        _rows.Add(snapshot);
+        if (_store != null)
+            _store.Append(snapshot);
+        else
+            _rows!.Add(snapshot);
     }
 
-    public EditRowSnapshot GetRow(int rowIndex) => _rows[rowIndex];
+    public EditRowSnapshot GetRow(int rowIndex) => _store?.Read(rowIndex) ?? _rows![rowIndex];
+
+    private IReadOnlyList<string?> ReadDisplay(int rowIndex) =>
+        _store?.ReadDisplay(rowIndex) ?? _rows![rowIndex].DisplayValues;
 
     public IReadOnlyList<string?> GetDisplayRow(int rowIndex)
     {
-        var row = _rows[rowIndex];
+        var display = ReadDisplay(rowIndex);
         if (EditingRowIndex != rowIndex || _pendingCells.Count == 0)
-            return row.DisplayValues;
+            return display;
 
-        var copy = new string?[row.DisplayValues.Count];
+        var copy = new string?[display.Count];
         for (int i = 0; i < copy.Length; i++)
-            copy[i] = _pendingCells.TryGetValue(i, out var pending) ? pending.DisplayText : row.DisplayValues[i];
+            copy[i] = _pendingCells.TryGetValue(i, out var pending) ? pending.DisplayText : display[i];
         return copy;
     }
 
@@ -398,7 +422,7 @@ public sealed class EditRowsState
     {
         if (EditingRowIndex == rowIndex && _pendingCells.TryGetValue(columnIndex, out var pending))
             return pending.DisplayText;
-        return _rows[rowIndex].DisplayValues[columnIndex];
+        return ReadDisplay(rowIndex)[columnIndex];
     }
 
     public bool IsCellReadOnly(int rowIndex, int columnIndex)
@@ -407,9 +431,9 @@ public sealed class EditRowsState
             return true;
         if (Metadata.Columns[columnIndex].IsReadOnly)
             return true;
-        if (rowIndex < 0 || rowIndex >= _rows.Count)
+        if (rowIndex < 0 || rowIndex >= RowCount)
             return true;
-        return _rows[rowIndex].IsCellUnreadable(columnIndex);
+        return _store?.IsCellUnreadable(rowIndex, columnIndex) ?? _rows![rowIndex].IsCellUnreadable(columnIndex);
     }
 
     public bool CanSetCellNull(int rowIndex, int columnIndex) =>
@@ -534,22 +558,23 @@ public sealed class EditRowsState
     public void ApplyCommittedRow(int rowIndex, EditRowSnapshot refreshedRow)
     {
         ArgumentNullException.ThrowIfNull(refreshedRow);
-        _rows[rowIndex] = refreshedRow;
+        if (_store != null)
+            _store.Replace(rowIndex, refreshedRow);
+        else
+            _rows![rowIndex] = refreshedRow;
         if (EditingRowIndex == rowIndex)
             DiscardPendingRowEdit();
     }
 
-    public void ApplyRefreshedRow(int rowIndex, EditRowSnapshot serverRow)
-    {
-        ArgumentNullException.ThrowIfNull(serverRow);
-        _rows[rowIndex] = serverRow;
-        if (EditingRowIndex == rowIndex)
-            DiscardPendingRowEdit();
-    }
+    public void ApplyRefreshedRow(int rowIndex, EditRowSnapshot serverRow) =>
+        ApplyCommittedRow(rowIndex, serverRow);
 
     public void RemoveRow(int rowIndex)
     {
-        _rows.RemoveAt(rowIndex);
+        if (_store != null)
+            _store.RemoveAt(rowIndex);
+        else
+            _rows!.RemoveAt(rowIndex);
         if (EditingRowIndex == rowIndex)
             DiscardPendingRowEdit();
         else if (EditingRowIndex > rowIndex)
@@ -564,7 +589,7 @@ public sealed class EditRowsState
 
     private void ApplyPendingValue(int rowIndex, int columnIndex, bool isNull, string? displayText)
     {
-        var originalDisplay = _rows[rowIndex].DisplayValues[columnIndex];
+        var originalDisplay = ReadDisplay(rowIndex)[columnIndex];
         bool matchesOriginal = isNull
             ? originalDisplay is null
             : originalDisplay is not null && string.Equals(originalDisplay, displayText, StringComparison.Ordinal);

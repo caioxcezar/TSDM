@@ -12001,6 +12001,10 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>Edit Top Rows</value>
     <comment>Dialog title when closing Edit Top Rows with a pending row edit (OE-007 §7.11, #15).</comment>
   </data>
+  <data name="EditRowsReloadPromptMessage" xml:space="preserve">
+    <value>Discard changes to the current row and reload?</value>
+    <comment>Confirmation for reloading Edit Top Rows with a pending row edit (OE-007 §6).</comment>
+  </data>
   <data name="EditRowsClosePromptMessage" xml:space="preserve">
     <value>Save changes to the current row?</value>
     <comment>Prompt shown when closing or reloading Edit Top Rows with a pending row edit (OE-007 §7.11, #15).</comment>

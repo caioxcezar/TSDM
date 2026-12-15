@@ -342,10 +342,8 @@ internal sealed class ResultGridSurface : Control
         set => SetOffsets(_firstRow, value);
     }
 
-    /// <summary>The current cell (RS-001 §4: row 1, column 1 after execution; range anchor
-    /// during selection), drawn with a dotted focus rectangle; <see langword="null"/> while the
-    /// grid has no rows.</summary>
-    public GridCell? CurrentCell => Selection.FocusCell;
+    /// <summary>The focused cell for query results and the active cell for the editable grid.</summary>
+    public GridCell? CurrentCell => _editRows ? Selection.ActiveCell ?? Selection.FocusCell : Selection.FocusCell;
 
     /// <summary>The cell where the dotted focus rectangle was drawn in the last frame, or
     /// <see langword="null"/> if none was visible.</summary>
@@ -919,7 +917,15 @@ internal sealed class ResultGridSurface : Control
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (e.Handled || CurrentCell is not { } cell)
+        if (e.Handled)
+            return;
+        if (_editRows && e.Key == Key.R && e.KeyModifiers == KeyModifiers.Control)
+        {
+            ReloadRequested?.Invoke(this, EventArgs.Empty);
+            e.Handled = true;
+            return;
+        }
+        if (CurrentCell is not { } cell)
             return;
         if (_editRows)
         {
@@ -955,12 +961,6 @@ internal sealed class ResultGridSurface : Control
                 if (e.Key == Key.Enter && !editControl && !editShift)
                 {
                     CommitRowKeyRequested?.Invoke(this, cell);
-                    e.Handled = true;
-                    return;
-                }
-                if (e.Key == Key.R && editControl && !editShift)
-                {
-                    ReloadRequested?.Invoke(this, EventArgs.Empty);
                     e.Handled = true;
                     return;
                 }

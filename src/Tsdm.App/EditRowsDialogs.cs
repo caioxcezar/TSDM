@@ -72,19 +72,20 @@ internal sealed class EditRowConflictDialog : Window
     }
 }
 
-/// <summary>Modal Yes/No/Cancel prompt shown when closing or reloading Edit Top Rows with a pending row edit (OE-007 §7.11, #15).</summary>
+/// <summary>Modal Yes/No/Cancel prompt shown when closing or reloading Edit Top Rows with a pending row edit (OE-007 §6, §7.11).</summary>
 internal sealed class EditRowSavePromptDialog : Window
 {
-    internal EditRowSavePromptDialog(Localizer language)
+    internal EditRowSavePromptDialog(Localizer language, bool reload = false)
     {
-        Name = "EditRowSavePromptDialog";
+        Name = reload ? "EditRowReloadPromptDialog" : "EditRowSavePromptDialog";
+        string messageKey = reload ? "EditRowsReloadPromptMessage" : "EditRowsClosePromptMessage";
         Width = 400;
         SizeToContent = SizeToContent.Height;
         CanResize = false;
         ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         this.Bind(TitleProperty, LocExtension.Bind(language, "EditRowsClosePromptTitle"));
-        this.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "EditRowsClosePromptMessage"));
+        this.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, messageKey));
 
         var message = new TextBlock
         {
@@ -92,7 +93,7 @@ internal sealed class EditRowSavePromptDialog : Window
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 16)
         };
-        message.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "EditRowsClosePromptMessage"));
+        message.Bind(TextBlock.TextProperty, LocExtension.Bind(language, messageKey));
 
         var buttons = new StackPanel
         {
@@ -101,11 +102,12 @@ internal sealed class EditRowSavePromptDialog : Window
             Spacing = 8
         };
 
-        var yes = AddButton("EditRowsPromptYes", "EditRowsPromptYes", SaveChangesChoice.Save);
+        var yes = AddButton("EditRowsPromptYes", "EditRowsPromptYes", reload ? SaveChangesChoice.Discard : SaveChangesChoice.Save);
         yes.IsDefault = true;
         yes.Classes.Add("accent");
 
-        AddButton("EditRowsPromptNo", "EditRowsPromptNo", SaveChangesChoice.Discard);
+        if (!reload)
+            AddButton("EditRowsPromptNo", "EditRowsPromptNo", SaveChangesChoice.Discard);
 
         var cancel = AddButton("EditRowsPromptCancel", "ConnectionCancel", SaveChangesChoice.Cancel);
         cancel.IsCancel = true;

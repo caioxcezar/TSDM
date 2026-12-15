@@ -345,7 +345,7 @@ public class EditRowsIntegrationTests
                     Id int NOT NULL PRIMARY KEY,
                     Name nvarchar(50) NOT NULL
                 );
-                INSERT INTO dbo.{trigEsc} (Id, Name) VALUES (1, N'Original');
+                INSERT INTO dbo.{trigEsc} (Id, Name) VALUES (1, N'Original'), (2, N'Replacement');
                 """, _ => { }, ct);
             Assert.Equal(BatchOutcome.Succeeded, createTrig.Outcome);
             var addTrig = await setup.ExecuteAsync($"""
@@ -358,7 +358,9 @@ public class EditRowsIntegrationTests
                     UPDATE t SET Id = t.Id + 100
                     FROM dbo.{trigEsc} AS t
                     JOIN inserted AS i ON i.Id = t.Id
-                    WHERE t.Id < 100;
+                    WHERE t.Id = 1;
+                    IF EXISTS (SELECT 1 FROM inserted WHERE Id = 1)
+                        UPDATE dbo.{trigEsc} SET Id = 1 WHERE Id = 2;
                 END
                 """, _ => { }, ct);
             Assert.Equal(BatchOutcome.Succeeded, addTrig.Outcome);
@@ -372,12 +374,16 @@ public class EditRowsIntegrationTests
 
                 var trigResult = await trigSession.UpdateRowAsync(
                     trigMeta,
-                    trigRows[0],
+                    Assert.Single(trigRows, row => row.DisplayValues[0] == "1"),
                     [new EditRowCellUpdate(1, IsNull: false, "Moved", "Moved")],
                     overwriteConcurrencyConflict: false,
                     ct);
                 Assert.Equal(EditRowCommitOutcome.Committed, trigResult.Outcome);
                 Assert.Null(trigResult.RefreshedRow);
+                trigRows.Clear();
+                await trigSession.LoadRowsAsync(trigMeta, 200, trigRows.Add, ct);
+                Assert.Equal("Replacement", Assert.Single(trigRows, row => row.DisplayValues[0] == "1").DisplayValues[1]);
+                Assert.Equal("Moved", Assert.Single(trigRows, row => row.DisplayValues[0] == "101").DisplayValues[1]);
             }
 
             // 4. AFTER UPDATE trigger that returns a scalar zero result set does not replace the UPDATE row count.
@@ -414,8 +420,10 @@ public class EditRowsIntegrationTests
                     overwriteConcurrencyConflict: false,
                     ct);
                 Assert.Equal(EditRowCommitOutcome.Committed, trigResCommit.Outcome);
-                Assert.NotNull(trigResCommit.RefreshedRow);
-                Assert.Equal("UpdatedDespiteTriggerSelect", trigResCommit.RefreshedRow.DisplayValues[1]);
+                Assert.Null(trigResCommit.RefreshedRow);
+                trigResRows.Clear();
+                await trigResSession.LoadRowsAsync(trigResMeta, 200, trigResRows.Add, ct);
+                Assert.Equal("UpdatedDespiteTriggerSelect", Assert.Single(trigResRows).DisplayValues[1]);
             }
         }
         finally
@@ -428,6 +436,171 @@ public class EditRowsIntegrationTests
                 DROP TABLE IF EXISTS dbo.{trigEsc};
                 DROP TABLE IF EXISTS dbo.{trigResultEsc};
                 """, _ => { }, ct);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task OE007_04_13_VariantKeysIdentifyTheOriginalCollation(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var explorer = await OpenExplorerAsync(port);
+        await using var setup = await explorer.OpenQuerySessionAsync("tempdb", ct);
+        var table = $"tsdm_edit_variant_{Guid.NewGuid():N}";
+        var escaped = ObjectExplorerCommands.EscapeBracketIdentifier(table);
+        try
+        {
+            var create = await setup.ExecuteAsync($"""
+                CREATE TABLE dbo.{escaped} (Id sql_variant PRIMARY KEY, Name nvarchar(100) NOT NULL);
+                INSERT INTO dbo.{escaped} (Id, Name) VALUES
+                    (CONVERT(sql_variant, N'Same key' COLLATE DATABASE_DEFAULT), N'Same name'),
+                    (CONVERT(sql_variant, N'Same key' COLLATE Cyrillic_General_CI_AS), N'Same name');
+                """, _ => { }, ct);
+            Assert.Equal(BatchOutcome.Succeeded, create.Outcome);
+            await using var session = await explorer.OpenEditRowsSessionAsync("tempdb", "dbo", table, ct);
+            Assert.NotNull(session);
+            var metadata = await session.LoadMetadataAsync(ct);
+            Assert.Equal([0], metadata.KeyColumnIndices);
+            var rows = new List<EditRowSnapshot>();
+            await session.LoadRowsAsync(metadata, 0, rows.Add, ct);
+            Assert.Equal(2, rows.Count);
+            static bool HasCyrillicCollation(EditRowSnapshot row) =>
+                Assert.IsType<EditRowsVariantValue>(row.OriginalValues[0]).Properties.Contains("Cyrillic_General_CI_AS", StringComparison.Ordinal);
+
+            var target = Assert.Single(rows, HasCyrillicCollation);
+
+            var modified = await session.UpdateRowAsync(metadata, target,
+                [new(1, false, "Target changed", "Target changed")], cancellationToken: ct);
+            Assert.Equal(EditRowCommitOutcome.Committed, modified.Outcome);
+            Assert.True(HasCyrillicCollation(Assert.IsType<EditRowSnapshot>(modified.RefreshedRow)));
+
+            var conflict = await session.UpdateRowAsync(metadata, target,
+                [new(1, false, "Overwrite", "Overwrite")], cancellationToken: ct);
+            Assert.Equal(EditRowCommitOutcome.ConcurrencyConflict, conflict.Outcome);
+            Assert.Equal("Target changed", conflict.RefreshedRow!.DisplayValues[1]);
+
+            var overwrite = await session.UpdateRowAsync(metadata, target,
+                [new(1, false, "Overwrite", "Overwrite")], overwriteConcurrencyConflict: true, cancellationToken: ct);
+            Assert.Equal(EditRowCommitOutcome.Committed, overwrite.Outcome);
+            rows.Clear();
+            await session.LoadRowsAsync(metadata, 0, rows.Add, ct);
+            Assert.Equal("Overwrite", Assert.Single(rows, HasCyrillicCollation).DisplayValues[1]);
+            Assert.Equal("Same name", Assert.Single(rows, row => !HasCyrillicCollation(row)).DisplayValues[1]);
+        }
+        finally
+        {
+            await setup.ExecuteAsync($"DROP TABLE IF EXISTS dbo.{escaped};", _ => { }, ct);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task OE007_04_13_AnsiEditsRoundTripAndXmlChangesConflict(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var explorer = await OpenExplorerAsync(port);
+        await using var setup = await explorer.OpenQuerySessionAsync("tempdb", ct);
+        var table = $"tsdm_edit_text_{Guid.NewGuid():N}";
+        var escaped = ObjectExplorerCommands.EscapeBracketIdentifier(table);
+        try
+        {
+            var create = await setup.ExecuteAsync($"""
+                CREATE TABLE dbo.{escaped} (
+                    Id int PRIMARY KEY,
+                    Name varchar(50) COLLATE Cyrillic_General_CI_AS,
+                    FixedName char(3) COLLATE Cyrillic_General_CI_AS,
+                    Payload xml
+                );
+                INSERT INTO dbo.{escaped} VALUES (1, 'Initial', 'Old', N'<old/>');
+                """, _ => { }, ct);
+            Assert.Equal(BatchOutcome.Succeeded, create.Outcome);
+            await using var session = await explorer.OpenEditRowsSessionAsync("tempdb", "dbo", table, ct);
+            Assert.NotNull(session);
+            var metadata = await session.LoadMetadataAsync(ct);
+            var rows = new List<EditRowSnapshot>();
+            await session.LoadRowsAsync(metadata, 0, rows.Add, ct);
+
+            var saved = await session.UpdateRowAsync(metadata, Assert.Single(rows),
+                [new(1, false, "Ж", "Ж"), new(2, false, "Я", "Я")], cancellationToken: ct);
+            Assert.True(saved.Outcome == EditRowCommitOutcome.Committed, saved.ErrorMessage ?? saved.Outcome.ToString());
+            var original = Assert.IsType<EditRowSnapshot>(saved.RefreshedRow);
+            Assert.Equal("Ж", original.DisplayValues[1]);
+            Assert.Equal("Я  ", original.DisplayValues[2]);
+
+            var changed = await setup.ExecuteAsync($"UPDATE dbo.{escaped} SET Payload = N'<other/>' WHERE Id = 1;", _ => { }, ct);
+            Assert.Equal(BatchOutcome.Succeeded, changed.Outcome);
+            var xmlEdit = new EditRowCellUpdate(3, false, "<mine/>", "<mine/>");
+            var conflict = await session.UpdateRowAsync(metadata, original, [xmlEdit], cancellationToken: ct);
+            Assert.Equal(EditRowCommitOutcome.ConcurrencyConflict, conflict.Outcome);
+            Assert.Equal("other", System.Xml.Linq.XElement.Parse(conflict.RefreshedRow!.DisplayValues[3]!).Name.LocalName);
+
+            var retried = await session.UpdateRowAsync(metadata, conflict.RefreshedRow, [xmlEdit], cancellationToken: ct);
+            Assert.Equal(EditRowCommitOutcome.Committed, retried.Outcome);
+            var latest = Assert.IsType<EditRowSnapshot>(retried.RefreshedRow);
+            Assert.Equal("mine", System.Xml.Linq.XElement.Parse(latest.DisplayValues[3]!).Name.LocalName);
+
+            var unrepresentable = await session.UpdateRowAsync(metadata, latest,
+                [new(1, false, "漢", "漢")], cancellationToken: ct);
+            Assert.Equal(EditRowCommitOutcome.ServerError, unrepresentable.Outcome);
+            rows.Clear();
+            await session.LoadRowsAsync(metadata, 0, rows.Add, ct);
+            Assert.Equal("Ж", Assert.Single(rows).DisplayValues[1]);
+        }
+        finally
+        {
+            await setup.ExecuteAsync($"DROP TABLE IF EXISTS dbo.{escaped};", _ => { }, ct);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task OE007_04_10_KeyedGraphNodeAndEdgeTablesLoadAndUpdate(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var explorer = await OpenExplorerAsync(port);
+        await using var setup = await explorer.OpenQuerySessionAsync("tempdb", ct);
+        var node = $"tsdm_graph_node_{Guid.NewGuid():N}";
+        var edge = $"tsdm_graph_edge_{Guid.NewGuid():N}";
+        var nodeEsc = ObjectExplorerCommands.EscapeBracketIdentifier(node);
+        var edgeEsc = ObjectExplorerCommands.EscapeBracketIdentifier(edge);
+        try
+        {
+            var create = await setup.ExecuteAsync($"""
+                CREATE TABLE dbo.{nodeEsc} (Id int PRIMARY KEY, Name nvarchar(30) NOT NULL) AS NODE;
+                CREATE TABLE dbo.{edgeEsc} (Id int PRIMARY KEY, Name nvarchar(30) NOT NULL) AS EDGE;
+                INSERT INTO dbo.{nodeEsc} (Id, Name) VALUES (1, N'Node');
+                INSERT INTO dbo.{edgeEsc} ($from_id, $to_id, Id, Name)
+                    SELECT $node_id, $node_id, 2, N'Edge' FROM dbo.{nodeEsc};
+                """, _ => { }, ct);
+            Assert.Equal(BatchOutcome.Succeeded, create.Outcome);
+
+            foreach (var (table, expectedColumnCount) in new[] { (node, 3), (edge, 5) })
+            {
+                await using var session = await explorer.OpenEditRowsSessionAsync("tempdb", "dbo", table, ct);
+                Assert.NotNull(session);
+                var metadata = await session.LoadMetadataAsync(ct);
+                Assert.Equal(expectedColumnCount, metadata.Columns.Count);
+                Assert.Equal("Id", metadata.Columns[Assert.Single(metadata.KeyColumnIndices)].Name);
+                Assert.All(metadata.Columns.Where(column => column.ProjectionName != null), column => Assert.True(column.IsReadOnly));
+                int nameIndex = metadata.Columns.ToList().FindIndex(column => column.Name == "Name");
+
+                var rows = new List<EditRowSnapshot>();
+                await session.LoadRowsAsync(metadata, 0, rows.Add, ct);
+                var saved = await session.UpdateRowAsync(metadata, Assert.Single(rows),
+                    [new(nameIndex, false, "Edited", "Edited")], cancellationToken: ct);
+                Assert.True(saved.Outcome == EditRowCommitOutcome.Committed, saved.ErrorMessage ?? saved.Outcome.ToString());
+                Assert.Equal("Edited", saved.RefreshedRow!.DisplayValues[nameIndex]);
+            }
+        }
+        finally
+        {
+            await setup.ExecuteAsync($"DROP TABLE IF EXISTS dbo.{edgeEsc}; DROP TABLE IF EXISTS dbo.{nodeEsc};", _ => { }, ct);
         }
     }
 }

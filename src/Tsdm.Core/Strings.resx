@@ -478,6 +478,10 @@
     <value>The value '{0}' is not valid for column '{1}' ({2}).</value>
     <comment>Validation error when an entered value cannot be parsed for a column's SQL type in Edit Top Rows (OE-007 §7.8). {0} is the entered value, {1} is the column name, and {2} is the SQL type name.</comment>
   </data>
+  <data name="EditRowsUnrepresentableText" xml:space="preserve">
+    <value>The value contains characters that column '{0}' cannot store.</value>
+    <comment>Edit Top Rows validation error when an ANSI column cannot represent the entered text. {0} is the column name.</comment>
+  </data>
   <data name="EditRowsRowNotUniquelyIdentified" xml:space="preserve">
     <value>The row cannot be uniquely identified for update.</value>
     <comment>Error when a table row has no comparable columns to build an UPDATE predicate in Edit Top Rows (OE-007 §7.9).</comment>

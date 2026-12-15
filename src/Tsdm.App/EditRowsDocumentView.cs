@@ -154,11 +154,20 @@ internal sealed class EditRowsDocumentView : DockPanel
                 await Task.Run(async () =>
                 {
                     var metadata = await editSession.LoadMetadataAsync(loading.Token).ConfigureAwait(false);
-                    var state = new EditRowsState(metadata);
-                    var store = ResultRowStore.Create(Paths, metadata.Columns.Count);
                     var resultColumns = metadata.Columns
                         .Select(c => new ResultColumn(c.Name, c.SqlType, c.IsNullable))
                         .ToArray();
+                    var store = ResultRowStore.Create(Paths, metadata.Columns.Count);
+                    EditRowsState state;
+                    try
+                    {
+                        state = new EditRowsState(metadata, Paths, store);
+                    }
+                    catch
+                    {
+                        store.Dispose();
+                        throw;
+                    }
                     lock (_stateSync)
                         _state = state;
                     Volatile.Write(ref _loaded, new LoadedRows(resultColumns, store, state));
@@ -170,7 +179,6 @@ internal sealed class EditRowsDocumentView : DockPanel
                         var localized = LocalizeSnapshot(metadata, snapshot, binaryText, unableToReadText);
                         lock (_stateSync)
                             state.AppendRow(localized);
-                        store.Append(localized.DisplayValues);
                     }, loading.Token).ConfigureAwait(false);
                 });
             }
@@ -212,6 +220,7 @@ internal sealed class EditRowsDocumentView : DockPanel
                     grid.Dispose();
                 else
                     _loaded?.Store.Dispose();
+                _state?.Dispose();
             }
             else
             {
@@ -325,19 +334,12 @@ internal sealed class EditRowsDocumentView : DockPanel
                 switch (result.Outcome)
                 {
                     case EditRowCommitOutcome.Committed:
-                        if (result.RefreshedRow is { } committedRow)
+                        reloadAfterCommit = result.RefreshedRow is not { } committedRow || !TryApplySnapshot(committedRow, out _);
+                        if (reloadAfterCommit)
                         {
-                            var localized = LocalizeSnapshot(_state.Metadata, committedRow, binaryText, unableToReadText);
-                            lock (_stateSync)
-                                _state.ApplyCommittedRow(rowIndex, localized);
-                        }
-                        else
-                        {
-                            // Committed on the server, but the row could not be re-read at the expected key
-                            // (e.g., an AFTER UPDATE trigger changed the key). Clear pending state and reload.
+                            // The transaction already committed. Rebuild the grid if an in-place refresh is unsafe.
                             lock (_stateSync)
                                 _state.DiscardPendingRowEdit();
-                            reloadAfterCommit = true;
                         }
                         _editorDirty = false;
                         SetStatus("EditRowsRowCommitted");
@@ -380,9 +382,12 @@ internal sealed class EditRowsDocumentView : DockPanel
                         {
                             if (result.RefreshedRow is { } serverRow)
                             {
-                                var localized = LocalizeSnapshot(_state.Metadata, serverRow, binaryText, unableToReadText);
-                                lock (_stateSync)
-                                    _state.ApplyRefreshedRow(rowIndex, localized);
+                                if (!TryApplySnapshot(serverRow, out var refreshError))
+                                {
+                                    await ShowErrorAsync(_language["EditRowsLoadFailed"], [], refreshError);
+                                    FocusRowCell(rowIndex, Rows?.Surface.CurrentCell?.Column ?? 0);
+                                    return false;
+                                }
                                 _editorDirty = false;
                                 SetStatus(null);
                                 SyncModified();
@@ -412,6 +417,23 @@ internal sealed class EditRowsDocumentView : DockPanel
                         return false;
                 }
             }
+
+            bool TryApplySnapshot(EditRowSnapshot snapshot, out string? error)
+            {
+                try
+                {
+                    var localized = LocalizeSnapshot(_state.Metadata, snapshot, binaryText, unableToReadText);
+                    lock (_stateSync)
+                        _state.ApplyCommittedRow(rowIndex, localized);
+                    error = null;
+                    return true;
+                }
+                catch (IOException ex)
+                {
+                    error = ex.Message;
+                    return false;
+                }
+            }
         }
         finally
         {
@@ -434,7 +456,13 @@ internal sealed class EditRowsDocumentView : DockPanel
     {
         if (_closed || _server == null || _database == null || _fallbackSql == null || _loading != null || _isCommitting || _isPopupOpen)
             return;
-        if (!await ConfirmCloseAsync())
+        CommitInlineEditorToState();
+        if (HasPendingRowEdit && !await ConfirmDiscardForReloadAsync())
+        {
+            Rows?.Surface.Focus();
+            return;
+        }
+        if (_closed)
             return;
         await LoadAsync(_server, _database, _schema, _table, _fallbackSql);
         if (!_closed)
@@ -456,7 +484,11 @@ internal sealed class EditRowsDocumentView : DockPanel
         }
         else
         {
-            Rows?.Dispose();
+            if (Rows is { } grid)
+                grid.Dispose();
+            else
+                _loaded?.Store.Dispose();
+            _state?.Dispose();
             _ = DisposeSessionAsync();
         }
     }
@@ -483,7 +515,10 @@ internal sealed class EditRowsDocumentView : DockPanel
         }
         _loaded = null;
         lock (_stateSync)
+        {
+            _state?.Dispose();
             _state = null;
+        }
         _rowCount = 0;
         _editorDirty = false;
         _inlineEditOrigin = null;
@@ -809,6 +844,13 @@ internal sealed class EditRowsDocumentView : DockPanel
         if (alt)
             return;
 
+        if (e.Key == Key.R && control && !shift)
+        {
+            _ = ReloadAsync();
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Key.Escape && !control && !shift)
         {
             CloseInlineEditor(commitToState: false);
@@ -1019,6 +1061,23 @@ internal sealed class EditRowsDocumentView : DockPanel
             return SaveChangesChoice.Cancel;
         var dialog = new EditRowSavePromptDialog(_language);
         return await dialog.ShowDialog<SaveChangesChoice>(owner);
+    }
+
+    private async Task<bool> ConfirmDiscardForReloadAsync()
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner)
+            return false;
+
+        _isPopupOpen = true;
+        try
+        {
+            var dialog = new EditRowSavePromptDialog(_language, reload: true);
+            return await dialog.ShowDialog<SaveChangesChoice>(owner) == SaveChangesChoice.Discard;
+        }
+        finally
+        {
+            _isPopupOpen = false;
+        }
     }
 
     private static EditRowSnapshot LocalizeSnapshot(

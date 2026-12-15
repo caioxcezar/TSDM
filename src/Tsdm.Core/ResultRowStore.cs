@@ -68,7 +68,7 @@ public sealed class ResultRowStore : IDisposable
     /// <summary>Creates a store under <c>$XDG_CACHE_HOME/tsdm/results</c>, or under
     /// <c>$TMPDIR/tsdm</c> when the cache directory cannot be used (QE-006 §10).</summary>
     public static ResultRowStore Create(AppPaths paths, int columnCount, long cacheBytes = DefaultCacheBytes) =>
-        Create([Path.Combine(paths.Cache, "results"), Path.Combine(Path.GetTempPath(), "tsdm")], columnCount, cacheBytes);
+        Create(StoreDirectories(paths), columnCount, cacheBytes);
 
     /// <summary>Creates the store's file in the first directory that accepts it. The
     /// directory is created with mode 0700 and the file with mode 0600.</summary>
@@ -76,6 +76,14 @@ public sealed class ResultRowStore : IDisposable
     {
         ArgumentOutOfRangeException.ThrowIfNegative(columnCount);
         ArgumentOutOfRangeException.ThrowIfNegative(cacheBytes);
+        return new ResultRowStore(CreateTemporaryFile(directories, bufferSize: 0), columnCount, cacheBytes);
+    }
+
+    internal static string[] StoreDirectories(AppPaths paths) =>
+        [Path.Combine(paths.Cache, "results"), Path.Combine(Path.GetTempPath(), "tsdm")];
+
+    internal static FileStream CreateTemporaryFile(IReadOnlyList<string> directories, int bufferSize)
+    {
         Exception? failure = null;
         foreach (var directory in directories)
         {
@@ -87,7 +95,7 @@ public sealed class ResultRowStore : IDisposable
                     Access = FileAccess.ReadWrite,
                     Share = FileShare.None,
                     Options = FileOptions.DeleteOnClose | FileOptions.RandomAccess,
-                    BufferSize = 0
+                    BufferSize = bufferSize
                 };
                 if (OperatingSystem.IsWindows())
                 {
@@ -98,8 +106,7 @@ public sealed class ResultRowStore : IDisposable
                     Directory.CreateDirectory(directory, DirectoryMode);
                     options.UnixCreateMode = FileMode;
                 }
-                var file = new FileStream(Path.Combine(directory, $"{Guid.NewGuid():N}.rows"), options);
-                return new ResultRowStore(file, columnCount, cacheBytes);
+                return new FileStream(Path.Combine(directory, $"{Guid.NewGuid():N}.rows"), options);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

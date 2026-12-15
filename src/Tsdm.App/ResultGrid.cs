@@ -117,7 +117,7 @@ internal sealed class ResultGrid : Grid, IDisposable
         Surface.ColumnAutoFitRequested += async (_, column) => await AutoFitColumnAsync(column);
         Surface.LinkActivated += (_, cell) =>
         {
-            if (Store.Read(cell.Row)[cell.Column] is { } value && LinkKind(cell.Column, value) is var kind and not CellLinkKind.None)
+            if (_readRow(cell.Row)[cell.Column] is { } value && LinkKind(cell.Column, value) is var kind and not CellLinkKind.None)
                 LinkActivated?.Invoke(this, new CellLinkRequest(Columns[cell.Column], kind, value));
         };
         Surface.SelectionChanged += (_, _) => SelectionChanged?.Invoke(this, EventArgs.Empty);
@@ -387,6 +387,8 @@ internal sealed class ResultGrid : Grid, IDisposable
     public void Dispose()
     {
         _disposed = true;
+        // A compositor pass may still render this surface after a tab starts closing.
+        Surface.SetRowCount(0, showPlaceholder: false);
         _language.PropertyChanged -= OnLanguageChanged;
         if (_settings != null)
             _settings.Changed -= OnSettingsChanged;
@@ -615,7 +617,7 @@ internal sealed class ResultGrid : Grid, IDisposable
         SyncBars();
     }
 
-    private async Task AutoFitColumnAsync(int column)
+    internal async Task AutoFitColumnAsync(int column)
     {
         int version = ++_resizeVersions[column];
         double padding = _layout.EffectiveCellPadding;
@@ -628,7 +630,7 @@ internal sealed class ResultGrid : Grid, IDisposable
             if (row > 0 && row % 128 == 0)
             {
                 await Dispatcher.Yield(DispatcherPriority.Background);
-                if (_disposed || version != _resizeVersions[column])
+                if (_disposed || version != _resizeVersions[column] || RowCount < rows)
                     return;
             }
             width = Math.Max(width, Surface.MeasureCell(_readRow(row)[column]) + padding);

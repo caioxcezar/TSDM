@@ -427,13 +427,16 @@ public class EditRowsUiTests
         {
             var fakeSession = new FakeEditRowsSession
             {
+                RowsProvider = () => Enumerable.Range(1, 129)
+                    .Select(id => new EditRowSnapshot([id.ToString(System.Globalization.CultureInfo.InvariantCulture), "Name", null, null, "Name"], [id, "Name", null, null, "Name"]))
+                    .ToArray(),
                 OnUpdate = (_, _, _, _) =>
                     Task.FromResult(EditRowCommitResult.ConcurrencyConflict(currentServerRow: null, rowDeletedOnServer: true))
             };
             var server = new FakeEditRowsServerSession(fakeSession);
             var tab = await OpenEditRowsAsync(window, server);
             var view = Assert.IsType<EditRowsDocumentView>(tab.Content);
-            await WaitUntilAsync(window, () => view.Rows?.Surface.PlaceholderRow == 3);
+            await WaitUntilAsync(window, () => view.Rows?.Surface.PlaceholderRow == 129);
 
             var grid = Assert.IsType<ResultGrid>(view.Rows);
             grid.Surface.MoveCurrentCell(0, 1);
@@ -451,11 +454,14 @@ public class EditRowsUiTests
             Assert.False(overwriteButton.IsEnabled);
             Assert.True(refreshButton.IsEnabled);
 
+            var autoFit = grid.AutoFitColumnAsync(1);
+            Assert.False(autoFit.IsCompleted);
             ClickDialogButton(dialog, "EditRowsConflictRefresh");
-            await WaitUntilAsync(window, () => !view.HasPendingRowEdit && grid.RowCount == 2);
-            Assert.Equal(2, view.EditState!.RowCount);
-            Assert.Equal("Keith", view.EditState.GetDisplayRow(0)[1]);
-            Assert.Equal(2, grid.Surface.PlaceholderRow);
+            await autoFit;
+            await WaitUntilAsync(window, () => !view.HasPendingRowEdit && grid.RowCount == 128);
+            Assert.Equal(128, view.EditState!.RowCount);
+            Assert.Equal("2", view.EditState.GetDisplayRow(0)[0]);
+            Assert.Equal(128, grid.Surface.PlaceholderRow);
         }
         finally
         {
@@ -621,6 +627,112 @@ public class EditRowsUiTests
             window.MouseUp(headerPoint.Value, MouseButton.Left);
             await WaitUntilAsync(window, () => fakeSession.UpdateCalls.Count == 4 && !view.HasPendingRowEdit);
             Assert.Equal([new GridCellRange(0, 1, 2, 1)], grid.Selection.Ranges);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OE007_04_KeyboardEditsUseActiveEndOfRange()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var session = new FakeEditRowsSession();
+            var tab = await OpenEditRowsAsync(window, new FakeEditRowsServerSession(session));
+            var view = Assert.IsType<EditRowsDocumentView>(tab.Content);
+            await WaitUntilAsync(window, () => view.Rows?.Surface.PlaceholderRow == 3);
+            var surface = Assert.IsType<ResultGrid>(view.Rows).Surface;
+
+            ExtendToKeith(1);
+            PressKey(surface, Key.F2);
+            var editor = Assert.IsType<TextBox>(view.ActiveCellEditor);
+            Assert.Equal("Keith", editor.Text);
+            editor.Text = "Updated with F2";
+            Update(window);
+            PressKey(editor, Key.Down);
+            await CheckUpdateAsync(1, 1, false);
+
+            ExtendToKeith(1);
+            surface.RaiseEvent(new TextInputEventArgs { Text = "Typed", RoutedEvent = InputElement.TextInputEvent });
+            editor = Assert.IsType<TextBox>(view.ActiveCellEditor);
+            Assert.Equal("Typed", editor.Text);
+            Update(window);
+            PressKey(editor, Key.Down);
+            await CheckUpdateAsync(2, 1, false);
+
+            ExtendToKeith(2);
+            PressKey(surface, Key.D0, KeyModifiers.Control);
+            PressKey(surface, Key.Down);
+            await CheckUpdateAsync(3, 2, true);
+
+            void ExtendToKeith(int column)
+            {
+                surface.MoveCurrentCell(0, column);
+                surface.Focus();
+                PressKey(surface, Key.Down, KeyModifiers.Shift);
+                Assert.Equal(new GridCell(1, column), surface.Selection.ActiveCell);
+            }
+
+            async Task CheckUpdateAsync(int count, int column, bool isNull)
+            {
+                await WaitUntilAsync(window, () => session.UpdateCalls.Count == count && !view.HasPendingRowEdit);
+                var call = session.UpdateCalls[^1];
+                Assert.Equal(2, call.OriginalRow.OriginalValues[0]);
+                var change = Assert.Single(call.Changes);
+                Assert.Equal(column, change.ColumnIndex);
+                Assert.Equal(isNull, change.IsNull);
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OE007_06_ReloadPromptsToDiscardAndNeverSavesPendingEdit()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var session = new FakeEditRowsSession();
+            var tab = await OpenEditRowsAsync(window, new FakeEditRowsServerSession(session));
+            var view = Assert.IsType<EditRowsDocumentView>(tab.Content);
+            await WaitUntilAsync(window, () => view.Rows?.Surface.PlaceholderRow == 3);
+            var grid = Assert.IsType<ResultGrid>(view.Rows);
+            grid.Surface.MoveCurrentCell(0, 1);
+            grid.Surface.Focus();
+            PressKey(grid.Surface, Key.F2);
+            var editor = Assert.IsType<TextBox>(view.ActiveCellEditor);
+            editor.Text = "Pending name";
+            Update(window);
+            PressKey(editor, Key.Tab);
+            Assert.Equal(new GridCell(0, 2), grid.Surface.CurrentCell);
+
+            PressKey(grid.Surface, Key.R, KeyModifiers.Control);
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<EditRowSavePromptDialog>().Any());
+            var dialog = Assert.Single(window.OwnedWindows.OfType<EditRowSavePromptDialog>());
+            Assert.Equal("EditRowReloadPromptDialog", dialog.Name);
+            ClickDialogButton(dialog, "EditRowsPromptCancel");
+            await WaitUntilAsync(window, () => grid.Surface.IsFocused);
+            Assert.True(view.HasPendingRowEdit);
+            Assert.Equal("Pending name", view.EditState!.GetCellDisplayText(0, 1));
+            Assert.Empty(session.UpdateCalls);
+
+            PressKey(grid.Surface, Key.F2);
+            PressKey(Assert.IsType<TextBox>(view.ActiveCellEditor), Key.R, KeyModifiers.Control);
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<EditRowSavePromptDialog>().Any());
+            dialog = Assert.Single(window.OwnedWindows.OfType<EditRowSavePromptDialog>());
+            PressKey(FindControl<Button>(dialog, "EditRowsPromptYes"), Key.Enter);
+            await WaitUntilAsync(window, () => view.Rows is { } loaded && loaded != grid && loaded.RowCount == 3);
+            Assert.False(view.HasPendingRowEdit);
+            Assert.Equal("Orlando", view.EditState!.GetCellDisplayText(0, 1));
+            Assert.Empty(session.UpdateCalls);
         }
         finally
         {
