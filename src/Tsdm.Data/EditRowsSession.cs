@@ -57,7 +57,7 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
                         THEN userType.name ELSE COALESCE(sysType.name, userType.name)
                    END AS system_type_name,
                    c.is_nullable,
-                   c.is_identity,
+                   CAST(CASE WHEN c.is_identity = 1 OR sourceColumn.is_identity = 1 THEN 1 ELSE 0 END AS bit),
                    CAST(CASE WHEN c.is_computed = 1 OR v.is_computed_column = 1 THEN 1 ELSE 0 END AS bit),
                    c.generated_always_type,
                    c.max_length,
@@ -75,6 +75,8 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
             LEFT JOIN sys.types AS sysType ON sysType.user_type_id = c.system_type_id
             LEFT JOIN sys.tables AS t ON t.object_id = c.object_id
             LEFT JOIN @viewColumns AS v ON v.name = c.name AND v.is_hidden = 0
+            LEFT JOIN sys.columns AS sourceColumn ON sourceColumn.object_id = v.source_object_id
+                                                 AND sourceColumn.name = v.source_column
             WHERE c.object_id = @objectId AND c.is_hidden = 0
             ORDER BY c.column_id;
 
@@ -366,12 +368,11 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
                 }
             }
 
-            // Capture the key in the INSERT batch, then read the actual row after triggers have run.
-            // An identity alone can also locate the row if it matches exactly one server row.
-            var keyIndices = metadata.HasKey ? metadata.KeyColumnIndices :
-                metadata.Columns.Select((column, index) => (column, index))
-                    .Where(item => item.column.IsIdentity).Select(item => item.index).ToArray();
-            var keys = keyIndices.Select(index => metadata.Columns[index]).ToArray();
+            // A trigger can change or reuse a key. Prefer the identity, which cannot be updated.
+            var keys = metadata.Columns.Where(column => column.IsIdentity).ToArray();
+            bool capturesIdentity = keys.Length != 0;
+            if (keys.Length == 0)
+                keys = metadata.KeyColumnIndices.Select(index => metadata.Columns[index]).ToArray();
             string keyTable = $"#TsdmInsert_{Guid.NewGuid():N}";
             string marker = $"TsdmInsert_{Guid.NewGuid():N}";
             if (keys.Length > 0)
@@ -408,6 +409,27 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
                     string name = ColumnReference(column);
                     return $"(target.{name} = inserted_key.{name} OR (target.{name} IS NULL AND inserted_key.{name} IS NULL))";
                 }));
+                // An INSTEAD OF trigger can return simulated OUTPUT values. A writable
+                // key is also unsafe if an INSERT trigger can move and reuse it.
+                command.Parameters.Add("@__tsdm_target", SqlDbType.NVarChar, 517).Value = table;
+                command.Parameters.Add("@__tsdm_capture_identity", SqlDbType.Bit).Value = capturesIdentity;
+                sql.AppendLine("""
+                    DECLARE @__tsdm_object int = OBJECT_ID(@__tsdm_target);
+                    DECLARE @__tsdm_sources TABLE (object_id int);
+                    INSERT INTO @__tsdm_sources VALUES (@__tsdm_object);
+                    IF OBJECTPROPERTY(@__tsdm_object, 'IsView') = 1
+                        INSERT INTO @__tsdm_sources
+                        SELECT DISTINCT OBJECT_ID(QUOTENAME(source_schema) + N'.' + QUOTENAME(source_table))
+                        FROM sys.dm_exec_describe_first_result_set(N'SELECT * FROM ' + @__tsdm_target, NULL, 1)
+                        WHERE source_server IS NULL AND source_database = DB_NAME();
+                    IF NOT EXISTS (
+                        SELECT 1 FROM sys.triggers AS t
+                        JOIN sys.trigger_events AS e ON e.object_id = t.object_id
+                        WHERE t.parent_id IN (SELECT object_id FROM @__tsdm_sources)
+                          AND e.type_desc = N'INSERT' AND t.is_disabled = 0
+                          AND (t.is_instead_of_trigger = 1 OR @__tsdm_capture_identity = 0)
+                    )
+                    """);
                 sql.Append(BuildSelectSql(metadata, topLimit: 2, marker))
                     .AppendLine(CultureInfo.InvariantCulture, $" AS target WHERE EXISTS (SELECT 1 FROM {keyTable} AS inserted_key WHERE {match});")
                     .Append("DROP TABLE ").Append(keyTable).Append(';');
@@ -452,38 +474,87 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
             return new(EditRowCommitResult.Committed(null));
 
         string table = FormatTableReference(metadata);
+        string selection = $"#TsdmDelete_{Guid.NewGuid():N}";
+        var predicates = rows.Select((row, i) => metadata.HasKey && overwriteRowIndices?.Contains(i) == true
+            ? metadata.KeyColumnIndices : GetComparableColumnIndices(metadata, row)).ToArray();
+        for (int i = 0; i < predicates.Length; i++)
+        {
+            if (predicates[i].Count == 0)
+                return new(EditRowCommitResult.ServerError(Localizer.CoreText("EditRowsRowNotUniquelyIdentified")), i);
+        }
+
+        var matchColumns = metadata.HasKey ? metadata.KeyColumnIndices : predicates.SelectMany(columns => columns).Distinct().ToArray();
         int? currentRow = null;
         try
         {
             await using var transaction = (SqlTransaction)await _connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            string projection = string.Join(", ", matchColumns.Select(i =>
+                $"{DeleteMatchValue(metadata.Columns[i], ColumnReference(metadata.Columns[i]))} AS {DeleteSelectionColumn(i)}"));
+            await using (var create = CreateCommand(
+                $"SELECT TOP (0) CONVERT(int, 0) AS row_index, CONVERT(varchar(max), '') AS compared, {projection} INTO {selection} FROM {table};",
+                transaction))
+            {
+                await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            // Lock each original match through the delete, and stage server values one row at a time
+            // so the size of a selection does not multiply the number of parameters in one command.
             for (int i = 0; i < rows.Count; i++)
             {
                 currentRow = i;
-                var row = rows[i];
                 bool overwrite = metadata.HasKey && overwriteRowIndices?.Contains(i) == true;
-                var columns = overwrite ? metadata.KeyColumnIndices : GetComparableColumnIndices(metadata, row);
-                if (columns.Count == 0)
-                    return new(EditRowCommitResult.ServerError(Localizer.CoreText("EditRowsRowNotUniquelyIdentified")), i);
-
-                await using var command = CreateCommand(string.Empty, transaction);
-                var sql = new StringBuilder("DELETE TOP (2) ").Append(table).Append(" WHERE ");
-                AppendWherePredicate(sql, command, metadata, columns, row.OriginalValues, "orig", exactValueMatch: !overwrite);
-                sql.Append("; SET @__tsdm_rowcount = @@ROWCOUNT;");
-                var affected = command.Parameters.Add("@__tsdm_rowcount", SqlDbType.Int);
-                affected.Direction = ParameterDirection.Output;
-                command.CommandText = sql.ToString();
-                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-                if (affected.Value is int count && count > 1)
+                await using var capture = CreateCommand(string.Empty, transaction);
+                var sql = new StringBuilder();
+                sql.Append(CultureInfo.InvariantCulture,
+                    $"INSERT INTO {selection} SELECT TOP (2) @row_index, @compared, {projection} FROM {table} WITH (UPDLOCK, HOLDLOCK) WHERE ");
+                capture.Parameters.Add("@row_index", SqlDbType.Int).Value = i;
+                var compared = metadata.HasKey ? "" :
+                    new string(matchColumns.Select(column => predicates[i].Contains(column) ? '1' : '0').ToArray());
+                capture.Parameters.Add("@compared", SqlDbType.VarChar, -1).Value = compared;
+                AppendWherePredicate(sql, capture, metadata, predicates[i], rows[i].OriginalValues, "orig", exactValueMatch: !overwrite);
+                capture.CommandText = sql.Append("; SELECT @@ROWCOUNT;").ToString();
+                int count = (int)(await capture.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
+                if (count > 1)
                     return new(EditRowCommitResult.MultipleRowsMatched(), i);
-                if (affected.Value is not 1)
+                if (count == 0)
                 {
-                    // The read must see the server state after any earlier deletes in this batch are undone.
                     await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
-                    var conflict = await ReadConflictAsync(metadata, row, cancellationToken).ConfigureAwait(false);
+                    var conflict = await ReadConflictAsync(metadata, rows[i], cancellationToken).ConfigureAwait(false);
                     return new(conflict, i);
                 }
             }
-            currentRow = null;
+
+            currentRow = rows.Count == 1 ? 0 : null;
+            string match = BuildDeleteSelectionMatch(metadata, matchColumns, "target");
+            await using var delete = CreateCommand($"""
+                DELETE target FROM {table} AS target
+                WHERE EXISTS (SELECT 1 FROM {selection} AS selected WHERE {match});
+                SET @affected = @@ROWCOUNT;
+                """, transaction);
+            var affected = delete.Parameters.Add("@affected", SqlDbType.Int);
+            affected.Direction = ParameterDirection.Output;
+            try
+            {
+                await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (SqlException ex) when (ex.Errors.Cast<SqlError>().Any(error => error.Number == 547))
+            {
+                int? failedRow = rows.Count == 1 ? 0 : await FindReferencedDeleteRowAsync(
+                    metadata, transaction, table, selection, matchColumns, ex, cancellationToken).ConfigureAwait(false);
+                return new(EditRowCommitResult.ServerError(ex.Message, OperationErrors.Capture(ex)), failedRow);
+            }
+
+            await using var verify = CreateCommand($"""
+                SELECT MIN(selected.row_index) FROM {selection} AS selected
+                WHERE EXISTS (SELECT 1 FROM {table} AS target WHERE {match});
+                """, transaction);
+            if (await verify.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is int remainingRow)
+                return new(EditRowCommitResult.ServerError(Localizer.CoreText("EditRowsDeleteNotApplied")), remainingRow);
+            if (affected.Value is not int countDeleted || countDeleted != rows.Count)
+                return new(EditRowCommitResult.MultipleRowsMatched());
+
+            await using var drop = CreateCommand($"DROP TABLE {selection};", transaction);
+            await drop.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             return new(EditRowCommitResult.Committed(null));
         }
@@ -491,6 +562,125 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
         {
             return new(EditRowCommitResult.ServerError(ex.Message, OperationErrors.Capture(ex)), currentRow);
         }
+    }
+
+    private static string DeleteSelectionColumn(int index) => FormattableString.Invariant($"c{index}");
+
+    private static string DeleteMatchValue(EditRowsColumn column, string value) => column.SqlType switch
+    {
+        "sql_variant" => VariantPayload(value),
+        _ when CompareAsText(column) => $"CONVERT(nvarchar(max), {value})",
+        _ when CompareAsBinary(column) => $"CONVERT(varbinary(max), {value})",
+        _ when column.IsIdentity => $"CONVERT(decimal(38,0), {value})",
+        _ when column.IsRowVersion => $"CONVERT(binary(8), {value})",
+        _ => value
+    };
+
+    private static string BuildDeleteSelectionMatch(EditRowsTableMetadata metadata, IReadOnlyList<int> columns, string alias)
+    {
+        var sql = new StringBuilder();
+        for (int i = 0; i < columns.Count; i++)
+        {
+            if (i > 0)
+                sql.Append(" AND ");
+            int index = columns[i];
+            var column = metadata.Columns[index];
+            string target = $"{alias}.{ColumnReference(column)}";
+            string staged = $"selected.{DeleteSelectionColumn(index)}";
+            sql.Append('(');
+            if (!metadata.HasKey)
+                sql.Append(CultureInfo.InvariantCulture, $"SUBSTRING(selected.compared, {i + 1}, 1) = '0' OR ");
+            sql.Append(CultureInfo.InvariantCulture, $"({target} IS NULL AND {staged} IS NULL) OR ");
+            string value = DeleteMatchValue(column, target);
+            if (CompareAsText(column) || (!metadata.HasKey && column.IsComparableString))
+                AppendExactTextMatch(sql, value, staged);
+            else if (CompareAsBinary(column) || column.SqlType == "sql_variant" || (!metadata.HasKey && column.IsBinary))
+                AppendExactBinaryMatch(sql, value, staged);
+            else if (!metadata.HasKey && column.SqlType == "datetimeoffset")
+                sql.Append(CultureInfo.InvariantCulture, $"({value} = {staged} AND DATEPART(tzoffset, {value}) = DATEPART(tzoffset, {staged}))");
+            else
+                sql.Append(CultureInfo.InvariantCulture, $"({value} = {staged})");
+            sql.Append(')');
+        }
+        return sql.ToString();
+    }
+
+    private async Task<int?> FindReferencedDeleteRowAsync(EditRowsTableMetadata metadata, SqlTransaction transaction,
+        string table, string selection, IReadOnlyList<int> matchColumns, SqlException failure, CancellationToken cancellationToken)
+    {
+        // Diagnose direct foreign-key failures without replaying writes or firing triggers again.
+        // For cascades or inaccessible metadata, the original SQL Server error is still displayed.
+        try
+        {
+            await using var command = CreateCommand("""
+                DECLARE @objectId int = OBJECT_ID(@target);
+                DECLARE @projected TABLE (source_id int, source_column sysname, name sysname);
+                IF OBJECTPROPERTY(@objectId, 'IsView') = 1
+                    INSERT INTO @projected
+                    SELECT OBJECT_ID(QUOTENAME(source_schema) + N'.' + QUOTENAME(source_table)), source_column, name
+                    FROM sys.dm_exec_describe_first_result_set(N'SELECT * FROM ' + @target, NULL, 1)
+                    WHERE source_server IS NULL AND source_database = DB_NAME() AND is_hidden = 0;
+                ELSE
+                    INSERT INTO @projected
+                    SELECT object_id, name, name FROM sys.columns WHERE object_id = @objectId;
+
+                SELECT fk.object_id, fk.name, QUOTENAME(OBJECT_SCHEMA_NAME(fk.parent_object_id)) + N'.' +
+                       QUOTENAME(OBJECT_NAME(fk.parent_object_id)), CAST(CASE WHEN fk.parent_object_id = fk.referenced_object_id THEN 1 ELSE 0 END AS bit),
+                       QUOTENAME(COL_NAME(fkc.parent_object_id, fkc.parent_column_id)),
+                       QUOTENAME(projected.name)
+                FROM sys.foreign_keys AS fk
+                JOIN sys.foreign_key_columns AS fkc ON fk.object_id = fkc.constraint_object_id
+                OUTER APPLY (
+                    SELECT TOP (1) p.name FROM @projected AS p
+                    WHERE p.source_id = fkc.referenced_object_id
+                      AND p.source_column = COL_NAME(fkc.referenced_object_id, fkc.referenced_column_id)
+                    ORDER BY p.name
+                ) AS projected
+                WHERE fk.referenced_object_id IN (SELECT source_id FROM @projected)
+                  AND fk.delete_referential_action = 0 AND fk.is_disabled = 0
+                  AND (fk.parent_object_id <> fk.referenced_object_id OR fk.referenced_object_id = @objectId)
+                ORDER BY fk.object_id, fkc.constraint_column_id;
+                """, transaction);
+            command.Parameters.Add("@target", SqlDbType.NVarChar, 517).Value = table;
+            var references = new List<(int Id, string Table, bool Self, List<string?> Comparisons)>();
+            await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+            {
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    if (!failure.Message.Contains($"\"{reader.GetString(1)}\"", StringComparison.Ordinal) || reader.IsDBNull(2))
+                        continue;
+                    int id = reader.GetInt32(0);
+                    if (references.Count == 0 || references[^1].Id != id)
+                        references.Add((id, reader.GetString(2), reader.GetBoolean(3), []));
+                    references[^1].Comparisons.Add(reader.IsDBNull(5) ? null : $"child.{reader.GetString(4)} = target.{reader.GetString(5)}");
+                }
+            }
+
+            string match = BuildDeleteSelectionMatch(metadata, matchColumns, "target");
+            foreach (var reference in references)
+            {
+                if (reference.Comparisons.Contains(null))
+                    continue;
+                string join = string.Join(" AND ", reference.Comparisons);
+                if (reference.Self)
+                {
+                    string childMatch = BuildDeleteSelectionMatch(metadata, matchColumns, "child");
+                    join += $" AND NOT EXISTS (SELECT 1 FROM {selection} AS selected WHERE {childMatch})";
+                }
+                await using var lookup = CreateCommand($"""
+                    SELECT MIN(selected.row_index)
+                    FROM {selection} AS selected JOIN {table} AS target ON {match}
+                    WHERE EXISTS (SELECT 1 FROM {reference.Table} AS child WHERE {join});
+                    """, transaction);
+                if (await lookup.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is int index)
+                    return index;
+            }
+        }
+        catch (SqlException)
+        {
+            // Preserve the original error when the transaction or referencing table cannot be read.
+        }
+        return null;
     }
 
     private async Task<EditRowCommitResult> ReadConflictAsync(
@@ -563,6 +753,9 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
         $"CONCAT(CONVERT(nvarchar(128), SQL_VARIANT_PROPERTY({column}, 'BaseType')), ':', CONVERT(nvarchar(128), SQL_VARIANT_PROPERTY({column}, 'Collation')), ':', CONVERT(nvarchar(128), SQL_VARIANT_PROPERTY({column}, 'Precision')), ':', CONVERT(nvarchar(128), SQL_VARIANT_PROPERTY({column}, 'Scale')), ':', CONVERT(nvarchar(128), SQL_VARIANT_PROPERTY({column}, 'MaxLength')))";
 
     private static string VariantBytes(string column) => $"CONVERT(varbinary(8000), {column})";
+
+    private static string VariantPayload(string column) =>
+        $"CONVERT(varbinary(max), {VariantProperties(column)}) + 0x0000 + {VariantBytes(column)}";
 
     private static bool CompareAsText(EditRowsColumn column) =>
         column.SqlType is "xml" or "text" or "ntext" or "json" or "vector";
@@ -644,8 +837,7 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
                     properties.CopyTo(payload, 0);
                     variant.Bytes.CopyTo(payload, properties.Length + 2);
                     command.Parameters.Add(paramName, SqlDbType.VarBinary, -1).Value = payload;
-                    var stored = $"CONVERT(varbinary(max), {VariantProperties(escaped)}) + 0x0000 + {VariantBytes(escaped)}";
-                    AppendExactBinaryMatch(sql, $"({stored})", paramName);
+                    AppendExactBinaryMatch(sql, $"({VariantPayload(escaped)})", paramName);
                     continue;
                 }
 

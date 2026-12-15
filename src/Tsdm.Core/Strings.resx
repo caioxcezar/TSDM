@@ -510,4 +510,8 @@
     <value>The server did not insert the row.</value>
     <comment>Server status for an INSERT that affected no rows.</comment>
   </data>
+  <data name="EditRowsDeleteNotApplied" xml:space="preserve">
+    <value>The server did not delete the row.</value>
+    <comment>Server status when a row still exists after the DELETE statement.</comment>
+  </data>
 </root>

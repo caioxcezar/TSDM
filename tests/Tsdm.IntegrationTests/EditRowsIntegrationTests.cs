@@ -6,6 +6,157 @@ namespace Tsdm.IntegrationTests;
 
 public class EditRowsIntegrationTests
 {
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    public async Task OE007_06_InsertReadbackFollowsIdentityOrReloadsWhenTriggerReusesPrimaryKey(bool useView, bool hasIdentity)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var explorer = await OpenExplorerAsync(15422);
+        await using var setup = await explorer.OpenQuerySessionAsync("tempdb", ct);
+        string suffix = Guid.NewGuid().ToString("N");
+        string table = $"tsdm_o37_insert_{suffix}";
+        string view = $"tsdm_o37_insert_view_{suffix}";
+        try
+        {
+            string identity = hasIdentity ? "Id int IDENTITY, " : "";
+            await ExecuteAsync(setup, $"CREATE TABLE dbo.[{table}] ({identity}NaturalId int PRIMARY KEY, Name nvarchar(30) NOT NULL);", ct);
+            await ExecuteAsync(setup, $"""
+                CREATE TRIGGER dbo.[tsdm_o37_insert_trigger_{suffix}] ON dbo.[{table}] AFTER INSERT AS
+                BEGIN
+                    UPDATE target SET NaturalId = target.NaturalId + 1 FROM dbo.[{table}] AS target
+                    JOIN inserted ON target.NaturalId = inserted.NaturalId;
+                    INSERT INTO dbo.[{table}] (NaturalId, Name) SELECT NaturalId, N'Companion' FROM inserted;
+                END;
+                """, ct);
+            string generatedId = hasIdentity ? "Id AS GeneratedId, " : "";
+            await ExecuteAsync(setup, $"CREATE VIEW dbo.[{view}] AS SELECT {generatedId}NaturalId, Name FROM dbo.[{table}];", ct);
+
+            await using var session = await explorer.OpenEditRowsSessionAsync("tempdb", "dbo", useView ? view : table, ct);
+            Assert.NotNull(session);
+            var metadata = await session.LoadMetadataAsync(ct);
+            int keyIndex = hasIdentity ? 1 : 0;
+            var inserted = await session.InsertRowAsync(metadata, [new(keyIndex, false, 10, "10"), new(keyIndex + 1, false, "Draft", "Draft")], ct);
+            Assert.True(inserted.Outcome == EditRowCommitOutcome.Committed, inserted.ErrorMessage);
+            if (hasIdentity)
+                Assert.Equal(new object?[] { 1, 11, "Draft" }, inserted.RefreshedRow!.OriginalValues);
+            else
+            {
+                Assert.Null(inserted.RefreshedRow);
+                List<EditRowSnapshot> rows = [];
+                await session.LoadRowsAsync(metadata, 0, rows.Add, ct);
+                Assert.Contains(rows, row => Equals(row.OriginalValues[0], 11) && Equals(row.OriginalValues[1], "Draft"));
+            }
+        }
+        finally
+        {
+            await ExecuteAsync(setup, $"DROP VIEW IF EXISTS dbo.[{view}]; DROP TABLE IF EXISTS dbo.[{table}];", ct);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OE007_07_12_DeleteTriggerThatLeavesSelectedRowRollsBackTheSelection(bool keyed)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var explorer = await OpenExplorerAsync(15422);
+        await using var setup = await explorer.OpenQuerySessionAsync("tempdb", ct);
+        string suffix = Guid.NewGuid().ToString("N");
+        string table = $"tsdm_o37_delete_{suffix}";
+        string trigger = $"tsdm_o37_delete_trigger_{suffix}";
+        try
+        {
+            string key = keyed ? " PRIMARY KEY" : "";
+            await ExecuteAsync(setup, $"""
+                CREATE TABLE dbo.[{table}] (Id int NOT NULL{key}, Name nvarchar(20) COLLATE Latin1_General_100_CI_AS NULL);
+                INSERT INTO dbo.[{table}] VALUES (1, N'lower'), (2, NULL), (3, N'delete');
+                """, ct);
+            if (!keyed)
+                await ExecuteAsync(setup, $"INSERT INTO dbo.[{table}] VALUES (1, N'LOWER');", ct);
+            await ExecuteAsync(setup, $"""
+                CREATE TRIGGER dbo.[{trigger}] ON dbo.[{table}] INSTEAD OF DELETE AS
+                BEGIN
+                    DELETE target FROM dbo.[{table}] AS target JOIN deleted ON deleted.Id = target.Id
+                    WHERE deleted.Id <> 2;
+                END;
+                """, ct);
+
+            await using var session = await explorer.OpenEditRowsSessionAsync("tempdb", "dbo", table, ct);
+            Assert.NotNull(session);
+            var metadata = await session.LoadMetadataAsync(ct);
+            List<EditRowSnapshot> rows = [];
+            await session.LoadRowsAsync(metadata, 0, rows.Add, ct);
+            var selected = rows.Where(row => !Equals(row.OriginalValues[1], "LOWER"))
+                .OrderBy(row => (int)row.OriginalValues[0]!).ToArray();
+            var rejected = await session.DeleteRowsAsync(metadata, selected, ct);
+            Assert.Equal(EditRowCommitOutcome.ServerError, rejected.Result.Outcome);
+            Assert.Equal(1, rejected.FailedRowIndex);
+            rows.Clear();
+            await session.LoadRowsAsync(metadata, 0, rows.Add, ct);
+            int[] expected = keyed ? [1, 2, 3] : [1, 1, 2, 3];
+            Assert.Equal(expected, rows.Select(row => (int)row.OriginalValues[0]!).Order());
+
+            await ExecuteAsync(setup, $"DROP TRIGGER dbo.[{trigger}];", ct);
+            Assert.Equal(EditRowCommitOutcome.Committed, (await session.DeleteRowsAsync(metadata, selected, ct)).Result.Outcome);
+            rows.Clear();
+            await session.LoadRowsAsync(metadata, 0, rows.Add, ct);
+            if (keyed)
+                Assert.Empty(rows);
+            else
+                Assert.Equal("LOWER", Assert.Single(rows).OriginalValues[1]);
+        }
+        finally
+        {
+            await ExecuteAsync(setup, $"DROP TABLE IF EXISTS dbo.[{table}];", ct);
+        }
+    }
+
+    [Fact]
+    public async Task OE007_07_12_SelfReferencingSelectionDeletesTogetherAndIdentifiesAnUnselectedReference()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var explorer = await OpenExplorerAsync(15422);
+        await using var setup = await explorer.OpenQuerySessionAsync("tempdb", ct);
+        string table = $"tsdm_o37_self_{Guid.NewGuid():N}";
+        try
+        {
+            await ExecuteAsync(setup, $"""
+                CREATE TABLE dbo.[{table}] (Id int PRIMARY KEY, ParentId int NULL REFERENCES dbo.[{table}](Id));
+                INSERT INTO dbo.[{table}] VALUES (1, NULL), (2, 1), (3, 2);
+                """, ct);
+
+            await using var session = await explorer.OpenEditRowsSessionAsync("tempdb", "dbo", table, ct);
+            Assert.NotNull(session);
+            var metadata = await session.LoadMetadataAsync(ct);
+            List<EditRowSnapshot> rows = [];
+            await session.LoadRowsAsync(metadata, 0, rows.Add, ct);
+            var parentFirst = rows.OrderBy(row => (int)row.OriginalValues[0]!).ToArray();
+            var rejected = await session.DeleteRowsAsync(metadata, parentFirst[..2], ct);
+            Assert.Equal(EditRowCommitOutcome.ServerError, rejected.Result.Outcome);
+            Assert.Equal(1, rejected.FailedRowIndex);
+            Assert.Contains(rejected.Result.Errors!, error => error.Server?.Number == 547);
+
+            var deleted = await session.DeleteRowsAsync(metadata, parentFirst, ct);
+            Assert.True(deleted.Result.Outcome == EditRowCommitOutcome.Committed, deleted.Result.ErrorMessage);
+            rows.Clear();
+            await session.LoadRowsAsync(metadata, 0, rows.Add, ct);
+            Assert.Empty(rows);
+        }
+        finally
+        {
+            await ExecuteAsync(setup, $"DROP TABLE IF EXISTS dbo.[{table}];", ct);
+        }
+    }
+
+    private static async Task ExecuteAsync(IQuerySession session, string sql, CancellationToken cancellationToken)
+    {
+        var result = await session.ExecuteAsync(sql, _ => { }, cancellationToken);
+        Assert.Equal(BatchOutcome.Succeeded, result.Outcome);
+    }
+
     private static async Task<ObjectExplorerSession> OpenExplorerAsync(int port)
     {
         string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
@@ -81,7 +232,7 @@ public class EditRowsIntegrationTests
             await session.LoadRowsAsync(metadata, 0, persisted.Add, ct);
             Assert.Equal(new[] { 100, 101, 102 }, persisted.Select(row => Assert.IsType<int>(row.OriginalValues[0])).Order());
 
-            // A concurrent edit also rolls back a prior successful deletion in the same batch.
+            // A concurrent edit aborts deletion of the entire selection.
             await ExecuteAsync($"UPDATE dbo.[{table}] SET Note = N'Changed' WHERE Id = 101;");
             var stale = await session.DeleteRowsAsync(metadata, [first.RefreshedRow, second.RefreshedRow], ct);
             Assert.Equal(EditRowCommitOutcome.ConcurrencyConflict, stale.Result.Outcome);
@@ -116,8 +267,17 @@ public class EditRowsIntegrationTests
             var viewInsert = await viewSession.InsertRowAsync(viewMetadata, [new(1, false, "View", "View")], ct);
             Assert.True(viewInsert.Outcome == EditRowCommitOutcome.Committed, viewInsert.ErrorMessage);
             Assert.Equal(new object?[] { 103, "Trigger View", "Default note" }, viewInsert.RefreshedRow!.OriginalValues);
+            var secondViewInsert = await viewSession.InsertRowAsync(viewMetadata, [new(1, false, "Blocked", "Blocked")], ct);
+            Assert.True(secondViewInsert.Outcome == EditRowCommitOutcome.Committed, secondViewInsert.ErrorMessage);
+            await ExecuteAsync($"INSERT INTO dbo.[{child}] VALUES (104);");
+            var viewSelection = new[] { viewInsert.RefreshedRow, secondViewInsert.RefreshedRow! };
+            var viewRejected = await viewSession.DeleteRowsAsync(viewMetadata, viewSelection, ct);
+            Assert.Equal(EditRowCommitOutcome.ServerError, viewRejected.Result.Outcome);
+            Assert.Equal(1, viewRejected.FailedRowIndex);
+            Assert.Contains(viewRejected.Result.Errors!, error => error.Server?.Number == 547);
+            await ExecuteAsync($"DELETE FROM dbo.[{child}];");
             Assert.Equal(EditRowCommitOutcome.Committed,
-                (await viewSession.DeleteRowsAsync(viewMetadata, [viewInsert.RefreshedRow], ct)).Result.Outcome);
+                (await viewSession.DeleteRowsAsync(viewMetadata, viewSelection, ct)).Result.Outcome);
 
             await using var keylessSession = await explorer.OpenEditRowsSessionAsync("tempdb", "dbo", keyless, ct);
             Assert.NotNull(keylessSession);

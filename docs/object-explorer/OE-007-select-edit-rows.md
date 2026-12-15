@@ -172,11 +172,14 @@ SELECT @@ROWCOUNT;
 `TOP (2)` plus a row-count check inside a transaction detects the multi-row case; anything other
 than exactly 1 row rolls back.
 
-**Insert:** A parameterized `INSERT` includes only supplied columns. Capture the inserted key with
-`OUTPUT INSERTED.<key> INTO` a temporary table, then use it to re-read server values after triggers.
-Without an unambiguous lookup, reload the grid.
+**Insert:** A parameterized `INSERT` includes only supplied columns. Capture the generated identity
+when the source exposes one, or the inserted key otherwise, with `OUTPUT INSERTED.<column> INTO` a
+temporary table. Use the captured value to re-read server values after triggers. Without an
+unambiguous lookup, reload the grid.
 
-**Delete:** `DELETE TOP (2) FROM [dbo].[Customers] WHERE [CustomerId] = @k1;`
+**Delete:** Lock and check each original match, staging at most two candidates per snapshot to
+detect ambiguity. Delete the staged selection in one statement. Verify both the affected row
+count and that the selected rows are gone before committing the transaction.
 
 **Re-read after commit:** `SELECT <columns> FROM … WHERE <key> = @k`.
 
