@@ -560,6 +560,196 @@ public class EditRowsIntegrationTests
     [InlineData(15417)]
     [InlineData(15422)]
     [InlineData(15425)]
+    public async Task OE007_08_TemporalUpdatesReportRangeErrorsAndPreserveServerValues(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var explorer = await OpenExplorerAsync(port);
+        await using var setup = await explorer.OpenQuerySessionAsync("tempdb", ct);
+        var table = $"tsdm_edit_temporal_{Guid.NewGuid():N}";
+        var escaped = ObjectExplorerCommands.EscapeBracketIdentifier(table);
+        try
+        {
+            var create = await setup.ExecuteAsync($"""
+                CREATE TABLE dbo.{escaped} (
+                    Id int PRIMARY KEY, Legacy datetime, Small smalldatetime, Clock time(7)
+                );
+                INSERT INTO dbo.{escaped} VALUES (1, '2020-01-01', '2020-01-01', '12:00:00');
+                """, _ => { }, ct);
+            Assert.Equal(BatchOutcome.Succeeded, create.Outcome);
+            await using var session = await explorer.OpenEditRowsSessionAsync("tempdb", "dbo", table, ct);
+            Assert.NotNull(session);
+            var metadata = await session.LoadMetadataAsync(ct);
+            var rows = new List<EditRowSnapshot>();
+            await session.LoadRowsAsync(metadata, 0, rows.Add, ct);
+            var original = Assert.Single(rows);
+            var invalid = new EditRowCellUpdate[]
+            {
+                new(1, false, new DateTime(1700, 1, 1), "1700-01-01"),
+                new(2, false, new DateTime(1899, 12, 30), "1899-12-30"),
+                new(2, false, new DateTime(2079, 6, 6, 23, 59, 30), "2079-06-06 23:59:30"),
+                new(3, false, TimeSpan.FromDays(1), "1.00:00:00"),
+                new(3, false, TimeSpan.FromTicks(-1), "-00:00:00.0000001")
+            };
+            foreach (var update in invalid)
+            {
+                var result = await session.UpdateRowAsync(metadata, original, [update], cancellationToken: ct);
+                var expected = update.ColumnIndex == 3 ? EditRowCommitOutcome.ValidationError : EditRowCommitOutcome.ServerError;
+                Assert.True(result.Outcome == expected, $"{update.RawText}: expected {expected}, got {result.Outcome}.");
+                Assert.False(string.IsNullOrWhiteSpace(result.ErrorMessage));
+            }
+            rows.Clear();
+            await session.LoadRowsAsync(metadata, 0, rows.Add, ct);
+            Assert.Equal(original.OriginalValues, Assert.Single(rows).OriginalValues);
+
+            var saved = await session.UpdateRowAsync(metadata, original,
+                [
+                    new(1, false, new DateTime(9999, 12, 31, 23, 59, 59, 998), null),
+                    new(2, false, new DateTime(1899, 12, 31, 23, 59, 59), null),
+                    new(3, false, TimeSpan.FromDays(1) - TimeSpan.FromTicks(1), null)
+                ], cancellationToken: ct);
+            Assert.True(saved.Outcome == EditRowCommitOutcome.Committed, saved.ErrorMessage ?? saved.Outcome.ToString());
+            var refreshed = Assert.IsType<EditRowSnapshot>(saved.RefreshedRow);
+            Assert.Equal(new DateTime(9999, 12, 31, 23, 59, 59, 997), refreshed.OriginalValues[1]);
+            Assert.Equal(new DateTime(1900, 1, 1), refreshed.OriginalValues[2]);
+            Assert.Equal(TimeSpan.FromDays(1) - TimeSpan.FromTicks(1), refreshed.OriginalValues[3]);
+        }
+        finally
+        {
+            await setup.ExecuteAsync($"DROP TABLE IF EXISTS dbo.{escaped};", _ => { }, ct);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task OE007_13_ChangesToSpatialAndOtherSerializedColumnsConflict(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var explorer = await OpenExplorerAsync(port);
+        await using var setup = await explorer.OpenQuerySessionAsync("tempdb", ct);
+        var table = $"tsdm_edit_spatial_{Guid.NewGuid():N}";
+        var escaped = ObjectExplorerCommands.EscapeBracketIdentifier(table);
+        bool hasVector = port == 15425;
+        try
+        {
+            var create = await setup.ExecuteAsync($"""
+                CREATE TABLE dbo.{escaped} (
+                    Id int PRIMARY KEY, Name nvarchar(30), Shape geometry, Place geography, Photo image
+                    {(hasVector ? ", Embedding vector(2)" : "")}
+                );
+                INSERT INTO dbo.{escaped} (Id, Name, Shape, Place, Photo)
+                VALUES (1, N'Initial', geometry::Point(0, 0, 0), geography::Point(0, 0, 4326), 0x12);
+                """, _ => { }, ct);
+            Assert.Equal(BatchOutcome.Succeeded, create.Outcome);
+            await using var session = await explorer.OpenEditRowsSessionAsync("tempdb", "dbo", table, ct);
+            Assert.NotNull(session);
+            var metadata = await session.LoadMetadataAsync(ct);
+            var rows = new List<EditRowSnapshot>();
+            await session.LoadRowsAsync(metadata, 0, rows.Add, ct);
+            var original = Assert.Single(rows);
+            var edits = new List<(int Index, string Assignment)>
+            {
+                (2, "Shape = geometry::Point(1, 1, 0)"),
+                (2, "Shape = NULL"),
+                (3, "Place = geography::Point(1, 1, 4326)"),
+                (3, "Place = geography::Point(1, 1, 4269)"),
+                (4, "Photo = 0x1200")
+            };
+            if (hasVector)
+            {
+                Assert.Equal("vector", metadata.Columns[5].SqlType);
+                edits.Add((5, "Embedding = CAST('[1,2]' AS vector(2))"));
+                edits.Add((5, "Embedding = CAST('[1,3]' AS vector(2))"));
+            }
+
+            foreach (var (index, assignment) in edits)
+            {
+                var external = await setup.ExecuteAsync($"UPDATE dbo.{escaped} SET {assignment} WHERE Id = 1;", _ => { }, ct);
+                Assert.Equal(BatchOutcome.Succeeded, external.Outcome);
+                var name = $"Edited after {index}";
+                var updates = new[] { new EditRowCellUpdate(1, false, name, name) };
+                var conflict = await session.UpdateRowAsync(metadata, original, updates, cancellationToken: ct);
+                Assert.True(conflict.Outcome == EditRowCommitOutcome.ConcurrencyConflict,
+                    $"{assignment}: {conflict.ErrorMessage ?? conflict.Outcome.ToString()}");
+                Assert.False(conflict.RowDeletedOnServer);
+                var refreshed = Assert.IsType<EditRowSnapshot>(conflict.RefreshedRow);
+                Assert.Equal(original.OriginalValues[1], refreshed.OriginalValues[1]);
+                Assert.NotEqual(original.OriginalValues[index], refreshed.OriginalValues[index]);
+
+                var overwrite = await session.UpdateRowAsync(metadata, original, updates,
+                    overwriteConcurrencyConflict: true, cancellationToken: ct);
+                Assert.Equal(EditRowCommitOutcome.Committed, overwrite.Outcome);
+                original = Assert.IsType<EditRowSnapshot>(overwrite.RefreshedRow);
+                Assert.Equal(name, original.OriginalValues[1]);
+                Assert.Equal(refreshed.OriginalValues[index], original.OriginalValues[index]);
+            }
+        }
+        finally
+        {
+            await setup.ExecuteAsync($"DROP TABLE IF EXISTS dbo.{escaped};", _ => { }, ct);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task OE007_09_ViewsExposeWritableAliasesAndProtectComputedColumns(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var explorer = await OpenExplorerAsync(port);
+        await using var setup = await explorer.OpenQuerySessionAsync("tempdb", ct);
+        var suffix = Guid.NewGuid().ToString("N");
+        var table = $"[tsdm_edit_base_{suffix}]";
+        var inner = $"[tsdm_edit_view_{suffix}]";
+        var outerName = $"tsdm edit]view {suffix}";
+        var outer = ObjectExplorerCommands.EscapeBracketIdentifier(outerName);
+        try
+        {
+            var create = await setup.ExecuteAsync($"""
+                CREATE TABLE dbo.{table} (Id int IDENTITY PRIMARY KEY, Name nvarchar(30), UpperName AS UPPER(Name));
+                INSERT INTO dbo.{table} (Name) VALUES (N'Initial');
+                """, _ => { }, ct);
+            Assert.Equal(BatchOutcome.Succeeded, create.Outcome);
+            var innerView = await setup.ExecuteAsync($"""
+                CREATE VIEW dbo.{inner} AS SELECT Id, Name AS DisplayName, LEN(Name) AS NameLength, UpperName
+                FROM dbo.{table};
+                """, _ => { }, ct);
+            Assert.Equal(BatchOutcome.Succeeded, innerView.Outcome);
+            var outerView = await setup.ExecuteAsync($"CREATE VIEW dbo.{outer} AS SELECT * FROM dbo.{inner};", _ => { }, ct);
+            Assert.Equal(BatchOutcome.Succeeded, outerView.Outcome);
+
+            await using var session = await explorer.OpenEditRowsSessionAsync("tempdb", "dbo", outerName, ct);
+            Assert.NotNull(session);
+            var metadata = await session.LoadMetadataAsync(ct);
+            var rows = new List<EditRowSnapshot>();
+            await session.LoadRowsAsync(metadata, 0, rows.Add, ct);
+            var original = Assert.Single(rows);
+            using var state = new EditRowsState(metadata);
+            state.AppendRow(original);
+            Assert.Equal(["Id", "DisplayName", "NameLength", "UpperName"], metadata.Columns.Select(column => column.Name));
+            Assert.False(state.SetCellText(0, 0, "2"));
+            Assert.False(state.SetCellText(0, 2, "8"));
+            Assert.False(state.SetCellText(0, 3, "CHANGED"));
+            Assert.True(state.SetCellText(0, 1, "Changed Name"));
+            Assert.True(state.TryBuildPendingUpdates(out var updates, out _));
+            var saved = await session.UpdateRowAsync(metadata, original, updates, cancellationToken: ct);
+            Assert.True(saved.Outcome == EditRowCommitOutcome.Committed, saved.ErrorMessage ?? saved.Outcome.ToString());
+            rows.Clear();
+            await session.LoadRowsAsync(metadata, 0, rows.Add, ct);
+            Assert.Equal(["1", "Changed Name", "12", "CHANGED NAME"], Assert.Single(rows).DisplayValues);
+        }
+        finally
+        {
+            await setup.ExecuteAsync($"DROP VIEW IF EXISTS dbo.{outer}, dbo.{inner}; DROP TABLE IF EXISTS dbo.{table};", _ => { }, ct);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
     public async Task OE007_04_10_KeyedGraphNodeAndEdgeTablesLoadAndUpdate(int port)
     {
         var ct = TestContext.Current.CancellationToken;

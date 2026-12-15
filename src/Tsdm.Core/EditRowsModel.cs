@@ -14,7 +14,8 @@ public sealed record EditRowsColumn(
     byte Precision = 0,
     byte Scale = 0,
     string? Collation = null,
-    string? ProjectionName = null)
+    string? ProjectionName = null,
+    bool IsUpdatable = true)
 {
     private string NormalizedType => SqlType.ToLowerInvariant();
 
@@ -27,7 +28,7 @@ public sealed record EditRowsColumn(
         ("text" or "ntext" or "image" or "xml" or "json" or "geography" or "geometry" or "vector");
 
     /// <summary>Read-only columns cannot be edited in the grid (OE-007 §5, §7.8, #9).</summary>
-    public bool IsReadOnly => IsIdentity || IsComputed || IsGenerated || IsBinary || IsRowVersion;
+    public bool IsReadOnly => !IsUpdatable || IsIdentity || IsComputed || IsGenerated || IsBinary || IsRowVersion;
 
     public bool IsStringType => NormalizedType is
         "char" or "nchar" or "varchar" or "nvarchar" or "text" or "ntext" or "xml" or "sysname";
@@ -143,6 +144,10 @@ public static class EditRowValueParser
     /// <summary>Returns whether <paramref name="text"/> represents SQL NULL under OE-007 §7.7a (exact uppercase "NULL").</summary>
     public static bool IsNullLiteral(string? text) =>
         text is null || string.Equals(text, "NULL", StringComparison.Ordinal);
+
+    /// <summary>Whether a duration fits the range of SQL Server's time type.</summary>
+    public static bool IsValidTimeOfDay(TimeSpan value) =>
+        value >= TimeSpan.Zero && value < TimeSpan.FromDays(1);
 
     /// <summary>Parses a pending cell edit into a typed CLR value for parameterized SQL execution.</summary>
     public static bool TryParse(
@@ -301,8 +306,9 @@ public static class EditRowValueParser
                 return Fail(column, text, out value, out errorMessage);
 
             case "time":
-                if (TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out TimeSpan timeValue) ||
-                    TimeSpan.TryParse(text, culture, out timeValue))
+                if ((TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out TimeSpan timeValue) ||
+                     TimeSpan.TryParse(text, culture, out timeValue)) &&
+                    IsValidTimeOfDay(timeValue))
                 {
                     value = timeValue;
                     errorMessage = null;

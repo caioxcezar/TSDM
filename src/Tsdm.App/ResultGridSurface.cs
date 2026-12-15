@@ -475,8 +475,12 @@ internal sealed class ResultGridSurface : Control
     {
         if (RowCount == 0 || Layout.ColumnCount == 0)
             return;
-        int currentRow = (CurrentCell ?? new GridCell(0, 0)).Row;
-        if (_editRows && InterceptRowChange?.Invoke(currentRow, static (surface, _) => surface.ApplySelectCurrentColumn()) == true)
+        var anchor = Selection.FocusCell ?? new GridCell(0, 0);
+        if (_editRows && InterceptRowChange?.Invoke(anchor.Row, (surface, rowShift) =>
+            {
+                surface.RestoreSelectionAnchor(anchor, rowShift);
+                surface.ApplySelectCurrentColumn();
+            }) == true)
             return;
         ApplySelectCurrentColumn();
     }
@@ -495,8 +499,12 @@ internal sealed class ResultGridSurface : Control
     {
         if (RowCount == 0 || Layout.ColumnCount == 0)
             return;
-        int currentRow = (CurrentCell ?? new GridCell(0, 0)).Row;
-        if (_editRows && InterceptRowChange?.Invoke(currentRow, static (surface, _) => surface.ApplySelectCurrentRow()) == true)
+        var anchor = Selection.FocusCell ?? new GridCell(0, 0);
+        if (_editRows && InterceptRowChange?.Invoke(anchor.Row, (surface, rowShift) =>
+            {
+                surface.RestoreSelectionAnchor(anchor, rowShift);
+                surface.ApplySelectCurrentRow();
+            }) == true)
             return;
         ApplySelectCurrentRow();
     }
@@ -531,6 +539,13 @@ internal sealed class ResultGridSurface : Control
         Selection.SelectColumn(column, extend: extend, add: add);
         InvalidateVisual();
         SelectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void RestoreSelectionAnchor(GridCell anchor, int rowShift)
+    {
+        var target = new GridCell(anchor.Row + rowShift, anchor.Column);
+        if (Selection.FocusCell != target)
+            Selection.MoveTo(target.Row, target.Column);
     }
 
     internal void ApplySelectRow(int row, bool extend, bool add)
@@ -650,9 +665,14 @@ internal sealed class ResultGridSurface : Control
             else if (target.Row == -1)
             {
                 int targetColumn = target.Column;
-                int targetRow = shift ? (CurrentCell?.Row ?? 0) : 0;
-                if (_editRows && InterceptRowChange?.Invoke(targetRow, (surface, _) =>
-                        surface.ApplySelectColumn(targetColumn, shift, control)) == true)
+                var anchor = Selection.FocusCell ?? new GridCell(0, targetColumn);
+                int targetRow = shift ? anchor.Row : 0;
+                if (_editRows && InterceptRowChange?.Invoke(targetRow, (surface, rowShift) =>
+                    {
+                        if (shift)
+                            surface.RestoreSelectionAnchor(anchor, rowShift);
+                        surface.ApplySelectColumn(targetColumn, shift, control);
+                    }) == true)
                 {
                     e.Handled = true;
                     return;

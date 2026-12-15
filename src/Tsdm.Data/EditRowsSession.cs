@@ -2,9 +2,7 @@ using System.Data;
 using System.Data.SqlTypes;
 using System.Globalization;
 using System.Text;
-using System.Text.Json;
 using Microsoft.Data.SqlClient;
-using Microsoft.Data.SqlTypes;
 using Microsoft.SqlServer.Types;
 using Tsdm.Core;
 
@@ -27,13 +25,26 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
         ObjectDisposedException.ThrowIf(_disposed, this);
         await using var command = CreateCommand("""
             DECLARE @objectId int = OBJECT_ID(QUOTENAME(@schema) + N'.' + QUOTENAME(@table));
+            DECLARE @isView bit = CASE WHEN OBJECTPROPERTY(@objectId, 'IsView') = 1 THEN 1 ELSE 0 END;
+            DECLARE @viewColumns TABLE (name sysname, is_updateable bit, is_computed_column bit);
+
+            IF @isView = 1
+            BEGIN
+                DECLARE @projection nvarchar(600) = N'SELECT * FROM ' + QUOTENAME(@schema) + N'.' + QUOTENAME(@table);
+                INSERT INTO @viewColumns
+                    SELECT name, is_updateable, is_computed_column
+                    FROM sys.dm_exec_describe_first_result_set(@projection, NULL, 0)
+                    WHERE is_hidden = 0;
+            END;
 
             SELECT c.column_id,
                    c.name,
-                   COALESCE(sysType.name, userType.name) AS system_type_name,
+                   CASE WHEN userType.name = N'vector' AND userType.schema_id = SCHEMA_ID(N'sys')
+                        THEN userType.name ELSE COALESCE(sysType.name, userType.name)
+                   END AS system_type_name,
                    c.is_nullable,
                    c.is_identity,
-                   c.is_computed,
+                   CAST(CASE WHEN c.is_computed = 1 OR v.is_computed_column = 1 THEN 1 ELSE 0 END AS bit),
                    c.generated_always_type,
                    c.max_length,
                    c.precision,
@@ -43,11 +54,13 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
                        WHEN 2 THEN CASE WHEN t.is_edge = 1 THEN '$edge_id' ELSE '$node_id' END
                        WHEN 5 THEN '$from_id'
                        WHEN 8 THEN '$to_id'
-                   END
+                   END,
+                   CAST(CASE WHEN @isView = 0 OR v.is_updateable = 1 THEN 1 ELSE 0 END AS bit)
             FROM sys.columns AS c
             JOIN sys.types AS userType ON userType.user_type_id = c.user_type_id
             LEFT JOIN sys.types AS sysType ON sysType.user_type_id = c.system_type_id
             LEFT JOIN sys.tables AS t ON t.object_id = c.object_id
+            LEFT JOIN @viewColumns AS v ON v.name = c.name
             WHERE c.object_id = @objectId AND c.is_hidden = 0
             ORDER BY c.column_id;
 
@@ -92,7 +105,8 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
             string? collation = reader.IsDBNull(10) ? null : reader.GetString(10);
             string? projectionName = reader.IsDBNull(11) ? null : reader.GetString(11);
             columns.Add(new EditRowsColumn(name, sqlType, isNullable, isIdentity, isComputed,
-                isGenerated || projectionName != null, maxLength, precision, scale, collation, projectionName));
+                isGenerated || projectionName != null, maxLength, precision, scale, collation, projectionName,
+                IsUpdatable: reader.GetBoolean(12)));
         }
 
         if (columns.Count == 0)
@@ -151,6 +165,17 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
 
         if (changes.Count == 0)
             return EditRowCommitResult.Committed(originalRow);
+
+        foreach (var change in changes)
+        {
+            var column = metadata.Columns[change.ColumnIndex];
+            if (column.SqlType == "time" && !change.IsNull && change.Value is TimeSpan time &&
+                !EditRowValueParser.IsValidTimeOfDay(time))
+            {
+                return EditRowCommitResult.ValidationError(Localizer.CoreText("EditRowsInvalidValue",
+                    change.RawText ?? time.ToString("c", CultureInfo.InvariantCulture), column.Name, column.SqlType));
+            }
+        }
 
         var tableRef = FormatTableReference(metadata);
         await using var transaction = (SqlTransaction)await _connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
@@ -229,7 +254,8 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
                 if (reloadParam.Value is false && lookupColumns.Count > 0 &&
                     !changes.Any(change => lookupColumns.Contains(change.ColumnIndex) &&
                         (metadata.Columns[change.ColumnIndex].SqlType == "sql_variant" ||
-                         CompareAsText(metadata.Columns[change.ColumnIndex]))))
+                         CompareAsText(metadata.Columns[change.ColumnIndex]) ||
+                         CompareAsBinary(metadata.Columns[change.ColumnIndex]))))
                 {
                     var updatedValues = originalRow.OriginalValues.ToArray();
                     foreach (var change in changes)
@@ -251,7 +277,7 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
                 await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
             }
         }
-        catch (SqlException ex)
+        catch (Exception ex) when (ex is SqlException or SqlTypeException or OverflowException)
         {
             try
             {
@@ -340,7 +366,10 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
     private static string VariantBytes(string column) => $"CONVERT(varbinary(8000), {column})";
 
     private static bool CompareAsText(EditRowsColumn column) =>
-        column.SqlType is "xml" or "text" or "ntext" or "json";
+        column.SqlType is "xml" or "text" or "ntext" or "json" or "vector";
+
+    private static bool CompareAsBinary(EditRowsColumn column) =>
+        column.SqlType is "geography" or "geometry" or "image";
 
     private static bool IsAnsi(EditRowsColumn column) =>
         column.SqlType is "char" or "varchar" or "text";
@@ -376,8 +405,9 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
         for (int i = 0; i < metadata.Columns.Count; i++)
         {
             var column = metadata.Columns[i];
-            if (column.ProjectionName == null && (column.IsComparable || CompareAsText(column)) &&
-                (!row.IsCellUnreadable(i) || row.OriginalValues[i] is EditRowsDecimalValue or byte[] or EditRowsVariantValue))
+            if (column.ProjectionName == null && (column.IsComparable || CompareAsText(column) || CompareAsBinary(column)) &&
+                (!row.IsCellUnreadable(i) || row.OriginalValues[i] is EditRowsDecimalValue or byte[] or EditRowsVariantValue ||
+                    (CompareAsText(column) && row.OriginalValues[i] is string)))
                 list.Add(i);
         }
         return list;
@@ -425,6 +455,13 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
                     continue;
                 }
 
+                if (CompareAsBinary(column))
+                {
+                    command.Parameters.Add(paramName, SqlDbType.VarBinary, -1).Value = value;
+                    AppendExactBinaryMatch(sql, $"CONVERT(varbinary(max), {escaped})", paramName);
+                    continue;
+                }
+
                 string paramExpr = AddTypedParameter(command, paramName, column, value);
                 sql.Append('(').Append(escaped).Append(" = ").Append(paramExpr);
                 if (exactValueMatch && column.IsComparableString)
@@ -451,6 +488,11 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
     {
         string left = $"CONVERT(varbinary(max), CONVERT(nvarchar(max), {column}))";
         string right = $"CONVERT(varbinary(max), CONVERT(nvarchar(max), {parameter}))";
+        AppendExactBinaryMatch(sql, left, right);
+    }
+
+    private static void AppendExactBinaryMatch(StringBuilder sql, string left, string right)
+    {
         sql.Append('(').Append(left).Append(" = ").Append(right)
             .Append(" AND DATALENGTH(").Append(left).Append(") = DATALENGTH(").Append(right).Append("))");
     }
@@ -580,7 +622,7 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
 
             if (column.SqlType is "vector")
             {
-                var json = JsonSerializer.Serialize(reader.GetFieldValue<SqlVector<float>>(ordinal).Memory);
+                var json = reader.GetString(ordinal);
                 original[i] = json;
                 unreadable ??= new bool[count];
                 unreadable[i] = true;
@@ -736,6 +778,15 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
 
     private static string AddTypedParameter(SqlCommand command, string name, EditRowsColumn column, object? value)
     {
+        if (column.SqlType is "datetime" or "smalldatetime")
+        {
+            // Send full precision so SQL Server applies the legacy type's range and rounding rules.
+            var dateTime = command.Parameters.Add(name, SqlDbType.DateTime2);
+            dateTime.Scale = 7;
+            dateTime.Value = value ?? DBNull.Value;
+            return $"CONVERT({column.SqlType}, {name})";
+        }
+
         bool ansi = IsAnsi(column);
         var dbType = ansi ? SqlDbType.NVarChar : MapSqlDbType(column.SqlType);
         var param = command.Parameters.Add(name, dbType);
@@ -822,7 +873,6 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
         "bit" => SqlDbType.Bit,
         "char" => SqlDbType.Char,
         "date" => SqlDbType.Date,
-        "datetime" => SqlDbType.DateTime,
         "datetime2" => SqlDbType.DateTime2,
         "datetimeoffset" => SqlDbType.DateTimeOffset,
         "decimal" or "numeric" => SqlDbType.Decimal,
@@ -834,7 +884,6 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
         "ntext" => SqlDbType.NText,
         "nvarchar" or "sysname" => SqlDbType.NVarChar,
         "real" => SqlDbType.Real,
-        "smalldatetime" => SqlDbType.SmallDateTime,
         "smallint" => SqlDbType.SmallInt,
         "smallmoney" => SqlDbType.SmallMoney,
         "sql_variant" => SqlDbType.NVarChar,

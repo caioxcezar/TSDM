@@ -693,6 +693,118 @@ public class EditRowsUiTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData(KeyModifiers.Control, false)]
+    [InlineData(KeyModifiers.Shift, false)]
+    [InlineData(KeyModifiers.Shift, true)]
+    public async Task OE007_04_WholeRowAndColumnSelectionsCommitBeforeReturningToRangeAnchor(
+        KeyModifiers modifiers, bool useHeader)
+    {
+        var window = new MainWindow();
+        window.Show();
+        var releaseUpdate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            var session = new FakeEditRowsSession
+            {
+                OnUpdate = async (_, original, changes, _) =>
+                {
+                    await releaseUpdate.Task;
+                    return EditRowCommitResult.Committed(FakeEditRowsSession.ApplyChanges(original, changes));
+                }
+            };
+            var tab = await OpenEditRowsAsync(window, new FakeEditRowsServerSession(session));
+            var view = Assert.IsType<EditRowsDocumentView>(tab.Content);
+            await WaitUntilAsync(window, () => view.Rows?.Surface.PlaceholderRow == 3);
+            var surface = Assert.IsType<ResultGrid>(view.Rows).Surface;
+
+            surface.MoveCurrentCell(0, 1);
+            surface.Focus();
+            PressKey(surface, Key.Down, KeyModifiers.Shift);
+            PressKey(surface, Key.F2);
+            Assert.IsType<TextBox>(view.ActiveCellEditor).Text = "Keith Edited";
+            Update(window);
+
+            if (useHeader)
+            {
+                var bounds = Assert.IsType<Rect>(surface.GetCellBounds(0, 2));
+                var header = Assert.IsType<Point>(surface.TranslatePoint(new Point(bounds.Center.X, 5), window));
+                window.MouseDown(header, MouseButton.Left, RawInputModifiers.Shift);
+                window.MouseUp(header, MouseButton.Left, RawInputModifiers.Shift);
+            }
+            else
+            {
+                PressKey(surface, Key.Space, modifiers);
+            }
+
+            var update = Assert.Single(session.UpdateCalls);
+            Assert.Equal(2, update.OriginalRow.OriginalValues[0]);
+            Assert.Equal("Keith Edited", Assert.Single(update.Changes).Value);
+            Assert.Equal(new GridCell(1, 1), surface.CurrentCell);
+
+            releaseUpdate.SetResult();
+            await WaitUntilAsync(window, () => !view.HasPendingRowEdit && surface.CurrentCell?.Row == 0);
+            var expectedRange = (modifiers, useHeader) switch
+            {
+                (_, true) => new GridCellRange(0, 1, 2, 2),
+                (KeyModifiers.Control, _) => new GridCellRange(0, 1, 2, 1),
+                _ => new GridCellRange(0, 0, 0, 4)
+            };
+            Assert.Equal(expectedRange, Assert.Single(surface.Selection.Ranges));
+        }
+        finally
+        {
+            releaseUpdate.TrySetResult();
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("1.00:00:00")]
+    [InlineData("-00:00:00.0000001")]
+    public async Task OE007_08_InvalidTimeShowsErrorAndKeepsTheEditPending(string input)
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var session = new FakeEditRowsSession
+            {
+                NameColumn = new EditRowsColumn("StartTime", "time", IsNullable: false, Scale: 7)
+            };
+            var tab = await OpenEditRowsAsync(window, new FakeEditRowsServerSession(session));
+            var view = Assert.IsType<EditRowsDocumentView>(tab.Content);
+            await WaitUntilAsync(window, () => view.Rows?.Surface.PlaceholderRow == 3);
+            var surface = Assert.IsType<ResultGrid>(view.Rows).Surface;
+            surface.MoveCurrentCell(0, 1);
+            surface.Focus();
+            PressKey(surface, Key.F2);
+            var editor = Assert.IsType<TextBox>(view.ActiveCellEditor);
+            editor.Text = input;
+            Update(window);
+            Assert.True(view.HasPendingRowEdit);
+            PressKey(editor, Key.Down);
+
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ErrorDialog>().Any());
+            var dialog = Assert.Single(window.OwnedWindows.OfType<ErrorDialog>());
+            var detail = FindControl<TextBlock>(dialog, "HeadingDetail");
+            Assert.Contains("StartTime", detail.Text, StringComparison.Ordinal);
+            ClickDialogButton(dialog, "ErrorOk");
+            await WaitUntilAsync(window, () => !window.OwnedWindows.OfType<ErrorDialog>().Any());
+
+            Assert.Empty(session.UpdateCalls);
+            Assert.True(view.HasPendingRowEdit);
+            Assert.Equal(input, view.EditState!.GetDisplayRow(0)[1]);
+            Assert.Equal(new GridCell(0, 1), surface.CurrentCell);
+            using var bitmap = Render(window);
+            Assert.Contains(surface.LastFrameTexts, entry => entry.Cell == new GridCell(0, -1) && entry.Text == "!");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     [AvaloniaFact]
     public async Task OE007_06_ReloadPromptsToDiscardAndNeverSavesPendingEdit()
     {
@@ -993,6 +1105,7 @@ public class EditRowsUiTests
     {
         public int? CommandTimeoutSeconds { get; set; }
         public List<UpdateCall> UpdateCalls { get; } = [];
+        public EditRowsColumn NameColumn { get; init; } = new("Name", "nvarchar", IsNullable: false, MaxLength: 100);
         public Func<IReadOnlyList<EditRowSnapshot>>? RowsProvider { get; init; }
         public Func<EditRowsTableMetadata, EditRowSnapshot, IReadOnlyList<EditRowCellUpdate>, bool, Task<EditRowCommitResult>>? OnUpdate { get; init; }
 
@@ -1002,7 +1115,7 @@ public class EditRowsUiTests
                 "Customers",
                 [
                     new EditRowsColumn("CustomerId", "int", IsNullable: false, IsIdentity: true),
-                    new EditRowsColumn("Name", "nvarchar", IsNullable: false, MaxLength: 100),
+                    NameColumn,
                     new EditRowsColumn("Location", "nvarchar", IsNullable: true, MaxLength: 100),
                     new EditRowsColumn("Email", "nvarchar", IsNullable: true, MaxLength: 200),
                     new EditRowsColumn("FullLabel", "nvarchar", IsNullable: true, IsComputed: true)
