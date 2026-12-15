@@ -512,7 +512,9 @@ public class EditRowsUiTests
             Update(window);
 
             PressKey(view.ActiveCellEditor, Key.Down);
-            await WaitUntilAsync(window, () => loadCount == 2 && !view.HasPendingRowEdit && view.EditState?.GetDisplayRow(0)[0] == "100");
+            await WaitUntilAsync(window, () => view.Rows is { } loaded && loaded != grid && loaded.Surface.PlaceholderRow == 2);
+            Assert.Equal(2, loadCount);
+            Assert.False(view.HasPendingRowEdit);
             Assert.Equal("100", view.EditState!.GetDisplayRow(0)[0]);
             Assert.Equal("Orlando Moved", view.EditState.GetDisplayRow(0)[1]);
 
@@ -538,7 +540,8 @@ public class EditRowsUiTests
 
             // Ctrl+R reload also re-attaches the inline editor on the new grid.
             PressKey(reloadedGrid.Surface, Key.R, KeyModifiers.Control);
-            await WaitUntilAsync(window, () => loadCount == 3 && !ReferenceEquals(view.Rows, reloadedGrid) && view.Rows?.Surface.PlaceholderRow == 2);
+            await WaitUntilAsync(window, () => view.Rows is { } loaded && loaded != reloadedGrid && loaded.Surface.PlaceholderRow == 2);
+            Assert.Equal(3, loadCount);
             var manualReloadGrid = Assert.IsType<ResultGrid>(view.Rows);
             manualReloadGrid.Surface.MoveCurrentCell(0, 1);
             manualReloadGrid.Surface.Focus();
