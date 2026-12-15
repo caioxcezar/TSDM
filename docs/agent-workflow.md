@@ -97,14 +97,10 @@ Then claim it: `gh issue edit <n> --add-assignee @me`.
 - Criteria that cannot be automated (real IME, Orca speech, compositor scaling, physical drag
   across monitors) go into the PR's **Manual verification** list with exact steps.
 - Before opening the PR:
-  - When running standalone (outside `scripts/orchestrator/run-loop.sh`), run the build,
-    formatting check, tests and X11 smoke test with the [Linux CI suite](#linux-ci)
-    (`bash scripts/ci/check.sh all`).
-  - When invoked by `scripts/orchestrator/run-loop.sh`, run fast host checks only
-    (`dotnet build -warnaserror`, `dotnet format --verify-no-changes`, and the relevant
-    `dotnet test` projects) and do **not** run `scripts/ci/check.sh all`; the orchestrator
-    immediately runs the full [Linux CI suite](#linux-ci) against the pushed PR head
-    before review.
+  - Run `dotnet build -warnaserror`, `dotnet format --verify-no-changes`, and the relevant
+    `dotnet test` projects, including targeted integration checks for database behavior.
+    The reviewer workflow gates approval on the full [Linux CI suite](#linux-ci) after
+    the pushed PR head passes review.
   - Manually verify the feature is reachable on X11 when needed. Bound GUI launches with a
     timeout (e.g. `timeout 10s dotnet run --project src/Tsdm.App`) and stop all background tasks.
 - For UI screenshots, prefer capturing from `Tsdm.UiTests` or, if using a standalone Avalonia

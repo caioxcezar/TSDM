@@ -296,78 +296,96 @@ check_pr_snapshot() (
   timeout --kill-after=30s "$CI_CHECK_TIMEOUT" bash "$SCRIPT_ROOT/scripts/ci/check.sh" all
 )
 
-wait_and_fix_ci() {
+verify_or_fix_ci() {
   local cycle="$1"
   local pr_number="$2"
-  local phase_label="$3"
-  local attempt ci_exit ci_started_at pr_branch pr_head fetched_head current_head post_fix_head ci_log fix_log
+  local pr_head="$3"
+  local review_pass="$4"
+  local attempt="$5"
+  local ci_exit ci_started_at pr_branch current_head post_fix_head ci_log fix_log
 
-  for ((attempt=1; attempt<=MAX_CI_RETRIES+1; attempt++)); do
-    if ! pr_head=$(get_pr_head "$pr_number") || [[ ! "$pr_head" =~ ^[0-9a-f]{40}$ ]]; then
-      echo "[PARADA] Não foi possível identificar o commit de um PR do próprio repositório para o PR #$pr_number."
-      return 1
-    fi
+  if [[ "$(get_pr_head "$pr_number")" != "$pr_head" ]]; then
+    echo "[PARADA] O commit do PR #$pr_number mudou após a revisão."
+    return 1
+  fi
+  if is_ci_head_verified "$pr_head"; then
+    echo "[OK] CI local já verificado anteriormente para o PR #$pr_number ($pr_head). Pulando reexecução (use --force-ci para forçar)."
+    return 0
+  fi
+  if ! bash "$SCRIPT_ROOT/scripts/ci/check.sh" preflight; then
+    echo "[PARADA] O ambiente do CI local não está pronto para o PR #$pr_number."
+    return 1
+  fi
 
-    if is_ci_head_verified "$pr_head"; then
-      VERIFIED_CI_HEAD="$pr_head"
-      echo "[OK] CI local já verificado anteriormente para o PR #$pr_number ($pr_head). Pulando reexecução (use --force-ci para forçar)."
-      return 0
-    fi
+  ci_log="$LOG_DIR/cycle-${cycle}-local-ci-pr-${pr_number}-review-${review_pass}.log"
+  ci_exit=0
+  ci_started_at=$SECONDS
+  echo "[$(date '+%H:%M:%S')] Executando CI local no PR #$pr_number ($pr_head, tentativa $attempt)..."
+  check_pr_snapshot "$pr_head" 2>&1 | tee "$ci_log" || ci_exit=$?
+  echo "[$(date '+%H:%M:%S')] CI local do PR #$pr_number finalizado (exit=$ci_exit, duração=$((SECONDS - ci_started_at))s)."
 
-    if ! git fetch origin "refs/pull/$pr_number/head" ||
-      ! fetched_head=$(git rev-parse FETCH_HEAD) || [[ "$fetched_head" != "$pr_head" ]]; then
-      echo "[PARADA] Não foi possível baixar o commit $pr_head do PR #$pr_number."
-      return 1
-    fi
+  if ! current_head=$(get_pr_head "$pr_number") || [[ "$current_head" != "$pr_head" ]]; then
+    echo "[PARADA] O commit do PR #$pr_number mudou durante a verificação local ou não pôde ser confirmado."
+    return 1
+  fi
+  if (( ci_exit == 0 )); then
+    record_verified_ci_head "$pr_head" || return 1
+    echo "[OK] CI local passou no PR #$pr_number ($pr_head). Log em $ci_log."
+    return 0
+  fi
 
-    ci_log="$LOG_DIR/cycle-${cycle}-${phase_label}-local-ci-pr-${pr_number}-attempt-${attempt}.log"
-    ci_exit=0
-    ci_started_at=$SECONDS
-    echo "[$(date '+%H:%M:%S')] Executando CI local no PR #$pr_number ($pr_head, tentativa $attempt)..."
-    check_pr_snapshot "$pr_head" 2>&1 | tee "$ci_log" || ci_exit=$?
-    echo "[$(date '+%H:%M:%S')] CI local do PR #$pr_number finalizado (exit=$ci_exit, duração=$((SECONDS - ci_started_at))s)."
+  echo "[FALHA CI] CI local falhou no PR #$pr_number (exit=$ci_exit). Log em $ci_log."
+  if (( attempt > MAX_CI_RETRIES )); then
+    echo "[PARADA] Limite de tentativas de correção do CI ($MAX_CI_RETRIES) atingido para o PR #$pr_number."
+    return 1
+  fi
+  if ! pr_branch=$(gh pr view "$pr_number" --json headRefName --jq '.headRefName') ||
+    ! checkout_pr_branch "$pr_branch" || [[ "$(git rev-parse HEAD)" != "$pr_head" ]]; then
+    echo "[PARADA] Não foi possível preparar a branch do PR #$pr_number no commit que falhou."
+    return 1
+  fi
 
-    if ! current_head=$(get_pr_head "$pr_number") || [[ "$current_head" != "$pr_head" ]]; then
-      echo "[PARADA] O commit do PR #$pr_number mudou durante a verificação local ou não pôde ser confirmado."
-      return 1
-    fi
-    if (( ci_exit == 0 )); then
-      VERIFIED_CI_HEAD="$pr_head"
-      record_verified_ci_head "$pr_head"
-      echo "[OK] CI local passou no PR #$pr_number ($pr_head). Log em $ci_log."
-      return 0
-    fi
+  fix_log="$LOG_DIR/cycle-${cycle}-ci-fix-pr-${pr_number}-review-${review_pass}.log"
+  run_agent "ci-fixer" \
+    "Local Linux CI failed on PR #$pr_number (branch $pr_branch, commit $pr_head). Read the log at $ci_log. Fix code failures following docs/agent-workflow.md and verify only the affected checks locally. Commit and push to $pr_branch. The new head goes back to review before full Linux CI. For an environmental failure, report it without changing the PR. Stop all background tasks and exit." \
+    "$fix_log" "$CI_FIX_TIMEOUT" || true
 
-    echo "[FALHA CI] CI local falhou no PR #$pr_number (exit=$ci_exit). Log em $ci_log."
+  if ! post_fix_head=$(get_pr_head "$pr_number") || [[ ! "$post_fix_head" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "[PARADA] Não foi possível confirmar o commit do PR #$pr_number após ci-fixer."
+    return 1
+  fi
+  if [[ "$post_fix_head" == "$pr_head" ]]; then
+    echo "[PARADA] ci-fixer encerrou sem enviar novo commit para o PR #$pr_number ($pr_head)."
+    return 1
+  fi
 
-    if (( attempt > MAX_CI_RETRIES )); then
-      echo "[PARADA] Limite de tentativas de correção do CI ($MAX_CI_RETRIES) atingido para o PR #$pr_number."
-      return 1
-    fi
+  echo "[OK] Correção do CI enviada para o PR #$pr_number. Revisando o novo commit..."
+  return 2
+}
 
-    if ! pr_branch=$(gh pr view "$pr_number" --json headRefName --jq '.headRefName') ||
-      ! checkout_pr_branch "$pr_branch" || [[ "$(git rev-parse HEAD)" != "$pr_head" ]]; then
-      echo "[PARADA] Não foi possível preparar a branch do PR #$pr_number no commit que falhou."
-      return 1
-    fi
+approve_and_merge() {
+  local pr_number="$1"
+  local verified_head="$2"
+  local review_output
+  local review_body="Automated review passed: Linux CI green, specs and tests verified."
 
-    fix_log="$LOG_DIR/cycle-${cycle}-${phase_label}-ci-fix-pr-${pr_number}-attempt-${attempt}.log"
-    run_agent "ci-fixer" \
-      "Local Linux CI failed on open PR #$pr_number (branch $pr_branch, commit $pr_head). Read the local test log at $ci_log. Fix code failures following docs/agent-workflow.md, verify only the affected check locally (do NOT run scripts/ci/check.sh all; the orchestrator will run the full suite on the pushed commit), then commit and push to $pr_branch. If the failure is environmental, report it without changing the PR. Stop all background tasks and exit immediately." \
-      "$fix_log" \
-      "$CI_FIX_TIMEOUT" || true
-
-    if ! post_fix_head=$(get_pr_head "$pr_number") || [[ ! "$post_fix_head" =~ ^[0-9a-f]{40}$ ]]; then
-      echo "[PARADA] Não foi possível confirmar o commit do PR #$pr_number após ci-fixer."
-      return 1
-    fi
-    if [[ "$post_fix_head" == "$pr_head" ]]; then
-      echo "[PARADA] ci-fixer encerrou sem enviar novo commit para o PR #$pr_number ($pr_head). Possível falha ambiental ou erro; evitando reexecução redundante do CI."
-      return 1
-    fi
-  done
-
-  return 1
+  if [[ "$(get_pr_head "$pr_number")" != "$verified_head" ]]; then
+    echo "[PARADA] O commit do PR #$pr_number mudou antes da aprovação."
+    return 1
+  fi
+  if ! review_output=$(gh pr review "$pr_number" --approve --body "$review_body" 2>&1); then
+    case "$review_output" in
+      *"Can not approve your own pull request"*|*"Cannot approve your own pull request"*)
+        gh pr comment "$pr_number" --body "$review_body" || return 1
+        ;;
+      *)
+        echo "$review_output" >&2
+        return 1
+        ;;
+    esac
+  fi
+  gh pr merge "$pr_number" --squash --delete-branch --match-head-commit "$verified_head" || return 1
+  [[ "$(gh pr view "$pr_number" --json state --jq '.state')" == "MERGED" ]]
 }
 
 parse_agent_result() {
@@ -390,7 +408,7 @@ if (( MAX_CYCLES > 0 )); then
       exit 1
     fi
   done
-  bash "$SCRIPT_ROOT/scripts/ci/check.sh" preflight
+  ROLE_SKILLS[reviewer]+=$'\n\n'"$(cat -- "$SCRIPT_ROOT/docs/agent-reviewer.md")"
 fi
 
 for ((cycle=1; cycle<=MAX_CYCLES; cycle++)); do
@@ -414,7 +432,7 @@ for ((cycle=1; cycle<=MAX_CYCLES; cycle++)); do
     EXEC_LOG="$LOG_DIR/cycle-${cycle}-executor.log"
     EXEC_EXIT=0
     run_agent "executor" \
-      "You are running under the orchestrator. Because the orchestrator immediately runs the full Docker Linux CI suite (scripts/ci/check.sh all) against your pushed PR head, do NOT run scripts/ci/check.sh all; verify locally with fast host checks only (dotnet build -warnaserror, dotnet format --verify-no-changes, and relevant dotnet test projects). Stop all background tasks before finishing. When finished and the PR is open, exit immediately." \
+      "You are running under the orchestrator. Leave the full Docker Linux CI suite to the launcher, which runs it after a clean review of your pushed PR head. Verify locally with the build, format check, relevant tests, and focused manual checks from docs/agent-workflow.md. Stop all background tasks before finishing. When finished and the PR is open, exit immediately." \
       "$EXEC_LOG" \
       "$AGENT_TIMEOUT" || EXEC_EXIT=$?
   else
@@ -428,65 +446,71 @@ for ((cycle=1; cycle<=MAX_CYCLES; cycle++)); do
     exit 1
   fi
 
-  # Loop de validação do CI + tentativa de autocorreção
-  if ! wait_and_fix_ci "$cycle" "$PR_NUMBER" "initial"; then
-    echo "[PARADA] PR #$PR_NUMBER permanece com CI falhando. Intervenção manual necessária."
-    exit 1
-  fi
-
-  # Loop de revisão do PR + validação/correção de blockers (MAX_PR_RETRIES)
-  pr_merged=false
-  for ((review_attempt=1; review_attempt<=MAX_PR_RETRIES+1; review_attempt++)); do
-    # Volta para main limpa antes de rodar o revisor
+  ci_attempt=1
+  blocker_repairs=0
+  for ((review_pass=1; ; review_pass++)); do
     ensure_clean_main
-
-    if [[ "$(get_pr_head "$PR_NUMBER")" != "$VERIFIED_CI_HEAD" ]]; then
-      echo "[PARADA] O PR #$PR_NUMBER mudou após o CI local. Execute a verificação no novo commit."
+    if ! REVIEWED_HEAD=$(get_pr_head "$PR_NUMBER") || [[ ! "$REVIEWED_HEAD" =~ ^[0-9a-f]{40}$ ]] ||
+      ! git fetch origin "refs/pull/$PR_NUMBER/head" ||
+      [[ "$(git rev-parse FETCH_HEAD)" != "$REVIEWED_HEAD" ]]; then
+      echo "[PARADA] Não foi possível preparar o commit para revisão do PR #$PR_NUMBER."
       exit 1
     fi
 
-    REV_LOG="$LOG_DIR/cycle-${cycle}-reviewer-pr-${PR_NUMBER}-attempt-${review_attempt}.log"
+    REV_LOG="$LOG_DIR/cycle-${cycle}-reviewer-pr-${PR_NUMBER}-attempt-${review_pass}.log"
     REV_EXIT=0
     run_agent "reviewer" \
-      "Review PR #$PR_NUMBER. The orchestrator ran the full local Linux CI successfully for commit $VERIFIED_CI_HEAD. Follow the local CI instructions and use that SHA as the merge guard. Stop all background tasks and exit immediately after posting the review/merge." \
-      "$REV_LOG" \
-      "$REVIEWER_TIMEOUT" || REV_EXIT=$?
+      "Review PR #$PR_NUMBER at commit $REVIEWED_HEAD using the orchestrated review instructions above. Report confirmed blockers before full CI. For a clean review, return REVIEW_RESULT: READY_FOR_CI. The launcher handles full CI, approval, and merge. Stop all background tasks and exit after reporting your result." \
+      "$REV_LOG" "$REVIEWER_TIMEOUT" || REV_EXIT=$?
 
-    # Confirma o merge no GitHub antes de avançar.
     PR_STATE=$(gh pr view "$PR_NUMBER" --json state --jq '.state')
-    if [[ "$PR_STATE" == "MERGED" ]]; then
-      pr_merged=true
-      break
-    fi
-    if [[ "$PR_STATE" != "OPEN" ]]; then
-      echo "[PARADA] PR #$PR_NUMBER está em estado '$PR_STATE'. Verifique $REV_LOG."
+    if [[ "$PR_STATE" != "OPEN" || "$(get_pr_head "$PR_NUMBER")" != "$REVIEWED_HEAD" ]]; then
+      echo "[PARADA] O PR #$PR_NUMBER mudou durante a revisão. Verifique $REV_LOG."
       exit 1
     fi
 
-    REVIEW_RESULT="$(parse_agent_result "$REV_LOG" REVIEW_RESULT 'APPROVED|REJECTED')"
-    if [[ "$REV_EXIT" -ne 0 || "$REVIEW_RESULT" != "REJECTED" ]]; then
-      echo "[PARADA] PR #$PR_NUMBER continua aberto sem uma revisão concluída que aponte blockers (exit=$REV_EXIT, resultado='${REVIEW_RESULT:-NONE}'). Verifique $REV_LOG."
+    REVIEW_RESULT="$(parse_agent_result "$REV_LOG" REVIEW_RESULT 'READY_FOR_CI|REJECTED')"
+    if [[ "$REV_EXIT" -ne 0 || -z "$REVIEW_RESULT" ]]; then
+      echo "[PARADA] Revisão do PR #$PR_NUMBER incompleta (exit=$REV_EXIT, resultado='${REVIEW_RESULT:-NONE}'). Verifique $REV_LOG."
       exit 1
     fi
 
-    echo "[AVISO] PR #$PR_NUMBER não foi aprovado/mergeado pelo revisor (tentativa $review_attempt de $((MAX_PR_RETRIES + 1)))."
+    if [[ "$REVIEW_RESULT" == "READY_FOR_CI" ]]; then
+      CI_RESULT=0
+      verify_or_fix_ci "$cycle" "$PR_NUMBER" "$REVIEWED_HEAD" "$review_pass" "$ci_attempt" || CI_RESULT=$?
+      case "$CI_RESULT" in
+        0)
+          if ! approve_and_merge "$PR_NUMBER" "$REVIEWED_HEAD"; then
+            echo "[PARADA] Não foi possível aprovar e fazer merge do PR #$PR_NUMBER ($REVIEWED_HEAD)."
+            exit 1
+          fi
+          break
+          ;;
+        2)
+          ci_attempt=$((ci_attempt + 1))
+          continue
+          ;;
+        *) exit 1 ;;
+      esac
+    fi
 
-    if (( review_attempt > MAX_PR_RETRIES )); then
-      echo "[PARADA] Limite de tentativas de correção de blockers do PR ($MAX_PR_RETRIES) atingido para o PR #$PR_NUMBER. Intervenção manual necessária."
+    if (( blocker_repairs >= MAX_PR_RETRIES )); then
+      echo "[PARADA] Limite de tentativas de correção de blockers do PR ($MAX_PR_RETRIES) atingido para o PR #$PR_NUMBER. Verifique $REV_LOG."
       exit 1
     fi
+    blocker_repairs=$((blocker_repairs + 1))
 
     # Faz checkout na branch do PR e aciona o agente validador/corretor de blockers
     PR_BRANCH=$(gh pr view "$PR_NUMBER" --json headRefName --jq '.headRefName')
-    if ! checkout_pr_branch "$PR_BRANCH" || [[ "$(git rev-parse HEAD)" != "$VERIFIED_CI_HEAD" ]]; then
-      echo "[PARADA] Não foi possível preparar o commit revisado ($VERIFIED_CI_HEAD) do PR #$PR_NUMBER."
+    if ! checkout_pr_branch "$PR_BRANCH" || [[ "$(git rev-parse HEAD)" != "$REVIEWED_HEAD" ]]; then
+      echo "[PARADA] Não foi possível preparar o commit revisado ($REVIEWED_HEAD) do PR #$PR_NUMBER."
       exit 1
     fi
 
-    CHECK_LOG="$LOG_DIR/cycle-${cycle}-blocker-check-pr-${PR_NUMBER}-attempt-${review_attempt}.log"
+    CHECK_LOG="$LOG_DIR/cycle-${cycle}-blocker-check-pr-${PR_NUMBER}-attempt-${review_pass}.log"
     CHECK_EXIT=0
     run_agent "blocker-checker" \
-      "Validate the blocking review just posted on PR #$PR_NUMBER (branch $PR_BRANCH, reviewed commit $VERIFIED_CI_HEAD). The reviewer log is at $REV_LOG. Use the PR comment as the source of the findings and verify only affected checks locally. The orchestrator runs the full Linux CI suite after a pushed repair." \
+      "Validate the blocking review just posted on PR #$PR_NUMBER (branch $PR_BRANCH, reviewed commit $REVIEWED_HEAD). The reviewer log is at $REV_LOG. Use the PR comment as the source of the findings and verify only affected checks locally. The pushed repair goes back to review before full Linux CI." \
       "$CHECK_LOG" \
       "$BLOCKER_CHECK_TIMEOUT" || CHECK_EXIT=$?
 
@@ -506,22 +530,14 @@ for ((cycle=1; cycle<=MAX_CYCLES; cycle++)); do
       echo "[PARADA] Não foi possível confirmar o commit do PR #$PR_NUMBER após a correção."
       exit 1
     fi
-    if [[ "$POST_FIX_HEAD" == "$VERIFIED_CI_HEAD" ]]; then
-      echo "[PARADA] PR #$PR_NUMBER segue no commit rejeitado ($VERIFIED_CI_HEAD). Verifique $CHECK_LOG."
+    if [[ "$POST_FIX_HEAD" == "$REVIEWED_HEAD" ]]; then
+      echo "[PARADA] PR #$PR_NUMBER segue no commit rejeitado ($REVIEWED_HEAD). Verifique $CHECK_LOG."
       exit 1
     fi
 
-    echo "[OK] Blocker do PR #$PR_NUMBER validado e corrigido (tentativa $review_attempt/$MAX_PR_RETRIES). Revalidando CI antes de nova revisão..."
-    if ! wait_and_fix_ci "$cycle" "$PR_NUMBER" "pr-fix-${review_attempt}"; then
-      echo "[PARADA] PR #$PR_NUMBER ficou com CI falhando após correção de blocker. Intervenção manual necessária."
-      exit 1
-    fi
+    echo "[OK] Blocker do PR #$PR_NUMBER validado e corrigido (tentativa $blocker_repairs/$MAX_PR_RETRIES). Revisando o novo commit..."
+    ci_attempt=1
   done
-
-  if [[ "$pr_merged" != true ]]; then
-    echo "[PARADA] PR #$PR_NUMBER permanece aberto após revisões. Intervenção manual necessária."
-    exit 1
-  fi
 
   echo "[OK] PR #$PR_NUMBER aprovado e mergeado. Preparando próximo ciclo..."
   sleep "$CYCLE_SLEEP_SECONDS"
