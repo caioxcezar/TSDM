@@ -670,8 +670,6 @@ public sealed class MainWindow : Window
         if (documents != null)
         {
             Commands.Global.Register("Options", OpenOptions);
-            Commands.Global.Register("PresenterSettings", async () => await UpdatePresenterSettingsAsync(restoreDefaults: false));
-            Commands.Global.Register("ResetPresenterFonts", async () => await UpdatePresenterSettingsAsync(restoreDefaults: true));
             Commands.Global.Register("ObjectExplorerDetails", OpenObjectExplorerDetails);
             Commands.Global.Register("NewQuery", async () => await OpenNewQueryAsync());
             Commands.Global.Register(
@@ -706,6 +704,8 @@ public sealed class MainWindow : Window
             Commands.Global.Register("SaveAll", async () => await SaveAllAsync(),
                 () => factory.GetOpenDocuments(layout).Count > 0);
             Commands.Global.Register("NewFile", async () => await OpenNewFileDialogAsync());
+            Commands.Global.Register("PresenterSettings", async () => await UpdatePresenterSettingsAsync(restoreDefaults: false));
+            Commands.Global.Register("ResetPresenterFonts", async () => await UpdatePresenterSettingsAsync(restoreDefaults: true));
             Commands.Global.Register("CloseDocument", () =>
             {
                 if (GetActiveDocument() is { } current)
