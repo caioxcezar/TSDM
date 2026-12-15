@@ -97,6 +97,7 @@ public sealed class QuerySession : IQuerySession
     }
 
     private readonly Func<CancellationToken, Task<SqlConnection>> _open;
+    private readonly Func<string, CancellationToken, Task<SqlConnection>>? _openScripting;
     private readonly SqlConnection _connection;
     // The connection has no MARS. Run one command at a time so overlapping UI requests
     // (for example a database list refresh and a USE) wait instead of failing.
@@ -124,13 +125,14 @@ public sealed class QuerySession : IQuerySession
 
     private QuerySession(string server, Func<CancellationToken, Task<SqlConnection>> open,
         SqlConnection connection, string login, int spid, string version, string? productLevel, ConnectionProfile? profile,
-        ConnectionFacts facts)
+        ConnectionFacts facts, Func<string, CancellationToken, Task<SqlConnection>>? openScripting)
     {
         IsEncrypted = facts.IsEncrypted;
         TdsProtocolVersion = facts.TdsProtocolVersion;
         SessionTracingId = facts.SessionTracingId;
         Server = server;
         _open = open;
+        _openScripting = openScripting;
         _connection = connection;
         Login = login;
         Spid = spid;
@@ -180,7 +182,7 @@ public sealed class QuerySession : IQuerySession
     /// <summary>Opens a session with <paramref name="open"/> and reads the DLG-001 §9 session facts.</summary>
     public static async Task<QuerySession> OpenAsync(string server,
         Func<CancellationToken, Task<SqlConnection>> open, CancellationToken cancellationToken = default,
-        ConnectionProfile? profile = null)
+        ConnectionProfile? profile = null, Func<string, CancellationToken, Task<SqlConnection>>? openScripting = null)
     {
         var connection = await open(cancellationToken).ConfigureAwait(false);
         try
@@ -208,7 +210,7 @@ public sealed class QuerySession : IQuerySession
             }
             var (encrypted, tds) = await ReadTransportFactsAsync(connection, cancellationToken).ConfigureAwait(false);
             return new QuerySession(server, open, connection, login, spid, version, productLevel, profile,
-                new ConnectionFacts(encrypted, tds, tracingId));
+                new ConnectionFacts(encrypted, tds, tracingId), openScripting);
         }
         catch
         {
@@ -268,7 +270,7 @@ public sealed class QuerySession : IQuerySession
                 await connection.DisposeAsync().ConfigureAwait(false);
                 throw;
             }
-        }, cancellationToken, siblingProfile).ConfigureAwait(false);
+        }, cancellationToken, siblingProfile, _openScripting).ConfigureAwait(false);
     }
 
     public async Task<IServerSession> OpenServerSessionAsync(CancellationToken cancellationToken = default)
@@ -276,7 +278,8 @@ public sealed class QuerySession : IQuerySession
         if (Profile is not { } profile)
             throw new NotSupportedException();
         // Object Explorer opens its own metadata connections; it never shares this editor's (QE-005 §7).
-        return await ObjectExplorerSession.OpenAsync(profile, _open, _open, cancellationToken).ConfigureAwait(false);
+        return await ObjectExplorerSession.OpenAsync(profile, _open, _open, cancellationToken, _openScripting)
+            .ConfigureAwait(false);
     }
 
     public Task<int?> GetOpenTransactionCountAsync(CancellationToken cancellationToken = default) =>

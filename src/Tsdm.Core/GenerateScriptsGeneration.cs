@@ -83,6 +83,11 @@ public sealed record GenerateScriptsGenerationResult(
 {
     public bool HasErrors => Units.Any(unit => unit.Failed);
 
+    /// <summary>Replay units when the script requires a shared batch across object steps.</summary>
+    public IReadOnlyList<GenerateScriptsUnit>? ReplayUnits { get; init; }
+
+    internal IReadOnlyList<GenerateScriptsUnit> OutputUnits => ReplayUnits ?? Units;
+
     /// <summary>Joins every batch in order into one script, with a batch separator line after
     /// each batch (OE-006 §9 "Shape of generated scripts"). Script lines use LF, with embedded
     /// line endings preserved inside literals and quoted names.</summary>
@@ -90,7 +95,7 @@ public sealed record GenerateScriptsGenerationResult(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(batchSeparator);
         var text = new System.Text.StringBuilder();
-        foreach (var unit in Units)
+        foreach (var unit in OutputUnits)
         {
             foreach (var batch in unit.Batches)
             {

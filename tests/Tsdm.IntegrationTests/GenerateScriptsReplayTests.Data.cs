@@ -1,5 +1,7 @@
+using Microsoft.Data.SqlClient;
 using Tsdm.Core;
 using Tsdm.Data;
+using Tsdm.Scripting;
 using Xunit;
 
 namespace Tsdm.IntegrationTests;
@@ -7,10 +9,11 @@ namespace Tsdm.IntegrationTests;
 public partial class GenerateScriptsReplayTests
 {
     [Theory]
-    [InlineData(15417)]
-    [InlineData(15422)]
-    [InlineData(15425)]
-    public async Task DLG009_10_SchemaAndDataReplaysTypedRowsAndIdentityValues(int port)
+    [InlineData(15417, false)]
+    [InlineData(15422, false)]
+    [InlineData(15422, true)]
+    [InlineData(15425, false)]
+    public async Task DLG009_10_SchemaAndDataReplaysTypedRowsAndIdentityValues(int port, bool fromQuery)
     {
         string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
         Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL fixtures and export MSSQL_SA_PASSWORD.");
@@ -67,7 +70,18 @@ public partial class GenerateScriptsReplayTests
                     TypesOfDataToScript = GenerateScriptsDataTypes.SchemaAndData
                 }
             };
-            var result = await GenerateAsync(profile, source, password!, selection, options, null, cancellation);
+            Task<SqlConnection> Open(CancellationToken token) => SqlConnections.OpenAsync(profile, password!, token);
+            Task<SqlConnection> OpenScripting(string database, CancellationToken token) =>
+                SqlConnections.OpenScriptingAsync(profile with { Database = database }, password!, token);
+            await using var query = fromQuery
+                ? await QuerySession.OpenAsync(profile.Server, Open, cancellation, profile, OpenScripting)
+                : null;
+            await using var session = query is null
+                ? await ObjectExplorerSession.OpenAsync(profile,
+                    token => SqlConnections.OpenAsync(profile, password!, token, pooled: true), Open, cancellation, OpenScripting)
+                : await query.OpenServerSessionAsync(cancellation);
+            var generator = new SmoGenerateScriptsGenerator(token => session.OpenScriptingConnectionAsync(source, token));
+            var result = await generator.GenerateAsync(selection, options, cancellationToken: cancellation);
             Assert.False(result.HasErrors);
             var table = Assert.Single(result.Units, unit => unit.ObjectName == "Items");
             string script = result.ToScript();
@@ -100,6 +114,190 @@ public partial class GenerateScriptsReplayTests
         {
             await DropDatabaseAsync(sql, target);
             await DropDatabaseAsync(sql, source);
+        }
+    }
+
+    [Theory]
+    [InlineData(GenerateScriptsDataTypes.SchemaAndData)]
+    [InlineData(GenerateScriptsDataTypes.DataOnly)]
+    public async Task D38_GeneratedOnlyRowsReplay(GenerateScriptsDataTypes dataTypes)
+    {
+        string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
+        Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL fixtures and export MSSQL_SA_PASSWORD.");
+        var cancellation = TestContext.Current.CancellationToken;
+        var profile = CreateProfile(15417);
+        await using var sql = await SqlConnections.OpenAsync(profile, password!, cancellation);
+        string source = $"TsdmD38Generated{Guid.NewGuid():N}";
+        string target = $"TsdmD38GeneratedTarget{Guid.NewGuid():N}";
+        try
+        {
+            await ExecuteAsync(sql, $"CREATE DATABASE [{source}]", cancellation);
+            await ExecuteAsync(sql, $"CREATE DATABASE [{target}]", cancellation);
+            sql.ChangeDatabase(source);
+            const string schema = """
+                CREATE TABLE dbo.[Version'Only] (VersionStamp rowversion);
+                CREATE TABLE dbo.EmptyVersionOnly (VersionStamp rowversion);
+                CREATE TABLE dbo.IdentityOnly (Id int IDENTITY PRIMARY KEY);
+                """;
+            await ExecuteAsync(sql, schema, cancellation);
+            await ExecuteAsync(sql, """
+                INSERT dbo.[Version'Only] DEFAULT VALUES;
+                INSERT dbo.[Version'Only] DEFAULT VALUES;
+                INSERT dbo.IdentityOnly DEFAULT VALUES;
+                """, cancellation);
+            var selection = new GenerateScriptsSelectionSnapshot(
+                source, GenerateScriptsSelectionMode.SpecificObjects, [GenerateScriptsObjectCategory.Tables], []);
+            var defaults = CreateOptions(selection.Mode);
+            var options = defaults with
+            {
+                Advanced = defaults.Advanced with { TypesOfDataToScript = dataTypes, ScriptUseDatabase = false }
+            };
+            var result = await GenerateAsync(profile, source, password!, selection, options, null, cancellation);
+
+            sql.ChangeDatabase(target);
+            if (dataTypes == GenerateScriptsDataTypes.DataOnly)
+                await ExecuteAsync(sql, schema, cancellation);
+            await ExecuteScriptAsync(sql, result.ToScript(), cancellation);
+            Assert.Equal(2, await ScalarAsync(sql, "SELECT COUNT(DISTINCT VersionStamp) FROM dbo.[Version'Only]", cancellation));
+            Assert.Equal(0, await ScalarAsync(sql, "SELECT COUNT(*) FROM dbo.EmptyVersionOnly", cancellation));
+            Assert.Equal(1, await ScalarAsync(sql, "SELECT Id FROM dbo.IdentityOnly", cancellation));
+        }
+        finally
+        {
+            await DropDatabaseAsync(sql, target);
+            await DropDatabaseAsync(sql, source);
+        }
+    }
+
+    [Theory]
+    [InlineData(GenerateScriptsDropAndCreate.ScriptDropAndCreate, false, false)]
+    [InlineData(GenerateScriptsDropAndCreate.ScriptDropAndCreate, true, false)]
+    [InlineData(GenerateScriptsDropAndCreate.ScriptDropAndCreate, false, true)]
+    [InlineData(GenerateScriptsDropAndCreate.ScriptDrop, false, false)]
+    public async Task D38_DataOnlyReplayPreservesForeignKeysAndUnselectedRows(
+        GenerateScriptsDropAndCreate mode, bool perObject, bool parentOnly)
+    {
+        string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
+        Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL fixtures and export MSSQL_SA_PASSWORD.");
+        var cancellation = TestContext.Current.CancellationToken;
+        var profile = CreateProfile(15417);
+        await using var sql = await SqlConnections.OpenAsync(profile, password!, cancellation);
+        string database = $"TsdmD38ForeignKeys{Guid.NewGuid():N}";
+        try
+        {
+            await ExecuteAsync(sql, $"CREATE DATABASE [{database}]", cancellation);
+            sql.ChangeDatabase(database);
+            await ExecuteAsync(sql, """
+                CREATE TABLE dbo.Parent (Id int IDENTITY PRIMARY KEY, PeerId int NULL, Value int NOT NULL);
+                CREATE TABLE dbo.Peer (Id int PRIMARY KEY, ParentId int NOT NULL
+                    CONSTRAINT FK_Peer_Parent REFERENCES dbo.Parent(Id), Value int NOT NULL);
+                ALTER TABLE dbo.Parent ADD CONSTRAINT FK_Parent_Peer FOREIGN KEY (PeerId) REFERENCES dbo.Peer(Id);
+                CREATE TABLE dbo.[Unselected'Child] (ParentId int NOT NULL
+                    CONSTRAINT [FK_Child'Parent] REFERENCES dbo.Parent(Id) ON DELETE CASCADE);
+                CREATE TABLE dbo.DisabledChild (ParentId int NOT NULL
+                    CONSTRAINT FK_Disabled REFERENCES dbo.Parent(Id) ON DELETE CASCADE);
+                ALTER TABLE dbo.DisabledChild NOCHECK CONSTRAINT FK_Disabled;
+                CREATE TABLE dbo.UntrustedChild (ParentId int NOT NULL
+                    CONSTRAINT FK_Untrusted REFERENCES dbo.Parent(Id) ON DELETE CASCADE);
+                ALTER TABLE dbo.UntrustedChild NOCHECK CONSTRAINT FK_Untrusted;
+                ALTER TABLE dbo.UntrustedChild CHECK CONSTRAINT FK_Untrusted;
+                INSERT dbo.Parent (Value) VALUES (42);
+                INSERT dbo.Peer VALUES (1, 1, 84);
+                UPDATE dbo.Parent SET PeerId = 1;
+                INSERT dbo.[Unselected'Child] VALUES (1);
+                INSERT dbo.DisabledChild VALUES (1);
+                INSERT dbo.UntrustedChild VALUES (1);
+                """, cancellation);
+            var selectedTables = new List<GenerateScriptsObjectItem>
+            {
+                new(GenerateScriptsObjectCategory.Tables, "dbo", "Parent")
+            };
+            if (parentOnly)
+                await ExecuteAsync(sql, "ALTER TABLE dbo.Peer DROP CONSTRAINT FK_Peer_Parent", cancellation);
+            else
+                selectedTables.Add(new(GenerateScriptsObjectCategory.Tables, "dbo", "Peer"));
+            var selection = new GenerateScriptsSelectionSnapshot(
+                database, GenerateScriptsSelectionMode.SpecificObjects, [], selectedTables);
+            var defaults = CreateOptions(selection.Mode);
+            var options = defaults with
+            {
+                Target = perObject ? GenerateScriptsTargetKind.ScriptFile : defaults.Target,
+                FileMode = perObject ? GenerateScriptsFileMode.OneFilePerObject : defaults.FileMode,
+                OutputPath = "scripts",
+                Advanced = defaults.Advanced with
+                {
+                    GenerateScriptForDependentObjects = false,
+                    TypesOfDataToScript = GenerateScriptsDataTypes.DataOnly,
+                    ScriptDropAndCreate = mode
+                }
+            };
+            var result = await GenerateAsync(profile, database, password!, selection, options, null, cancellation);
+            await ExecuteAsync(sql, "UPDATE dbo.Parent SET Value = 0; UPDATE dbo.Peer SET Value = 0;", cancellation);
+
+            if (perObject)
+            {
+                var files = GenerateScriptsFileTarget.BuildFiles(result, options);
+                Assert.Equal(2, files.Count);
+                foreach (var file in files)
+                    await ExecuteScriptAsync(sql, file.Text, cancellation);
+            }
+            else if (mode == GenerateScriptsDropAndCreate.ScriptDrop)
+            {
+                // Removing the selected parent would orphan the third table. The whole replay must roll back.
+                await Assert.ThrowsAsync<SqlException>(
+                    () => ExecuteScriptAsync(sql, result.ToScript(), cancellation));
+                Assert.Equal(0, await ScalarAsync(sql, "SELECT @@TRANCOUNT", cancellation));
+            }
+            else
+            {
+                if (parentOnly)
+                {
+                    await ExecuteAsync(sql, "SET XACT_ABORT ON; BEGIN TRANSACTION;", cancellation);
+                    try
+                    {
+                        await Assert.ThrowsAsync<SqlException>(() => ExecuteScriptAsync(sql, result.ToScript(), cancellation));
+                        Assert.Equal(1, await ScalarAsync(sql, "SELECT CONVERT(int, XACT_STATE())", cancellation));
+                    }
+                    finally
+                    {
+                        await ExecuteAsync(sql, "IF @@TRANCOUNT > 0 ROLLBACK; SET XACT_ABORT OFF;", cancellation);
+                    }
+                }
+                await ExecuteScriptAsync(sql, result.ToScript(), cancellation);
+            }
+
+            Assert.Equal(mode == GenerateScriptsDropAndCreate.ScriptDrop ? 0 : 42,
+                await ScalarAsync(sql, "SELECT Value FROM dbo.Parent WHERE Id = 1 AND PeerId = 1", cancellation));
+            Assert.Equal(mode == GenerateScriptsDropAndCreate.ScriptDrop || parentOnly ? 0 : 84,
+                await ScalarAsync(sql, "SELECT Value FROM dbo.Peer WHERE Id = 1 AND ParentId = 1", cancellation));
+            Assert.Equal(1, await ScalarAsync(sql, "SELECT ParentId FROM dbo.[Unselected'Child]", cancellation));
+            Assert.Equal(1, await ScalarAsync(sql, "SELECT ParentId FROM dbo.DisabledChild", cancellation));
+            Assert.Equal(1, await ScalarAsync(sql, "SELECT ParentId FROM dbo.UntrustedChild", cancellation));
+            Assert.Equal(parentOnly ? 2 : 3, await ScalarAsync(sql,
+                "SELECT COUNT(*) FROM sys.foreign_keys WHERE is_disabled = 0 AND is_not_trusted = 0", cancellation));
+            Assert.Equal(1, await ScalarAsync(sql,
+                "SELECT COUNT(*) FROM sys.foreign_keys WHERE name = N'FK_Disabled' AND is_disabled = 1", cancellation));
+            Assert.Equal(1, await ScalarAsync(sql,
+                "SELECT COUNT(*) FROM sys.foreign_keys WHERE name = N'FK_Untrusted' AND is_disabled = 0 AND is_not_trusted = 1", cancellation));
+
+            if (mode == GenerateScriptsDropAndCreate.ScriptDrop)
+            {
+                var create = await GenerateAsync(profile, database, password!, selection, options with
+                {
+                    Advanced = options.Advanced with { ScriptDropAndCreate = GenerateScriptsDropAndCreate.ScriptCreate }
+                }, null, cancellation);
+                await ExecuteAsync(sql, "DELETE dbo.[Unselected'Child]; DELETE dbo.UntrustedChild;", cancellation);
+                await ExecuteScriptAsync(sql, result.ToScript(), cancellation);
+                Assert.Equal(0, await ScalarAsync(sql, "SELECT COUNT(*) FROM dbo.Parent", cancellation));
+                Assert.Equal(0, await ScalarAsync(sql, "SELECT COUNT(*) FROM dbo.Peer", cancellation));
+                await ExecuteScriptAsync(sql, create.ToScript(), cancellation);
+                Assert.Equal(1, await ScalarAsync(sql, "SELECT PeerId FROM dbo.Parent WHERE Id = 1", cancellation));
+                Assert.Equal(1, await ScalarAsync(sql, "SELECT ParentId FROM dbo.Peer WHERE Id = 1", cancellation));
+            }
+        }
+        finally
+        {
+            await DropDatabaseAsync(sql, database);
         }
     }
 

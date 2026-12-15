@@ -38,7 +38,7 @@ public static class GenerateScriptsFileTarget
         var files = new List<(string Name, List<GenerateScriptsUnit> Units)>();
         var byName = new Dictionary<string, List<GenerateScriptsUnit>>(StringComparer.Ordinal);
         GenerateScriptsUnit? context = null;
-        foreach (var unit in result.Units)
+        foreach (var unit in result.OutputUnits)
         {
             if (unit.Kind == GenerateScriptsUnitKind.DatabaseContext)
             {

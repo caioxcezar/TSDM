@@ -226,10 +226,19 @@ public static class SqlConnections
         CancellationToken cancellationToken = default, bool pooled = false)
         => OpenAsync(profile, password, KerberosTicketCaches.Default, cancellationToken, pooled);
 
+    /// <summary>Opens a dedicated, non-pooled connection that SMO can reopen during scripting.</summary>
+    public static Task<SqlConnection> OpenScriptingAsync(ConnectionProfile profile, string password,
+        CancellationToken cancellationToken = default)
+        => OpenAsync(profile, password, KerberosTicketCaches.Default, cancellationToken, forScripting: true);
+
     internal static async Task<SqlConnection> OpenAsync(ConnectionProfile profile, string password,
-        IKerberosTicketCache ticketCache, CancellationToken cancellationToken = default, bool pooled = false)
+        IKerberosTicketCache ticketCache, CancellationToken cancellationToken = default, bool pooled = false,
+        bool forScripting = false)
     {
         var options = BuildOptions(profile, password, pooled);
+        // SMO can close and reopen the provided connection while enumerating a script.
+        if (forScripting && options.Password.Length > 0)
+            options.PersistSecurityInfo = true;
         if (profile.Authentication == ConnectionAuthentication.Kerberos)
         {
             var status = await ticketCache.ReadAsync(cancellationToken).ConfigureAwait(false);
