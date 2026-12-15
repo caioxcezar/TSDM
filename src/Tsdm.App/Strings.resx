@@ -2206,6 +2206,42 @@
     <value>Manage Window Layouts</value>
     <comment>Main menu label.</comment>
   </data>
+  <data name="WindowLayoutName" xml:space="preserve">
+    <value>Layout name</value>
+  </data>
+  <data name="WindowLayoutNameRequired" xml:space="preserve">
+    <value>Enter a layout name.</value>
+  </data>
+  <data name="WindowLayoutNameDuplicate" xml:space="preserve">
+    <value>A layout with that name already exists.</value>
+  </data>
+  <data name="NamedLayoutSave" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="NamedLayoutRename" xml:space="preserve">
+    <value>Rename</value>
+  </data>
+  <data name="NamedLayoutMoveUp" xml:space="preserve">
+    <value>Move Up</value>
+  </data>
+  <data name="NamedLayoutMoveDown" xml:space="preserve">
+    <value>Move Down</value>
+  </data>
+  <data name="NamedLayoutReadError" xml:space="preserve">
+    <value>TSDM could not read the saved window layouts.</value>
+  </data>
+  <data name="NamedLayoutWriteError" xml:space="preserve">
+    <value>TSDM could not save the window layouts.</value>
+  </data>
+  <data name="NamedLayoutConcurrentChange" xml:space="preserve">
+    <value>The saved layouts changed. Reopen this dialog and try again.</value>
+  </data>
+  <data name="NamedLayoutApplyError" xml:space="preserve">
+    <value>TSDM could not apply the selected window layout.</value>
+  </data>
+  <data name="NamedLayoutApplyConfirm" xml:space="preserve">
+    <value>Apply the “{0}” window layout?</value>
+  </data>
   <data name="ResetWindowLayout" xml:space="preserve">
     <value>Reset Window Layout</value>
     <comment>Main menu label.</comment>
