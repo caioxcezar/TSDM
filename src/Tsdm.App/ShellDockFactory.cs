@@ -356,6 +356,32 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
             });
             return false;
         }
+        if (document.Content is EditRowsDocumentView editRows)
+        {
+            if (editRows.IsCommitting || _pendingClose.Contains(document))
+                return false;
+            if (!editRows.PrepareToClose())
+                return true;
+
+            _pendingClose.Add(document);
+            Dispatcher.UIThread.Post(async () =>
+            {
+                try
+                {
+                    if (await editRows.ConfirmCloseAsync() && document.Owner is IDock)
+                    {
+                        _approvedClose = document;
+                        CloseDockable(document);
+                    }
+                }
+                finally
+                {
+                    _approvedClose = null;
+                    _pendingClose.Remove(document);
+                }
+            });
+            return false;
+        }
         return true;
     }
 
@@ -435,6 +461,25 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
                 try
                 {
                     if (!await jsonEditor.ConfirmCloseAsync() || !IsDocumentOpen(document))
+                        return false;
+                    return CloseApproved(document);
+                }
+                finally
+                {
+                    _pendingClose.Remove(document);
+                }
+            }
+        }
+        else if (document.Content is EditRowsDocumentView editRows)
+        {
+            if (editRows.IsCommitting)
+                return false;
+            if (editRows.PrepareToClose())
+            {
+                _pendingClose.Add(document);
+                try
+                {
+                    if (!await editRows.ConfirmCloseAsync() || !IsDocumentOpen(document))
                         return false;
                     return CloseApproved(document);
                 }

@@ -200,7 +200,21 @@ public class ConnectionTests
             Assert.IsType<SqlException>(error.InnerException);
             Assert.Equal(18488, OperationErrors.Capture(error)[0].Server?.Number);
 
-            await SqlConnections.ChangePasswordAsync(profile, oldPassword, newPassword, cancellation);
+            // Parallel integration tests concurrently run master catalog DDL (CREATE/DROP LOGIN,
+            // CREATE/DROP DATABASE, RECONFIGURE) against this shared SQL Server fixture, which can
+            // deadlock SQL Server's internal ChangePassword login transaction (error 1205) and roll it back.
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    await SqlConnections.ChangePasswordAsync(profile, oldPassword, newPassword, cancellation);
+                    break;
+                }
+                catch (SqlException deadlock) when (deadlock.Number == 1205 && attempt < 5)
+                {
+                    await Task.Delay(200 * attempt, cancellation);
+                }
+            }
 
             await using var session = await SqlConnections.OpenAsync(profile, newPassword, cancellation);
             await using var command = session.CreateCommand();
@@ -212,7 +226,8 @@ public class ConnectionTests
         {
             // Don't clear all pools or KILL sessions: parallel tests (SH002, OE002, QE005) share this
             // server and a KILL can hit a reused SPID. The login's sessions are unpooled, but the server
-            // finishes their logout asynchronously, so retry while DROP LOGIN reports 15434 (still logged in).
+            // finishes their logout asynchronously, so retry while DROP LOGIN reports 15434 (still logged in)
+            // or 1205 (deadlock victim against concurrent master catalog DDL).
             for (var attempt = 1; ; attempt++)
             {
                 try
@@ -220,7 +235,7 @@ public class ConnectionTests
                     await Execute(setup, $"IF SUSER_ID(N'{loginName}') IS NOT NULL DROP LOGIN [{loginName}];");
                     break;
                 }
-                catch (SqlException error) when (error.Number == 15434 && attempt < 40)
+                catch (SqlException error) when ((error.Number == 15434 || error.Number == 1205) && attempt < 40)
                 {
                     await Task.Delay(250, CancellationToken.None);
                 }

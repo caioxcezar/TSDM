@@ -3250,7 +3250,8 @@ public sealed class MainWindow : Window
                 doc.GetValue(QueryDocument.StateProperty) is { IsSaving: true } or { IsPreparing: true }
                 || doc.GetValue(PlainTextDocument.StateProperty) is { IsSaving: true }
                 || doc.GetValue(SettingsJsonEditor.StateProperty) is { IsSaving: true }
-                || doc.GetValue(TableDesignerDocument.StateProperty) is { IsSaving: true });
+                || doc.GetValue(TableDesignerDocument.StateProperty) is { IsSaving: true }
+                || doc.Content is EditRowsDocumentView { IsCommitting: true });
 
         IReadOnlyList<CloseDocumentEntry> BuildCloseEntries(Predicate<Document>? include = null)
         {
@@ -3298,6 +3299,15 @@ public sealed class MainWindow : Window
                         IsExecuting: false,
                         ShouldCheckOpenTransactions: false,
                         SaveAsync: () => jsonEditor.SaveAsync()));
+                }
+                else if (doc.Content is EditRowsDocumentView editRows)
+                {
+                    entries.Add(new CloseDocumentEntry(
+                        language.Format("ModifiedDocumentName", doc.Title ?? language["EditRowsCommitErrorTitle"]),
+                        editRows.PrepareToClose(),
+                        IsExecuting: false,
+                        ShouldCheckOpenTransactions: false,
+                        SaveAsync: () => editRows.CommitPendingEditAsync()));
                 }
             }
             return entries;
@@ -4211,6 +4221,7 @@ public sealed class MainWindow : Window
             var schema = node.SchemaName ?? "dbo";
             var view = new EditRowsDocumentView(language, optionsSettings);
             var tab = new Document { Id = $"edit-rows-{Guid.NewGuid():N}", Content = view };
+            view.ModifiedChanged += (_, _) => tab.IsModified = view.HasPendingRowEdit;
             var serverName = string.IsNullOrWhiteSpace(server.Facts.Server) ? server.Profile.Server : server.Facts.Server;
             var titleBinding = LocExtension.Bind(language, "EditRowsTabTitle");
             titleBinding.Converter = new Avalonia.Data.Converters.FuncValueConverter<string, string>(format =>
@@ -4218,7 +4229,7 @@ public sealed class MainWindow : Window
             tab.Bind(Document.TitleProperty, titleBinding);
             InsertNewDocument(tab);
             var sql = ObjectExplorerCommands.BuildEditTopQuery(schema, objectName, optionsSettings.Get(SettingsStore.ObjectExplorerEditTopRows));
-            await view.LoadAsync(server, database, sql);
+            await view.LoadAsync(server, database, schema, objectName, sql);
         }
 
         // Opens a new connected editor on the node's server and database with the generated script

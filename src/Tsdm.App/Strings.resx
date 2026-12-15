@@ -11933,4 +11933,100 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>The database was created, but some options could not be applied.</value>
     <comment>Error dialog heading when CREATE DATABASE succeeds but a post-create ALTER DATABASE statement fails (DLG-005 §7.4).</comment>
   </data>
+  <data name="EditRowsCellModified" xml:space="preserve">
+    <value>Cell is Modified.</value>
+    <comment>Status bar text when the current row has uncommitted cell edits (OE-007 §5).</comment>
+  </data>
+  <data name="EditRowsCellReadOnly" xml:space="preserve">
+    <value>Cell is Read Only.</value>
+    <comment>Status bar text when the user attempts to edit a read-only cell (OE-007 §5).</comment>
+  </data>
+  <data name="EditRowsRowCommitted" xml:space="preserve">
+    <value>Row committed.</value>
+    <comment>Status bar text after a row update commits successfully (OE-007 §5).</comment>
+  </data>
+  <data name="EditRowsUnableToRead" xml:space="preserve">
+    <value>&lt;Unable to read data&gt;</value>
+    <comment>Placeholder displayed when a decimal/numeric value exceeds 27 digits (OE-007 §7.8).</comment>
+  </data>
+  <data name="EditRowsCellEditorName" xml:space="preserve">
+    <value>Edit cell value</value>
+    <comment>Accessible name for the inline cell editor in Edit Top Rows (OE-007 §5).</comment>
+  </data>
+  <data name="EditRowsExecuteSqlMenuAction" xml:space="preserve">
+    <value>Execute SQL</value>
+    <comment>Context menu item to reload rows in Edit Top Rows (OE-007 §6).</comment>
+  </data>
+  <data name="EditRowsSetNullMenuAction" xml:space="preserve">
+    <value>Set to NULL</value>
+    <comment>Context menu item to set a nullable cell to NULL in Edit Top Rows (OE-007 §6).</comment>
+  </data>
+  <data name="EditRowsCommitErrorTitle" xml:space="preserve">
+    <value>Edit Top Rows</value>
+    <comment>Dialog title when committing a row edit fails (OE-007 §7.4).</comment>
+  </data>
+  <data name="EditRowsCommitErrorHeading" xml:space="preserve">
+    <value>No row was updated. The data in the row was not committed.</value>
+    <comment>Error dialog heading when a row commit fails with a server or validation error (OE-007 §7.4, #8).</comment>
+  </data>
+  <data name="EditRowsMultipleRowsError" xml:space="preserve">
+    <value>The change was rolled back because the row is not unique and would affect more than one row.</value>
+    <comment>Error message when an UPDATE matches more than one row (OE-007 §7.9).</comment>
+  </data>
+  <data name="EditRowsConflictTitle" xml:space="preserve">
+    <value>Concurrency Conflict</value>
+    <comment>Dialog title when another session modified the row before commit (OE-007 §7.9, #13).</comment>
+  </data>
+  <data name="EditRowsConflictModifiedMessage" xml:space="preserve">
+    <value>Another user or session changed this row since it was read. Choose whether to overwrite the other change, refresh the row with the current server values, or keep editing.</value>
+    <comment>Prompt shown when optimistic concurrency detects the row was updated by another session (OE-007 §7.9, #13).</comment>
+  </data>
+  <data name="EditRowsConflictDeletedMessage" xml:space="preserve">
+    <value>Another user or session deleted this row since it was read. Keep editing or cancel your changes.</value>
+    <comment>Prompt shown when optimistic concurrency detects the row was deleted by another session (OE-007 §7.9, #13).</comment>
+  </data>
+  <data name="EditRowsConflictOverwrite" xml:space="preserve">
+    <value>Overwrite</value>
+    <comment>Button label to overwrite another session's changes on concurrency conflict (OE-007 §7.9, #13).</comment>
+  </data>
+  <data name="EditRowsConflictRefresh" xml:space="preserve">
+    <value>Refresh</value>
+    <comment>Button label to refresh the row with the other session's values on concurrency conflict (OE-007 §7.9, #13).</comment>
+  </data>
+  <data name="EditRowsConflictKeepEditing" xml:space="preserve">
+    <value>Keep Editing</value>
+    <comment>Button label to keep editing without committing on concurrency conflict (OE-007 §7.9, #13).</comment>
+  </data>
+  <data name="EditRowsClosePromptTitle" xml:space="preserve">
+    <value>Edit Top Rows</value>
+    <comment>Dialog title when closing Edit Top Rows with a pending row edit (OE-007 §7.11, #15).</comment>
+  </data>
+  <data name="EditRowsReloadPromptMessage" xml:space="preserve">
+    <value>Discard changes to the current row and reload?</value>
+    <comment>Confirmation for reloading Edit Top Rows with a pending row edit (OE-007 §6).</comment>
+  </data>
+  <data name="EditRowsClosePromptMessage" xml:space="preserve">
+    <value>Save changes to the current row?</value>
+    <comment>Prompt shown when closing or reloading Edit Top Rows with a pending row edit (OE-007 §7.11, #15).</comment>
+  </data>
+  <data name="EditRowsPromptYes" xml:space="preserve">
+    <value>Yes</value>
+    <comment>Yes button in Edit Top Rows pending-edit save prompt (OE-007 §7.11).</comment>
+  </data>
+  <data name="EditRowsPromptNo" xml:space="preserve">
+    <value>No</value>
+    <comment>No button in Edit Top Rows pending-edit save prompt (OE-007 §7.11).</comment>
+  </data>
+  <data name="EditRowsLongTextTitle" xml:space="preserve">
+    <value>Edit Cell Text — {0}</value>
+    <comment>Title of the multiline popup cell editor. Argument is the column name (OE-007 §7.8).</comment>
+  </data>
+  <data name="EditRowsLongTextInputName" xml:space="preserve">
+    <value>Cell text</value>
+    <comment>Accessible name for the multiline cell text editor (OE-007 §7.8).</comment>
+  </data>
+  <data name="EditRowsOk" xml:space="preserve">
+    <value>OK</value>
+    <comment>OK button in Edit Cell Text dialog (OE-007 §7.8).</comment>
+  </data>
 </root>

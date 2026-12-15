@@ -71,6 +71,10 @@ internal sealed class ResultGridSurface : Control
         AvaloniaProperty.Register<ResultGridSurface, IBrush?>(nameof(LinkBackground));
     public static readonly StyledProperty<IBrush?> NullForegroundProperty =
         AvaloniaProperty.Register<ResultGridSurface, IBrush?>(nameof(NullForeground));
+    public static readonly StyledProperty<IBrush?> ReadOnlyCellBackgroundProperty =
+        AvaloniaProperty.Register<ResultGridSurface, IBrush?>(nameof(ReadOnlyCellBackground));
+    public static readonly StyledProperty<IBrush?> ErrorRowHeaderBrushProperty =
+        AvaloniaProperty.Register<ResultGridSurface, IBrush?>(nameof(ErrorRowHeaderBrush));
     public static readonly StyledProperty<FontWeight> PlainTextFontWeightProperty =
         AvaloniaProperty.Register<ResultGridSurface, FontWeight>(nameof(PlainTextFontWeight), FontWeight.Normal);
     public static readonly StyledProperty<FontWeight> NullFontWeightProperty =
@@ -109,7 +113,8 @@ internal sealed class ResultGridSurface : Control
     {
         FocusableProperty.OverrideDefaultValue<ResultGridSurface>(true);
         AffectsRender<ResultGridSurface>(ForegroundProperty, CellBackgroundProperty, NullBackgroundProperty,
-            NullForegroundProperty, SelectionBackgroundProperty, InactiveSelectionBackgroundProperty,
+            NullForegroundProperty, ReadOnlyCellBackgroundProperty, ErrorRowHeaderBrushProperty,
+            SelectionBackgroundProperty, InactiveSelectionBackgroundProperty,
             HeaderBackgroundProperty, EmptyBackgroundProperty, GridLineBrushProperty,
             LinkForegroundProperty, LinkBackgroundProperty,
             PlainTextFontWeightProperty, NullFontWeightProperty, LinkFontWeightProperty);
@@ -155,6 +160,39 @@ internal sealed class ResultGridSurface : Control
     /// <summary>Raised when Ctrl+wheel is rolled over the surface (RS-001 §6); the argument is
     /// the vertical wheel delta.</summary>
     public event EventHandler<double>? ZoomWheelRequested;
+
+    /// <summary>Optional read-only check for Edit Top Rows cells (OE-007 §5, §7.8, #9).</summary>
+    public Func<int, int, bool>? IsCellReadOnly { get; set; }
+
+    /// <summary>Optional row-header glyph state provider for Edit Top Rows (OE-007 §5).</summary>
+    public Func<int, EditRowHeaderState>? GetRowHeaderState { get; set; }
+
+    /// <summary>Optional hook that intercepts a selection or navigation operation whose resulting active row is
+    /// <c>targetRow</c>. Receives <c>targetRow</c> and a continuation receiving the active <see cref="ResultGridSurface"/>
+    /// and a row-index shift (e.g. <c>-1</c> when an earlier row was deleted during commit) to replay the exact
+    /// selection operation after saving. Return <see langword="true"/> to defer/cancel the immediate selection change.</summary>
+    public Func<int, Action<ResultGridSurface, int>, bool>? InterceptRowChange { get; set; }
+
+    /// <summary>Raised when F2 or double-click requests editing a cell in Edit Top Rows (OE-007 §7.3, §8).</summary>
+    public event EventHandler<GridCell>? EditCellRequested;
+
+    /// <summary>Raised when printable text input starts editing the current cell in Edit Top Rows (OE-007 §7.3).</summary>
+    public event EventHandler<(GridCell Cell, string Text)>? TextInputEditRequested;
+
+    /// <summary>Raised when Esc is pressed in Edit Top Rows (OE-007 §7.3, #5).</summary>
+    public event EventHandler<GridCell>? CancelEditRequested;
+
+    /// <summary>Raised when Ctrl+0 is pressed in Edit Top Rows (OE-007 §7.7a, #10).</summary>
+    public event EventHandler<GridCell>? SetNullRequested;
+
+    /// <summary>Raised when Tab or Shift+Tab is pressed in Edit Top Rows (OE-007 §8).</summary>
+    public event EventHandler<(GridCell Cell, bool Backward)>? TabNavigationRequested;
+
+    /// <summary>Raised when Enter is pressed in Edit Top Rows (OE-007 §8).</summary>
+    public event EventHandler<GridCell>? CommitRowKeyRequested;
+
+    /// <summary>Raised when Ctrl+R is pressed in Edit Top Rows (OE-007 §6, §8).</summary>
+    public event EventHandler? ReloadRequested;
 
     public ResultGridLayout Layout { get; }
 
@@ -248,6 +286,20 @@ internal sealed class ResultGridSurface : Control
         set => SetValue(NullForegroundProperty, value);
     }
 
+    /// <summary>Background fill for read-only cells in Edit Top Rows (OE-007 §5).</summary>
+    public IBrush? ReadOnlyCellBackground
+    {
+        get => GetValue(ReadOnlyCellBackgroundProperty);
+        set => SetValue(ReadOnlyCellBackgroundProperty, value);
+    }
+
+    /// <summary>Foreground brush for the red '!' error badge in the Edit Top Rows row header (OE-007 §5).</summary>
+    public IBrush? ErrorRowHeaderBrush
+    {
+        get => GetValue(ErrorRowHeaderBrushProperty);
+        set => SetValue(ErrorRowHeaderBrushProperty, value);
+    }
+
     /// <summary>Font weight for plain data cells (DLG-010 Fonts and Colors).</summary>
     public FontWeight PlainTextFontWeight
     {
@@ -290,10 +342,8 @@ internal sealed class ResultGridSurface : Control
         set => SetOffsets(_firstRow, value);
     }
 
-    /// <summary>The current cell (RS-001 §4: row 1, column 1 after execution; range anchor
-    /// during selection), drawn with a dotted focus rectangle; <see langword="null"/> while the
-    /// grid has no rows.</summary>
-    public GridCell? CurrentCell => Selection.FocusCell;
+    /// <summary>The focused cell for query results and the active cell for the editable grid.</summary>
+    public GridCell? CurrentCell => _editRows ? Selection.ActiveCell ?? Selection.FocusCell : Selection.FocusCell;
 
     /// <summary>The cell where the dotted focus rectangle was drawn in the last frame, or
     /// <see langword="null"/> if none was visible.</summary>
@@ -349,13 +399,44 @@ internal sealed class ResultGridSurface : Control
         InvalidateVisual();
     }
 
+    /// <summary>Returns the pixel bounds of a visible data cell relative to this surface, or null if scrolled out of view.</summary>
+    public Rect? GetCellBounds(int row, int column)
+    {
+        if (row < 0 || row >= RowCount || column < 0 || column >= Layout.ColumnCount)
+            return null;
+        double top = Layout.RowHeight * (row - _firstRow + 1);
+        if (top < Layout.RowHeight || top >= Bounds.Height)
+            return null;
+        var rect = CellRect(column, top);
+        if (rect.Right <= Layout.RowHeaderWidth || rect.X >= Bounds.Width)
+            return null;
+        double left = Math.Max(Layout.RowHeaderWidth, rect.X);
+        double right = Math.Min(Bounds.Width, rect.Right);
+        double bottom = Math.Min(Bounds.Height, rect.Bottom);
+        return right > left && bottom > top ? new Rect(left, top, right - left, bottom - top) : null;
+    }
+
     /// <summary>Moves to or extends the selection to <paramref name="row"/>, <paramref name="column"/>
     /// and scrolls the active cell into view.</summary>
     public void MoveCurrentCell(int row, int column, bool extend = false)
     {
         if (RowCount == 0 || Layout.ColumnCount == 0)
             return;
-        Selection.MoveTo(row, column, extend);
+        int targetRow = Math.Clamp(row, 0, RowCount - 1);
+        int targetColumn = Math.Clamp(column, 0, Layout.ColumnCount - 1);
+        if (InterceptRowChange?.Invoke(targetRow, (surface, rowShift) =>
+                surface.ApplyMoveCurrentCell(targetRow + rowShift, targetColumn, extend)) == true)
+            return;
+        ApplyMoveCurrentCell(targetRow, targetColumn, extend);
+    }
+
+    internal void ApplyMoveCurrentCell(int row, int column, bool extend = false)
+    {
+        if (RowCount == 0 || Layout.ColumnCount == 0)
+            return;
+        int targetRow = Math.Clamp(row, 0, RowCount - 1);
+        int targetColumn = Math.Clamp(column, 0, Layout.ColumnCount - 1);
+        Selection.MoveTo(targetRow, targetColumn, extend);
         ScrollCellIntoView(Selection.ActiveCell ?? Selection.FocusCell);
         InvalidateVisual();
         SelectionChanged?.Invoke(this, EventArgs.Empty);
@@ -366,14 +447,21 @@ internal sealed class ResultGridSurface : Control
     {
         if (RowCount == 0 || Layout.ColumnCount == 0)
             return;
-        Selection.MoveBy(rowDelta, columnDelta, extend);
-        ScrollCellIntoView(Selection.ActiveCell ?? Selection.FocusCell);
-        InvalidateVisual();
-        SelectionChanged?.Invoke(this, EventArgs.Empty);
+        var origin = Selection.ActiveCell ?? CurrentCell ?? new GridCell(0, 0);
+        MoveCurrentCell(origin.Row + rowDelta, origin.Column + columnDelta, extend);
     }
 
     /// <summary>Selects every cell in the grid (RS-001 §7 Selection 4: Ctrl+A).</summary>
     public void SelectAll()
+    {
+        if (RowCount == 0 || Layout.ColumnCount == 0)
+            return;
+        if (_editRows && InterceptRowChange?.Invoke(0, static (surface, _) => surface.ApplySelectAll()) == true)
+            return;
+        ApplySelectAll();
+    }
+
+    internal void ApplySelectAll()
     {
         if (RowCount == 0 || Layout.ColumnCount == 0)
             return;
@@ -387,6 +475,20 @@ internal sealed class ResultGridSurface : Control
     {
         if (RowCount == 0 || Layout.ColumnCount == 0)
             return;
+        var anchor = Selection.FocusCell ?? new GridCell(0, 0);
+        if (_editRows && InterceptRowChange?.Invoke(anchor.Row, (surface, rowShift) =>
+            {
+                surface.RestoreSelectionAnchor(anchor, rowShift);
+                surface.ApplySelectCurrentColumn();
+            }) == true)
+            return;
+        ApplySelectCurrentColumn();
+    }
+
+    internal void ApplySelectCurrentColumn()
+    {
+        if (RowCount == 0 || Layout.ColumnCount == 0)
+            return;
         Selection.SelectCurrentColumn();
         InvalidateVisual();
         SelectionChanged?.Invoke(this, EventArgs.Empty);
@@ -397,7 +499,84 @@ internal sealed class ResultGridSurface : Control
     {
         if (RowCount == 0 || Layout.ColumnCount == 0)
             return;
+        var anchor = Selection.FocusCell ?? new GridCell(0, 0);
+        if (_editRows && InterceptRowChange?.Invoke(anchor.Row, (surface, rowShift) =>
+            {
+                surface.RestoreSelectionAnchor(anchor, rowShift);
+                surface.ApplySelectCurrentRow();
+            }) == true)
+            return;
+        ApplySelectCurrentRow();
+    }
+
+    internal void ApplySelectCurrentRow()
+    {
+        if (RowCount == 0 || Layout.ColumnCount == 0)
+            return;
         Selection.SelectCurrentRow();
+        InvalidateVisual();
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal GridCell? ApplySelectCell(int row, int column, bool extend, bool add)
+    {
+        if (RowCount == 0 || Layout.ColumnCount == 0)
+            return null;
+        int targetRow = Math.Clamp(row, 0, RowCount - 1);
+        int targetColumn = Math.Clamp(column, 0, Layout.ColumnCount - 1);
+        var cell = new GridCell(targetRow, targetColumn);
+        Selection.SelectCell(targetRow, targetColumn, extend: extend, add: add);
+        ScrollCellIntoView(cell);
+        InvalidateVisual();
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+        return cell;
+    }
+
+    internal void ApplySelectColumn(int column, bool extend, bool add)
+    {
+        if (RowCount == 0 || Layout.ColumnCount == 0)
+            return;
+        Selection.SelectColumn(column, extend: extend, add: add);
+        InvalidateVisual();
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void RestoreSelectionAnchor(GridCell anchor, int rowShift)
+    {
+        var target = new GridCell(anchor.Row + rowShift, anchor.Column);
+        if (Selection.FocusCell != target)
+            Selection.MoveTo(target.Row, target.Column);
+    }
+
+    internal void ApplySelectRow(int row, bool extend, bool add)
+    {
+        if (RowCount == 0 || Layout.ColumnCount == 0)
+            return;
+        int targetRow = Math.Clamp(row, 0, RowCount - 1);
+        Selection.SelectRow(targetRow, extend: extend, add: add);
+        InvalidateVisual();
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal void ApplyDragToCell(int row, int column)
+    {
+        if (RowCount == 0 || Layout.ColumnCount == 0)
+            return;
+        int targetRow = Math.Clamp(row, 0, RowCount - 1);
+        int targetColumn = Math.Clamp(column, 0, Layout.ColumnCount - 1);
+        Selection.DragToCell(targetRow, targetColumn);
+        ScrollCellIntoView(new GridCell(targetRow, targetColumn));
+        InvalidateVisual();
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal void ApplyDragToRow(int row)
+    {
+        if (RowCount == 0 || Layout.ColumnCount == 0)
+            return;
+        int targetRow = Math.Clamp(row, 0, RowCount - 1);
+        Selection.DragToRow(targetRow);
+        SetOffsets(Layout.ScrollRowIntoView(targetRow, _firstRow, Bounds.Height), _horizontalOffset);
         InvalidateVisual();
         SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -485,39 +664,74 @@ internal sealed class ResultGridSurface : Control
             }
             else if (target.Row == -1)
             {
-                Selection.SelectColumn(target.Column, extend: shift, add: control);
+                int targetColumn = target.Column;
+                var anchor = Selection.FocusCell ?? new GridCell(0, targetColumn);
+                int targetRow = shift ? anchor.Row : 0;
+                if (_editRows && InterceptRowChange?.Invoke(targetRow, (surface, rowShift) =>
+                    {
+                        if (shift)
+                            surface.RestoreSelectionAnchor(anchor, rowShift);
+                        surface.ApplySelectColumn(targetColumn, shift, control);
+                    }) == true)
+                {
+                    e.Handled = true;
+                    return;
+                }
+                ApplySelectColumn(targetColumn, shift, control);
                 _drag = (e.Pointer, DragMode.Columns);
                 e.Pointer.Capture(this);
-                InvalidateVisual();
-                SelectionChanged?.Invoke(this, EventArgs.Empty);
             }
             else if (target.Column == -1)
             {
-                Selection.SelectRow(target.Row, extend: shift, add: control);
+                int targetRow = target.Row;
+                if (_editRows && InterceptRowChange?.Invoke(targetRow, (surface, rowShift) =>
+                        surface.ApplySelectRow(targetRow + rowShift, shift, control)) == true)
+                {
+                    e.Handled = true;
+                    return;
+                }
+                ApplySelectRow(targetRow, shift, control);
                 _drag = (e.Pointer, DragMode.Rows);
                 e.Pointer.Capture(this);
-                InvalidateVisual();
-                SelectionChanged?.Invoke(this, EventArgs.Empty);
             }
             else
             {
-                Selection.SelectCell(target.Row, target.Column, extend: shift, add: control);
-                ScrollCellIntoView(target);
+                int targetRow = target.Row;
+                int targetColumn = target.Column;
+                bool editOnReplay = _editRows && !shift && !control && e.ClickCount == 2;
+                if (_editRows && InterceptRowChange?.Invoke(targetRow, (surface, rowShift) =>
+                    {
+                        var replayed = surface.ApplySelectCell(targetRow + rowShift, targetColumn, shift, control);
+                        if (editOnReplay && replayed is { } editTarget)
+                            surface.EditCellRequested?.Invoke(surface, editTarget);
+                    }) == true)
+                {
+                    e.Handled = true;
+                    return;
+                }
+                ApplySelectCell(targetRow, targetColumn, shift, control);
                 _drag = (e.Pointer, DragMode.Cells);
                 e.Pointer.Capture(this);
                 if (!shift && !control && e.KeyModifiers == KeyModifiers.None && IsLinkCell(target))
                     _pressedLink = target;
-                InvalidateVisual();
-                SelectionChanged?.Invoke(this, EventArgs.Empty);
+                if (editOnReplay)
+                {
+                    _drag = null;
+                    e.Pointer.Capture(null);
+                    EditCellRequested?.Invoke(this, target);
+                }
             }
         }
         else if (properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed
             && hit is { Row: >= 0, Column: >= 0 } rightHit && !Selection.IsSelected(rightHit))
         {
-            Selection.SelectCell(rightHit.Row, rightHit.Column);
-            ScrollCellIntoView(rightHit);
-            InvalidateVisual();
-            SelectionChanged?.Invoke(this, EventArgs.Empty);
+            if (_editRows && InterceptRowChange?.Invoke(rightHit.Row, (surface, rowShift) =>
+                    surface.ApplySelectCell(rightHit.Row + rowShift, rightHit.Column, extend: false, add: false)) == true)
+            {
+                e.Handled = true;
+                return;
+            }
+            ApplySelectCell(rightHit.Row, rightHit.Column, extend: false, add: false);
         }
         e.Handled = true;
     }
@@ -572,6 +786,14 @@ internal sealed class ResultGridSurface : Control
                         int column = Layout.ClampedColumnAt(point.X, _horizontalOffset);
                         if (row >= 0 && column >= 0)
                         {
+                            if (_editRows && InterceptRowChange?.Invoke(row, (surface, rowShift) =>
+                                    surface.ApplyDragToCell(row + rowShift, column)) == true)
+                            {
+                                _drag = null;
+                                e.Pointer.Capture(null);
+                                e.Handled = true;
+                                return;
+                            }
                             var cell = new GridCell(row, column);
                             if (_pressedLink is { } link && link != cell)
                                 _pressedLink = null;
@@ -597,6 +819,14 @@ internal sealed class ResultGridSurface : Control
                         int row = Layout.ClampedRowAt(point.Y, _firstRow, RowCount);
                         if (row >= 0)
                         {
+                            if (_editRows && InterceptRowChange?.Invoke(row, (surface, rowShift) =>
+                                    surface.ApplyDragToRow(row + rowShift)) == true)
+                            {
+                                _drag = null;
+                                e.Pointer.Capture(null);
+                                e.Handled = true;
+                                return;
+                            }
                             Selection.DragToRow(row);
                             SetOffsets(Layout.ScrollRowIntoView(row, _firstRow, Bounds.Height), _horizontalOffset);
                             InvalidateVisual();
@@ -707,8 +937,55 @@ internal sealed class ResultGridSurface : Control
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (e.Handled || CurrentCell is not { } cell)
+        if (e.Handled)
             return;
+        if (_editRows && e.Key == Key.R && e.KeyModifiers == KeyModifiers.Control)
+        {
+            ReloadRequested?.Invoke(this, EventArgs.Empty);
+            e.Handled = true;
+            return;
+        }
+        if (CurrentCell is not { } cell)
+            return;
+        if (_editRows)
+        {
+            bool editControl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+            bool editShift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+            bool editAlt = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+            if (!editAlt)
+            {
+                if (e.Key == Key.F2 && !editControl && !editShift)
+                {
+                    EditCellRequested?.Invoke(this, cell);
+                    e.Handled = true;
+                    return;
+                }
+                if (e.Key == Key.Escape && !editControl && !editShift)
+                {
+                    CancelEditRequested?.Invoke(this, cell);
+                    e.Handled = true;
+                    return;
+                }
+                if ((e.Key == Key.D0 || e.Key == Key.NumPad0) && editControl && !editShift)
+                {
+                    SetNullRequested?.Invoke(this, cell);
+                    e.Handled = true;
+                    return;
+                }
+                if (e.Key == Key.Tab && !editControl)
+                {
+                    TabNavigationRequested?.Invoke(this, (cell, editShift));
+                    e.Handled = true;
+                    return;
+                }
+                if (e.Key == Key.Enter && !editControl && !editShift)
+                {
+                    CommitRowKeyRequested?.Invoke(this, cell);
+                    e.Handled = true;
+                    return;
+                }
+            }
+        }
         if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None && IsLinkCell(cell))
         {
             e.Handled = true;
@@ -767,6 +1044,17 @@ internal sealed class ResultGridSurface : Control
         e.Handled = true;
     }
 
+    protected override void OnTextInput(TextInputEventArgs e)
+    {
+        base.OnTextInput(e);
+        if (e.Handled || !_editRows || CurrentCell is not { } cell)
+            return;
+        if (string.IsNullOrEmpty(e.Text) || char.IsControl(e.Text[0]))
+            return;
+        TextInputEditRequested?.Invoke(this, (cell, e.Text));
+        e.Handled = true;
+    }
+
     public override void Render(DrawingContext context)
     {
         var size = Bounds.Size;
@@ -808,10 +1096,12 @@ internal sealed class ResultGridSurface : Control
                     var cell = new GridCell(row, column);
                     var rect = CellRect(column, top);
                     bool selected = Selection.IsSelected(row, column);
+                    bool readOnlyCell = _editRows && row != PlaceholderRow && IsCellReadOnly?.Invoke(row, column) == true;
+                    var readOnlyFill = readOnlyCell ? ReadOnlyCellBackground ?? HeaderBackground : null;
                     if (values?[column] is { } text)
                     {
                         bool isLink = _isLink(column, text);
-                        var cellFill = selected ? selectionBrush : (isLink ? LinkBackground : null);
+                        var cellFill = selected ? selectionBrush : (readOnlyFill ?? (isLink ? LinkBackground : null));
                         if (cellFill != null)
                             context.FillRectangle(cellFill, rect);
                         DrawCellText(context, text, rect, cell, isNull: false, cellFill, isLink: isLink,
@@ -822,7 +1112,7 @@ internal sealed class ResultGridSurface : Control
                     // otherwise NULL gets a tinted background, except the unmoved first cell (G-Q2).
                     var fill = selected
                         ? selectionBrush
-                        : (!Selection.IsInitialUnmoved || cell != CurrentCell ? NullBackground : null);
+                        : (readOnlyFill ?? (!Selection.IsInitialUnmoved || cell != CurrentCell ? NullBackground : null));
                     if (fill != null)
                         context.FillRectangle(fill, rect);
                     DrawCellText(context, ResultGridLayout.NullText, rect, cell, isNull: true, fill, isLink: false,
@@ -864,7 +1154,10 @@ internal sealed class ResultGridSurface : Control
             {
                 double top = rowHeight * (i + 1);
                 int row = firstRow + i;
-                DrawCellText(context, RowHeader(row), new Rect(0, top, header, rowHeight), new GridCell(row, -1));
+                var headerState = _editRows ? GetEditRowHeaderState(row) : EditRowHeaderState.None;
+                var headerText = _editRows ? FormatRowHeaderGlyph(headerState) : (row + 1).ToString(CultureInfo.InvariantCulture);
+                DrawCellText(context, headerText, new Rect(0, top, header, rowHeight), new GridCell(row, -1),
+                    foregroundOverride: headerState == EditRowHeaderState.Error ? ErrorRowHeaderBrush : null);
                 if (line != null)
                     HorizontalLine(context, line, 0, header, top + rowHeight);
             }
@@ -877,21 +1170,31 @@ internal sealed class ResultGridSurface : Control
         }
     }
 
-    private string RowHeader(int row)
+    private EditRowHeaderState GetEditRowHeaderState(int row)
     {
-        if (!_editRows)
-            return (row + 1).ToString(CultureInfo.InvariantCulture);
+        if (GetRowHeaderState is { } provider)
+            return provider(row);
         if (row == PlaceholderRow)
-            return "*";
-        return row == (Selection.ActiveCell ?? CurrentCell)?.Row ? "▶" : string.Empty;
+            return EditRowHeaderState.Placeholder;
+        return row == (Selection.ActiveCell ?? CurrentCell)?.Row ? EditRowHeaderState.Current : EditRowHeaderState.None;
     }
+
+    private static string FormatRowHeaderGlyph(EditRowHeaderState state) => state switch
+    {
+        EditRowHeaderState.Current => "▶",
+        EditRowHeaderState.Editing => "✎",
+        EditRowHeaderState.Error => "!",
+        EditRowHeaderState.Placeholder => "*",
+        _ => string.Empty
+    };
 
     private Rect CellRect(int column, double top) =>
         new(Layout.RowHeaderWidth + Layout.ColumnLeft(column) - _horizontalOffset, top,
             Layout.ColumnWidths[column], Layout.RowHeight);
 
     private void DrawCellText(DrawingContext context, string text, Rect cell, GridCell position,
-        bool isNull = false, IBrush? background = null, bool isLink = false, bool isSelected = false)
+        bool isNull = false, IBrush? background = null, bool isLink = false, bool isSelected = false,
+        IBrush? foregroundOverride = null)
     {
         if (position is { Row: >= 0, Column: >= 0 })
             text = CellText(text);
@@ -905,13 +1208,15 @@ internal sealed class ResultGridSurface : Control
         double textInset = Math.Max(3, Math.Round(TextInset * Layout.Scale, MidpointRounding.AwayFromZero));
         using var clip = context.PushClip(cell.Deflate(new Thickness(0, 0, 1, 1)));
         bool isHeaderOrRowNumber = position.Row < 0 || position.Column < 0;
-        var formatted = isHeaderOrRowNumber
-            ? HeaderText(text)
-            : isNull
-                ? NullFormattedText(text)
-                : isLink
-                    ? LinkText(text)
-                    : PlainText(text);
+        var formatted = foregroundOverride != null
+            ? new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, _headerTypeface, FontSize, foregroundOverride)
+            : isHeaderOrRowNumber
+                ? HeaderText(text)
+                : isNull
+                    ? NullFormattedText(text)
+                    : isLink
+                        ? LinkText(text)
+                        : PlainText(text);
         if (position.Column >= 0 && formatted.WidthIncludingTrailingWhitespace > width)
         {
             var typeface = isHeaderOrRowNumber

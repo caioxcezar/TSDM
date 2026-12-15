@@ -56,6 +56,15 @@ public interface IServerSession : IObjectExplorerConnection
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Table Designer session is not supported by this session.");
 
+    /// <summary>Opens a dedicated session in <paramref name="databaseName"/> for Edit Top Rows (OE-007 §7, §9).
+    /// Returns <see langword="null"/> when the session only supports read-only query loading.</summary>
+    Task<IEditRowsSession?> OpenEditRowsSessionAsync(
+        string databaseName,
+        string schemaName,
+        string tableName,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IEditRowsSession?>(null);
+
     /// <summary>Opens a dedicated task dialog session for Delete Object and Object Dependencies (DLG-011 §7, §9; OE-004 §6.12).</summary>
     Task<TaskDialogSession<IDeleteObjectSession>> OpenDeleteObjectSessionAsync(
         CancellationToken cancellationToken = default) =>
@@ -2006,6 +2015,29 @@ public sealed partial class ObjectExplorerSession : IServerSession
         {
             await connection.ChangeDatabaseAsync(databaseName, cancellationToken).ConfigureAwait(false);
             return new SqlTableDesignerSession(connection);
+        }
+        catch
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    public async Task<IEditRowsSession?> OpenEditRowsSessionAsync(
+        string databaseName,
+        string schemaName,
+        string tableName,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(schemaName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(tableName);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var connection = await _openQuery(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await connection.ChangeDatabaseAsync(databaseName, cancellationToken).ConfigureAwait(false);
+            return new SqlEditRowsSession(connection, schemaName, tableName);
         }
         catch
         {
