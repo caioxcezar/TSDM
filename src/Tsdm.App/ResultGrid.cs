@@ -42,9 +42,13 @@ internal sealed class ResultGrid : Grid, IDisposable
     private readonly int[] _resizeVersions;
     private readonly bool _jsonInTextAsLink;
     private readonly bool _editRows;
+    private readonly Func<int, IReadOnlyList<string?>> _readRow;
     private readonly Dictionary<string, bool> _jsonValues = new(StringComparer.Ordinal);
     private Func<ResultGrid, Task<bool>>? _saveExport;
     private Func<ResultGrid, bool>? _canSaveExport;
+    private Action? _editRowsReload;
+    private Action? _editRowsSetNull;
+    private Func<bool>? _editRowsCanSetNull;
     private long _jsonCachedChars;
     private int _fittedRows;
     private int _zoomPercent;
@@ -54,12 +58,14 @@ internal sealed class ResultGrid : Grid, IDisposable
 
     public ResultGrid(Localizer language, IReadOnlyList<ResultColumn> columns, ResultRowStore store,
         bool jsonInTextAsLink = true, bool retainLineBreaksOnCopy = false, bool quoteCsvOnSave = true,
-        SettingsStore? settings = null, int zoomPercent = GridZoom.DefaultPercent, bool editRows = false)
+        SettingsStore? settings = null, int zoomPercent = GridZoom.DefaultPercent, bool editRows = false,
+        Func<int, IReadOnlyList<string?>>? readRowOverride = null)
     {
         _language = language;
         _settings = settings;
         _zoomPercent = GridZoom.Clamp(zoomPercent);
         Store = store;
+        _readRow = readRowOverride ?? store.Read;
         _columns = columns;
         Columns = [.. columns.Select(column => column.Name)];
         _jsonInTextAsLink = jsonInTextAsLink;
@@ -76,7 +82,7 @@ internal sealed class ResultGrid : Grid, IDisposable
         _layout.SetScale(GridZoom.ScaleFactor(_zoomPercent));
         Selection = new ResultGridSelection();
         Selection.SetDimensions(0, columns.Count);
-        Surface = new ResultGridSurface(_layout, Selection, HeaderTexts(), store.Read,
+        Surface = new ResultGridSurface(_layout, Selection, HeaderTexts(), _readRow,
             (column, value) => LinkKind(column, value) != CellLinkKind.None, HeaderTip, editRows)
         {
             Name = "ResultCells",
@@ -92,6 +98,11 @@ internal sealed class ResultGrid : Grid, IDisposable
         SetColumn(VerticalBar, 1);
         SetRow(HorizontalBar, 1);
         Children.Add(Surface);
+        if (editRows)
+        {
+            EditorOverlay = new Canvas { ClipToBounds = true, IsVisible = false };
+            Children.Add(EditorOverlay);
+        }
         Children.Add(VerticalBar);
         Children.Add(HorizontalBar);
 
@@ -202,6 +213,13 @@ internal sealed class ResultGrid : Grid, IDisposable
         GetValue(MainWindow.CommandScopeProperty)!.Register("SaveResultsAs", async () => await save(this), () => canSave(this));
     }
 
+    internal void RegisterEditRowsActions(Action onReload, Action onSetNull, Func<bool> canSetNull)
+    {
+        _editRowsReload = onReload;
+        _editRowsSetNull = onSetNull;
+        _editRowsCanSetNull = canSetNull;
+    }
+
     /// <summary>Copies the selected cells to the clipboard as tab-delimited text (RS-002 §7).</summary>
     public async Task<bool> CopySelectionAsync(bool includeHeaders)
     {
@@ -210,13 +228,16 @@ internal sealed class ResultGrid : Grid, IDisposable
         var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
         if (clipboard is null)
             return false;
-        var text = GridResultClipboard.Format(Selection, Surface.Headers, Store, includeHeaders, RetainLineBreaksOnCopy);
+        var text = GridResultClipboard.Format(Selection, Surface.Headers, _readRow, includeHeaders, RetainLineBreaksOnCopy);
         await clipboard.SetTextAsync(text);
         return true;
     }
 
     private ContextMenu BuildContextMenu()
     {
+        var executeSql = CreateItem("EditRowsExecuteSql", "EditRowsExecuteSqlMenuAction", KeyGesture.Parse("Ctrl+R"));
+        executeSql.Click += (_, _) => _editRowsReload?.Invoke();
+
         var copy = CreateItem("GridCopy", "GridCopyMenuAction", KeyGesture.Parse("Ctrl+C"));
         copy.Click += async (_, _) => await CopySelectionAsync(includeHeaders: false);
 
@@ -225,6 +246,9 @@ internal sealed class ResultGrid : Grid, IDisposable
 
         var selectAll = CreateItem("GridSelectAll", "GridSelectAllMenuAction", KeyGesture.Parse("Ctrl+A"));
         selectAll.Click += (_, _) => Surface.SelectAll();
+
+        var setNull = CreateItem("EditRowsSetNull", "EditRowsSetNullMenuAction", KeyGesture.Parse("Ctrl+D0"));
+        setNull.Click += (_, _) => _editRowsSetNull?.Invoke();
 
         var save = CreateItem("GridSaveResultsAs", "GridExportMenuAction");
         save.Click += async (_, _) =>
@@ -235,15 +259,22 @@ internal sealed class ResultGrid : Grid, IDisposable
 
         var menu = new ContextMenu
         {
-            Name = "ResultGridContextMenu",
-            Items =
-            {
-                copy,
-                copyWithHeaders,
-                selectAll
-            }
+            Name = "ResultGridContextMenu"
         };
-        if (!_editRows)
+        if (_editRows)
+        {
+            menu.Items.Add(executeSql);
+            menu.Items.Add(new Separator());
+        }
+        menu.Items.Add(copy);
+        menu.Items.Add(copyWithHeaders);
+        menu.Items.Add(selectAll);
+        if (_editRows)
+        {
+            menu.Items.Add(new Separator());
+            menu.Items.Add(setNull);
+        }
+        else
         {
             menu.Items.Add(new Separator());
             menu.Items.Add(save);
@@ -252,9 +283,11 @@ internal sealed class ResultGrid : Grid, IDisposable
         void SyncEnabled()
         {
             bool hasSelection = Selection.HasSelection;
+            executeSql.IsEnabled = _editRowsReload != null;
             copy.IsEnabled = hasSelection;
             copyWithHeaders.IsEnabled = hasSelection;
             selectAll.IsEnabled = RowCount > 0 && Columns.Count > 0;
+            setNull.IsEnabled = _editRowsCanSetNull?.Invoke() ?? false;
             save.IsEnabled = _canSaveExport?.Invoke(this) ?? false;
         }
 
@@ -325,6 +358,8 @@ internal sealed class ResultGrid : Grid, IDisposable
     internal IEnumerable<string> SqlTypes => _columns.Select(column => column.SqlType);
 
     public ResultGridSurface Surface { get; }
+
+    internal Canvas? EditorOverlay { get; }
 
     public ScrollBar VerticalBar { get; }
 
@@ -441,6 +476,13 @@ internal sealed class ResultGrid : Grid, IDisposable
                 Surface.ClearValue(ResultGridSurface.FontSizeProperty);
             else
                 Surface.FontSize = GridZoom.ScaleFontSize(baseFontSize, _zoomPercent);
+
+            if (_editRows)
+            {
+                Surface.ReadOnlyCellBackground = ActualThemeVariant == ThemeVariant.Dark
+                    ? new SolidColorBrush(Color.Parse("#2B2B30")).ToImmutable()
+                    : new SolidColorBrush(Color.Parse("#F0F0F0")).ToImmutable();
+            }
 
             if (_settings != null)
             {
@@ -561,7 +603,7 @@ internal sealed class ResultGrid : Grid, IDisposable
         int rows = Math.Min(rowCount, ResultGridLayout.FitRows);
         for (int row = _fittedRows; row < rows; row++)
         {
-            var cells = Store.Read(row);
+            var cells = _readRow(row);
             for (int i = 0; i < cells.Count; i++)
                 if (!_widthsOverridden[i] && _valueWidths[i] < maxTextWidth)
                     _valueWidths[i] = Math.Max(_valueWidths[i], Surface.MeasureCell(cells[i]));
@@ -592,7 +634,7 @@ internal sealed class ResultGrid : Grid, IDisposable
                 if (_disposed || version != _resizeVersions[column])
                     return;
             }
-            width = Math.Max(width, Surface.MeasureCell(Store.Read(row)[column]) + padding);
+            width = Math.Max(width, Surface.MeasureCell(_readRow(row)[column]) + padding);
         }
         ApplyColumnWidth(column, Math.Min(width, maxWidth));
     }
