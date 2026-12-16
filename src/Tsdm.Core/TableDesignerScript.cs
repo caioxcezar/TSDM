@@ -120,6 +120,7 @@ public static partial class TableDesignerScript
                 batches.Add(AddColumnDescription(model, column));
         }
 
+        AddRelationshipChanges(model, batches);
         return batches;
     }
 

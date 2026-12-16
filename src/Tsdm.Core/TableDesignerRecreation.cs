@@ -56,7 +56,8 @@ public sealed record TableDesignerForeignKey(
     string UpdateAction = "NO_ACTION",
     bool IsDisabled = false,
     bool IsNotTrusted = false,
-    bool IsNotForReplication = false);
+    bool IsNotForReplication = false,
+    string Description = "");
 
 /// <summary>A First or Last firing order for one trigger event, e.g. (<c>First</c>, <c>INSERT</c>).</summary>
 public sealed record TableDesignerTriggerOrder(string Order, string Event);

@@ -180,7 +180,7 @@ public sealed class TableDesignerColumn : INotifyPropertyChanged
 }
 
 /// <summary>UI-independent state and editing logic for the Table Designer document (DLG-008 §4, §5, §7).</summary>
-public sealed class TableDesignerModel : INotifyPropertyChanged
+public sealed partial class TableDesignerModel : INotifyPropertyChanged
 {
     public const int MaxColumnNameLength = 128;
     public const string DefaultSchemaName = "dbo";
@@ -652,6 +652,7 @@ public sealed class TableDesignerModel : INotifyPropertyChanged
             TableName = tableName;
         Baseline ??= new TableDesignerBaseline(this);
         Baseline.AcceptChanges(defaultConstraints);
+        AcceptRelationshipChanges();
         IsNewTable = false;
         IsModified = false;
     }

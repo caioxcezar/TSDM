@@ -21,6 +21,7 @@ internal sealed class TableDesignerDocument
     private readonly Action<TableDesignerModel>? _onTableCreated;
     private Action _refreshCommands = () => { };
     private bool _closed;
+    private bool _editingRelationships;
     private bool _validationFailed;
 
     internal static readonly AttachedProperty<TableDesignerDocument?> StateProperty =
@@ -77,12 +78,50 @@ internal sealed class TableDesignerDocument
             _refreshCommands();
         }, () => CanEdit && _model.CanDeleteSelectedColumns());
         commands.Register("PrimaryKey", async () => await TogglePrimaryKeyAsync(), () => CanEdit && _model.CanTogglePrimaryKey());
+        commands.Register("Relationships", async () => await OpenRelationshipsAsync(), () => CanEdit);
         commands.Register("SaveDocument", async () => await SaveAsync(), () => CanSave);
     }
 
-    private bool CanEdit => !_closed && !IsSaving && !_model.IsReadOnly;
+    private bool CanEdit => !_closed && !IsSaving && !_editingRelationships && !_model.IsReadOnly;
 
     internal bool CanSave => CanEdit;
+
+    internal async Task OpenRelationshipsAsync(bool addNew = false)
+    {
+        if (!CanEdit)
+            return;
+        _validationFailed = false;
+        _view.CommitFocusedEditor();
+        if (_validationFailed)
+            return;
+
+        _editingRelationships = true;
+        _refreshCommands();
+        try
+        {
+            await using var session = await OpenSessionAsync();
+            var tables = await session.LoadRelationshipTablesAsync();
+            var source = _model.IsNewTable ? null : await session.LoadRecreationSourceAsync(_model.SchemaName, _model.TableName)
+                ?? throw new InvalidOperationException(_language.Format("TableDesignerTableUnavailable", _model.TableName));
+            if (_closed)
+                return;
+
+            var dialog = new TableDesignerRelationshipsDialog(_language, _model, tables, source, addNew);
+            await dialog.ShowDialog(_owner);
+            _model.SetRelationshipChanges(dialog.Changes, source?.ExtendedProperties ?? []);
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            if (!_closed)
+                await new ErrorDialog(_language["TableDesignerRelationshipsTitle"], _language["TableDesignerRelationshipsLoadFailed"],
+                    OperationErrors.Capture(error)).ShowDialog(_owner);
+        }
+        finally
+        {
+            _editingRelationships = false;
+            _refreshCommands();
+        }
+    }
 
     /// <summary>Set Primary Key / Remove Primary Key (DLG-008 §6 item 1, §7 Save option 6, §11 #5).</summary>
     internal async Task TogglePrimaryKeyAsync()
@@ -134,6 +173,27 @@ internal sealed class TableDesignerDocument
                 await ShowErrorAsync(_language["TableDesignerNoColumns"], []);
                 return false;
             }
+
+            if (_model.HasMissingRelationshipColumns)
+            {
+                await ShowErrorAsync(_language["TableDesignerRelationshipsMissingColumn"], []);
+                return false;
+            }
+
+            var affectedTables = _model.RelationshipChanges.SelectMany(change => new[] { change.Original, change.Draft })
+                .OfType<TableDesignerForeignKey>()
+                .SelectMany(key => new[] { (key.ParentSchema, key.ParentTable), (key.ReferencedSchema, key.ReferencedTable) })
+                .Select(table => (Schema: table.Item1, Table: table.Item2))
+                .Where(table => table != (_model.SchemaName, _model.TableName))
+                .Distinct()
+                .Select(table => $"{table.Schema}.{table.Table}")
+                .ToArray();
+            var warnAffected = _settings?.Get(SettingsStore.DesignerWarnAboutTablesAffected)
+                ?? SettingsStore.DesignerWarnAboutTablesAffected.DefaultValue;
+            if (warnAffected && affectedTables.Length > 0 &&
+                !await ConfirmAsync("TableDesignerRelationshipsAffectedTitle", "TableDesignerRelationshipsAffected",
+                    string.Join(Environment.NewLine, affectedTables)))
+                return false;
 
             if (creating)
             {
@@ -310,7 +370,7 @@ internal sealed class TableDesignerDocument
         await new ErrorDialog(_language["TableDesignerSaveTitle"], message,
             details.Count > 0 ? details : [new OperationError(message)]).ShowDialog(_owner);
 
-    private async Task<bool> ConfirmAsync(string titleKey, string messageKey)
+    private async Task<bool> ConfirmAsync(string titleKey, string messageKey, string? detail = null)
     {
         var dialog = new Window
         {
@@ -325,7 +385,10 @@ internal sealed class TableDesignerDocument
         };
         dialog.Bind(Window.TitleProperty, LocExtension.Bind(_language, titleKey));
         var message = new TextBlock { Name = "ConfirmMessage", TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-        message.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, messageKey));
+        if (detail is null)
+            message.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, messageKey));
+        else
+            message.Text = _language.Format(messageKey, detail);
         var yes = new Button { Name = "Yes", MinWidth = 80, HorizontalContentAlignment = HorizontalAlignment.Center, IsDefault = true };
         yes.Classes.Add("accent");
         yes.Bind(ContentControl.ContentProperty, LocExtension.Bind(_language, "ResetWindowLayoutYes"));
