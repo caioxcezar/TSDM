@@ -14,7 +14,7 @@ namespace Tsdm.App;
 /// Security, Connections, Database Settings or Advanced. All but Security end with the
 /// Configured values / Running values radios.
 /// </summary>
-internal sealed class ServerConfigurationPage : Grid
+internal sealed partial class ServerConfigurationPage : Grid
 {
     /// <summary>Resource keys for the default connection options, by <c>user options</c> bit (DLG-003 §5).</summary>
     private static readonly IReadOnlyDictionary<int, string> UserOptionKeys = new Dictionary<int, string>
