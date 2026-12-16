@@ -323,6 +323,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         editor.FormatsSql = true;
         editor.FormatterOptionsProvider = ResolveFormatterOptions;
         editor.RegisterCommands(new CommandScope(), commands, registry.Refresh);
+        RegisterEditorPrinting(editor);
+        commands.Register("PageSetup", async () => await ShowPageSetupAsync(), CanPrint);
         _contextMenu = new QueryEditorContextMenu(language, registry, editor, () => Destination, keyMap, IsToggled);
         editor.ContextMenu = _contextMenu;
         DestinationChanged += SyncContextMenuDestination;
@@ -395,6 +397,9 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         RegisterDestination("ResultsFile", ResultDestination.File);
         _pane.Messages.EditorRequested += NavigateToEditor;
         _pane.RegisterTextViewCommands(registry.Refresh);
+        _pane.RegisterPrinting(PrintAsync, ShowPageSetupAsync, CanPrint);
+        RegisterPrintCommands(_pane.TextView, () => new QueryPrintSource(_pane.ResultsText));
+        RegisterPrintCommands(_pane.Messages, () => new QueryPrintSource(_pane.MessagesText));
         _pane.SaveTextResultsRequested += OnSaveTextResultsRequested;
         _pane.ExportGrid = SaveGridResultsAsAsync;
         _pane.CanExportGrid = CanSaveGridResults;
@@ -501,6 +506,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             secondary.FormatterOptionsProvider = ResolveFormatterOptions;
             secondary.RegisterCommands(new CommandScope(), _documentCommands, _commandRegistry.Refresh,
                 registerDocumentCommands: false);
+            RegisterEditorPrinting(secondary);
             _secondaryContextMenu = new QueryEditorContextMenu(
                 language, _commandRegistry, secondary, () => Destination, keyMap, IsToggled);
             secondary.ContextMenu = _secondaryContextMenu;

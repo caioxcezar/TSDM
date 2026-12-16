@@ -1250,7 +1250,7 @@ internal sealed class ResultGridSurface : Control
         Point TextOrigin(double height) => new(cell.X + textInset, cell.Y + Math.Max(0, (cell.Height - height) / 2));
     }
 
-    private static string CellText(string text) => text.IndexOfAny(CellControlCharacters) >= 0
+    internal static string CellText(string text) => text.IndexOfAny(CellControlCharacters) >= 0
         ? text.Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ')
         : text;
 

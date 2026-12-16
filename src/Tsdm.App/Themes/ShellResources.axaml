@@ -3,6 +3,10 @@
   <FontFamily x:Key="UiFont">avares://Tsdm.App/Assets/Fonts/Selawik#Selawik</FontFamily>
   <StaticResource x:Key="ContentControlThemeFontFamily" ResourceKey="UiFont" />
   <FontFamily x:Key="EditorFont">avares://Tsdm.App/Assets/Fonts/CascadiaMono#Cascadia Mono</FontFamily>
+  <!-- Paper output keeps the same ink and rules in every desktop theme. -->
+  <SolidColorBrush x:Key="PrintInkBrush" Color="#000000" />
+  <SolidColorBrush x:Key="PrintGridRuleBrush" Color="#808080" />
+  <SolidColorBrush x:Key="PrintGridHeaderBrush" Color="#F5F5F5" />
   <ResourceDictionary.ThemeDictionaries>
     <ResourceDictionary x:Key="Light">
       <SolidColorBrush x:Key="ErrorIconBrush" Color="#B42338" />
