@@ -3690,6 +3690,22 @@
     <value>Visual Experience</value>
     <comment>Options subcategory title (DLG-010).</comment>
   </data>
+  <data name="OptionsAutoRecoverEnabled" xml:space="preserve">
+    <value>Automatically back up unsaved files</value>
+    <comment>AutoRecover option or diagnostic. In the diagnostic, {0} is the storage error message.</comment>
+  </data>
+  <data name="OptionsAutoRecoverInterval" xml:space="preserve">
+    <value>Backup interval (minutes)</value>
+    <comment>AutoRecover option or diagnostic. In the diagnostic, {0} is the storage error message.</comment>
+  </data>
+  <data name="OptionsAutoRecoverLifetime" xml:space="preserve">
+    <value>AutoRecover information lifetime (days)</value>
+    <comment>AutoRecover option or diagnostic. In the diagnostic, {0} is the storage error message.</comment>
+  </data>
+  <data name="AutoRecoverFailed" xml:space="preserve">
+    <value>AutoRecover could not access a backup. {0}</value>
+    <comment>AutoRecover option or diagnostic. In the diagnostic, {0} is the storage error message.</comment>
+  </data>
   <data name="OptionsPageAutoRecover" xml:space="preserve">
     <value>AutoRecover</value>
     <comment>Options subcategory title (DLG-010).</comment>

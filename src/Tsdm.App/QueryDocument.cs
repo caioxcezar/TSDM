@@ -40,6 +40,9 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     private DateTimeOffset? _lastCompletedAt;
     private DateTimeOffset? _lastStartedAt;
     private long _returnedRows;
+    private bool _isRecovered;
+    internal Guid RecoveryId { get; } = Guid.NewGuid();
+
     private string _savedText = string.Empty;
     private IStorageFile? _file;
     private string? _filePath;
@@ -2182,6 +2185,17 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         UpdateModified();
     }
 
+    internal QueryRecoverySnapshot? GetRecoverySnapshot(DateTimeOffset now) =>
+        IsClosed || !tab.IsModified ? null : new(FileName, editor.Text, _format, now);
+
+    internal void LoadRecovery(QueryRecoverySnapshot snapshot)
+    {
+        _isRecovered = true;
+        _format = snapshot.Format;
+        LoadScript(snapshot.Text);
+        UpdateFileMetadata();
+    }
+
     internal async Task<bool> ShowAdvancedSaveOptionsAsync()
     {
         if (!CanChangeFormat())
@@ -2315,6 +2329,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             writtenPath = _filePath;
             if (_filePath != null)
                 FileSaved?.Invoke(_filePath);
+            _isRecovered = false;
             _savedText = text;
             _savedFormat = format with { HasMixedLineEndings = preserveLineEndings };
             if (_format == currentFormat)
@@ -2505,7 +2520,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     }
 
     private void UpdateModified() =>
-        tab.IsModified = !string.Equals(editor.Text, _savedText, StringComparison.Ordinal) || _format != _savedFormat;
+        tab.IsModified = _isRecovered || !string.Equals(editor.Text, _savedText, StringComparison.Ordinal) || _format != _savedFormat;
 
     private enum UncommittedTransactionChoice { Cancel, Commit, Rollback }
 }
