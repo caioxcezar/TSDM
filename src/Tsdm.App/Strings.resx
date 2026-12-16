@@ -12029,4 +12029,28 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>OK</value>
     <comment>OK button in Edit Cell Text dialog (OE-007 §7.8).</comment>
   </data>
+  <data name="TableDesignerProperties" xml:space="preserve">
+    <value>Properties</value>
+    <comment>Column grid context menu entry that shows the table properties.</comment>
+  </data>
+  <data name="TableDesignerChangeScriptTitle" xml:space="preserve">
+    <value>Save Change Script</value>
+    <comment>Title of the Table Designer script preview and export dialog.</comment>
+  </data>
+  <data name="TableDesignerChangeScriptQuestion" xml:space="preserve">
+    <value>Do you want to save this change script to a text file?</value>
+    <comment>Prompt above the Table Designer script preview.</comment>
+  </data>
+  <data name="TableDesignerChangeScriptText" xml:space="preserve">
+    <value>Change script</value>
+    <comment>Accessible name for the read-only SQL preview.</comment>
+  </data>
+  <data name="TableDesignerChangeScriptFailed" xml:space="preserve">
+    <value>Unable to preview or export the change script.</value>
+    <comment>Message heading when the designer script preview or export fails.</comment>
+  </data>
+  <data name="TableDesignerChangeScriptAuto" xml:space="preserve">
+    <value>Automatically generate change script on every save</value>
+    <comment>Check box in the Table Designer script preview.</comment>
+  </data>
 </root>

@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Platform.Storage;
 using Dock.Model.Avalonia.Controls;
 using Tsdm.Core;
 using Tsdm.Data;
@@ -21,6 +22,7 @@ internal sealed class TableDesignerDocument
     private readonly Action<TableDesignerModel>? _onTableCreated;
     private Action _refreshCommands = () => { };
     private bool _closed;
+    private bool _previewing;
     private bool _validationFailed;
 
     internal static readonly AttachedProperty<TableDesignerDocument?> StateProperty =
@@ -77,12 +79,91 @@ internal sealed class TableDesignerDocument
             _refreshCommands();
         }, () => CanEdit && _model.CanDeleteSelectedColumns());
         commands.Register("PrimaryKey", async () => await TogglePrimaryKeyAsync(), () => CanEdit && _model.CanTogglePrimaryKey());
+        commands.Register("GenerateChangeScript", async () => await GenerateChangeScriptAsync(), () => CanGenerateScript);
         commands.Register("SaveDocument", async () => await SaveAsync(), () => CanSave);
     }
 
-    private bool CanEdit => !_closed && !IsSaving && !_model.IsReadOnly;
+    private bool CanEdit => !_closed && !IsSaving && !_previewing && !_model.IsReadOnly;
+
+    private bool CanGenerateScript => CanEdit && _model.IsModified && _model.HasNamedColumns;
 
     internal bool CanSave => CanEdit;
+
+    private async Task GenerateChangeScriptAsync()
+    {
+        _validationFailed = false;
+        _view.CommitFocusedEditor();
+        if (_validationFailed || !CanGenerateScript)
+            return;
+
+        _previewing = true;
+        _view.IsEnabled = false;
+        _refreshCommands();
+        try
+        {
+            IReadOnlyList<string> batches;
+            if (_model.IsNewTable)
+                batches = TableDesignerScript.NewTableBatches(_model);
+            else
+            {
+                var plan = TableDesignerScript.PlanChanges(_model);
+                batches = plan.Batches;
+                if (plan.RequiresRecreation)
+                {
+                    await using var session = await OpenSessionAsync();
+                    batches = await GetRecreationBatchesAsync(session, _model.TableName);
+                }
+            }
+
+            if (!_closed)
+                await ShowChangeScriptAsync(batches);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (!_closed)
+                await new ErrorDialog(_language["TableDesignerChangeScriptTitle"],
+                    _language["TableDesignerChangeScriptFailed"], OperationErrors.Capture(ex)).ShowDialog(_owner);
+        }
+        finally
+        {
+            _previewing = false;
+            _view.IsEnabled = true;
+            _refreshCommands();
+        }
+    }
+
+    private async Task<IReadOnlyList<string>> GetRecreationBatchesAsync(ITableDesignerSession session, string name)
+    {
+        var source = await session.LoadRecreationSourceAsync(_model.SchemaName, name)
+            ?? throw new InvalidOperationException(_language.Format("TableDesignerTableUnavailable", $"{_model.SchemaName}.{name}"));
+        if (source.Blocker != TableDesignerRecreationBlocker.None)
+            throw new InvalidOperationException(_language[RecreationBlockedKey(source.Blocker)]);
+        return TableDesignerScript.PlanRecreation(_model, source);
+    }
+
+    private async Task ShowChangeScriptAsync(IReadOnlyList<string> batches)
+    {
+        var script = TableDesignerScript.FormatPreview(_model.DatabaseName, batches);
+        var dialog = new TableDesignerChangeScriptDialog(_language, script, _settings);
+        if (!await dialog.ShowDialog<bool>(_owner))
+            return;
+
+        var picker = (_owner as MainWindow)?.PickSaveFile ?? _owner.StorageProvider.SaveFilePickerAsync;
+        var file = await picker(new FilePickerSaveOptions
+        {
+            Title = _language["TableDesignerChangeScriptTitle"],
+            SuggestedFileName = _model.TableName + ".sql",
+            DefaultExtension = "sql",
+            FileTypeChoices = [new FilePickerFileType(_language["SqlFiles"]) { Patterns = ["*.sql"] }]
+        });
+        if (file == null)
+            return;
+
+        await using var stream = await file.OpenWriteAsync();
+        stream.SetLength(0);
+        await using var writer = new StreamWriter(stream);
+        await writer.WriteAsync(script);
+    }
 
     /// <summary>Set Primary Key / Remove Primary Key (DLG-008 §6 item 1, §7 Save option 6, §11 #5).</summary>
     internal async Task TogglePrimaryKeyAsync()
@@ -171,6 +252,9 @@ internal sealed class TableDesignerDocument
                     batches = TableDesignerScript.PlanRecreation(_model, source);
                 }
             }
+
+            if (batches.Count > 0 && _settings?.Get(SettingsStore.DesignerAutoGenerateChangeScripts) == true)
+                await ShowChangeScriptAsync(batches);
 
             IReadOnlyDictionary<string, string>? defaultConstraints = null;
             if (batches.Count > 0)
@@ -269,7 +353,8 @@ internal sealed class TableDesignerDocument
     {
         if (e.PropertyName == nameof(TableDesignerModel.Title))
             UpdateTitle();
-        else if (e.PropertyName is nameof(TableDesignerModel.ActiveRowIndex) or nameof(TableDesignerModel.IsNewTable))
+        else if (e.PropertyName is nameof(TableDesignerModel.ActiveRowIndex) or nameof(TableDesignerModel.ActiveRowIsPrimaryKey)
+            or nameof(TableDesignerModel.IsNewTable))
             _refreshCommands();
     }
 

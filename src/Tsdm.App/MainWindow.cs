@@ -437,6 +437,10 @@ public sealed class MainWindow : Window
         DockPanel.SetDock(toolbar, Avalonia.Controls.Dock.Top);
         shell.Children.Add(toolbar);
 
+        var designerBar = new TableDesignerToolbar(language, Commands);
+        DockPanel.SetDock(designerBar, Avalonia.Controls.Dock.Top);
+        shell.Children.Add(designerBar);
+
         // SH-004: SQL Editor toolbar on the second toolbar row, hosting AvailableDatabasesSelector (control 3).
         databaseSelector.ReturnFocusToEditor = () =>
         {
@@ -1056,6 +1060,8 @@ public sealed class MainWindow : Window
             menuBar.ActivePrimaryKeyRemoves = () =>
                 GetActiveDocument()?.GetValue(TableDesignerDocument.StateProperty)?.Model
                 .ActiveRowIsPrimaryKey == true;
+            Commands["PrimaryKey"].CanExecuteChanged += (_, _) =>
+                designerBar.SetPrimaryKeyState(menuBar.ActivePrimaryKeyRemoves());
             menuBar.ActiveToggleState = command =>
             {
                 if (GetActiveDocument() is not Document activeDoc)
@@ -1602,10 +1608,27 @@ public sealed class MainWindow : Window
         {
             var view = new TableDesignerView(language, model, settings ?? app?.Settings);
             var commands = new CommandScope();
-            var designerDoc = new TableDesignerDocument(this, language, designer, view, settings ?? app?.Settings,
+            var designerDoc = new TableDesignerDocument(this, language, designer, view, optionsSettings,
                 openSession: (database, token) => OpenDesignerSession(serverRoot, connection, database, token),
                 onTableCreated: created => RefreshTablesFolder(serverRoot, created.DatabaseName));
             designerDoc.Initialize(commands, Commands.Refresh);
+            view.ContextMenu = new ContextMenu();
+            foreach (var item in TableDesignerToolbar.CreateContextItems(language, Commands))
+                view.ContextMenu.Items.Add(item);
+            view.AddHandler(KeyDownEvent, (_, args) =>
+            {
+                if (args.Key == Key.Enter && args.KeyModifiers == KeyModifiers.Alt)
+                {
+                    Commands["PropertiesWindow"].Execute(null);
+                    args.Handled = true;
+                }
+            }, RoutingStrategies.Tunnel);
+            view.ContextMenu.Opening += (_, _) =>
+            {
+                var primaryKey = (MenuItem)view.ContextMenu.Items[0]!;
+                primaryKey.Bind(MenuItem.HeaderProperty, LocExtension.Bind(language,
+                    model.ActiveRowIsPrimaryKey ? "RemovePrimaryKey" : "PrimaryKey"));
+            };
             designer.SetValue(CaptureTabReopenProperty, () => CaptureDesignerReopen(connection.Facts, model));
             view.Loaded += FocusFirstCell;
             designer.SetValue(CommandScopeProperty, commands);
@@ -2924,6 +2947,8 @@ public sealed class MainWindow : Window
             menuBar.UpdateContext(documentName, query, designer, editorActive, editorFocused,
                 focusPath.Any(control => control is ResultGrid));
             toolbar.UpdateContext(documentName);
+            designerBar.IsVisible = designer;
+            sqlEditorBar.IsEnabled = !designer;
         }
 
         Control? documentFocus = null;
