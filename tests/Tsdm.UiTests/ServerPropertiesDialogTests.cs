@@ -148,6 +148,7 @@ public class ServerPropertiesDialogTests
     public async Task DLG003_8_NonAdminLoginSeesAllPagesReadOnlyWithOkDisabled()
     {
         using var harness = new MainWindowHarness(canAlter: false, login: "app_reader");
+        harness.Session.Permissions = ObjectPermissionsUiChecks.Sample(ObjectPermissionKind.Server);
         var dialog = await harness.OpenDialogAsync();
 
         var okButton = Find<Button>(dialog, "TaskOK");
@@ -164,7 +165,16 @@ public class ServerPropertiesDialogTests
 
             var content = Assert.IsAssignableFrom<Control>(pageContent.Content);
             Assert.True(content.IsVisible);
-            Assert.False(content.IsEffectivelyEnabled);
+            if (content is ObjectPermissionsPage<IServerPropertiesSession>)
+            {
+                ObjectPermissionsUiChecks.VerifyExplicit(dialog, "VIEW SERVER STATE");
+                var permissionEditors = content.GetVisualDescendants().OfType<CheckBox>().ToArray();
+                Assert.NotEmpty(permissionEditors);
+                Assert.All(permissionEditors, checkbox => Assert.False(checkbox.IsEffectivelyEnabled));
+                Assert.True(Find<TabControl>(content, "ObjectPermissionTabs").IsEffectivelyEnabled);
+            }
+            else
+                Assert.False(content.IsEffectivelyEnabled);
             Assert.False(okButton.IsEnabled);
         }
 
