@@ -41,8 +41,9 @@ Rows: Change Tracking (default False; available only when change tracking is ena
 database and the table has a primary key; documented); Track Columns Updated (True/False).
 
 ### Permissions (could) and Extended Properties
-As in DLG-004 / DLG-007, scoped to the table. Extended Properties header shows Database and
-Table name.
+As in DLG-004 / DLG-007, scoped to the table. The column selector switches the Explicit grid
+between the whole table and one column. The Effective grid displays any column returned by
+the server alongside its permission. Extended Properties header shows Database and Table name.
 
 ## 5. Controls
 

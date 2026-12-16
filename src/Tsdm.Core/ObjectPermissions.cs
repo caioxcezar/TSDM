@@ -119,7 +119,7 @@ public sealed class ObjectPermissionsModel
             var explicitPermissions = Snapshot.Explicit.Where(entry => entry.PrincipalId == principal.Id && entry.Column == column)
                 .ToLookup(entry => entry.Permission.Name, entry => entry.Permission, StringComparer.Ordinal);
             var available = column == null ? Snapshot.Available : Snapshot.Available.Where(name =>
-                name is "SELECT" or "UPDATE" or "REFERENCES");
+                name is "SELECT" or "UPDATE" or "REFERENCES" or "UNMASK");
             edits = available.Concat(explicitPermissions.Select(entry => entry.Key)).Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal).SelectMany(name => explicitPermissions[name].DefaultIfEmpty(new LoginPermission(name)))
                 .Select(permission => new ObjectPermissionEdit(principal, permission, column)).ToArray();

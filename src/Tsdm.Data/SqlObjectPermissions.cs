@@ -24,6 +24,7 @@ internal sealed class SqlObjectPermissions(SqlConnection connection, ObjectPermi
         var table = target.Kind == ObjectPermissionKind.Table;
         var id = table ? $"OBJECT_ID({QuoteUnicodeLiteral(target.Entity!)}, N'U')" : "NULL";
         var filter = table ? "p.class = 1 AND p.major_id = @objectId" : "p.class = 0 AND p.major_id = 0";
+        var tablePermissions = table ? " WHERE permission_name NOT IN (N'EXECUTE', N'RECEIVE')" : "";
         return $"""
             DECLARE @objectId int = {id};
 
@@ -31,7 +32,7 @@ internal sealed class SqlObjectPermissions(SqlConnection connection, ObjectPermi
             WHERE type IN ('S','U','G','R','A','E','X') AND name NOT IN (N'sys', N'INFORMATION_SCHEMA')
             ORDER BY name;
 
-            SELECT permission_name FROM sys.fn_builtin_permissions({QuoteUnicodeLiteral(target.SqlClass)}) ORDER BY permission_name;
+            SELECT permission_name FROM sys.fn_builtin_permissions({QuoteUnicodeLiteral(target.SqlClass)}){tablePermissions} ORDER BY permission_name;
 
             SELECT p.grantee_principal_id, p.permission_name, USER_NAME(p.grantor_principal_id), p.state, c.name
             FROM sys.database_permissions AS p

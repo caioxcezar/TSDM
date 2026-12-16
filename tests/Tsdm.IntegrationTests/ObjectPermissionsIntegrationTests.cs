@@ -55,6 +55,8 @@ public class ObjectPermissionsIntegrationTests
             Assert.Equal(["Id", "Notes"], tableSource.Columns);
             Assert.DoesNotContain(tableSource.Explicit, row => row.Permission.Name == "UPDATE");
             Assert.DoesNotContain("CONNECT", tableSource.Available);
+            Assert.DoesNotContain("EXECUTE", tableSource.Available);
+            Assert.DoesNotContain("RECEIVE", tableSource.Available);
             var tablePrincipal = Assert.Single(tableSource.Principals, principal => principal.Name == "permission_user");
             var effective = await tableSession.LoadEffectiveObjectPermissionsAsync(tablePrincipal, token);
             Assert.Contains(effective, row => row.Name == "SELECT" && row.Column == "Notes");
