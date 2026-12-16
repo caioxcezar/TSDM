@@ -179,6 +179,11 @@ Make Uppercase (Ctrl+Shift+U) and Make Lowercase (Ctrl+Shift+L) transform the se
 ### Selection and clipboard
 - Stream selection and column (box) selection (Shift+Alt+arrows or Alt+drag). Typing with a box
   selection inserts on every line.
+- Edit ▸ Multiple Carets adds the next occurrence or all occurrences of the selected text.
+  With no selection it starts from the SQL word at the caret. Matching is case-sensitive.
+  Separate carets in one editor pane share typing, paste and deletion. Each simultaneous edit
+  is one undo operation. Move Last Caret Down moves the newest caret one line down, and
+  rotation changes the primary caret in document order. Esc returns to a single caret.
 - Copy or Cut with no selection acts on the whole current line (option).
 - Drag and drop of selected text moves it, within an editor or between editors; with Ctrl held
   it copies (documented).
