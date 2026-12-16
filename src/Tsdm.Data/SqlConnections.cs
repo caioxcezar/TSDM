@@ -173,6 +173,10 @@ public static class SqlConnections
             ConnectionTimeoutSeconds = ConnectionProfile.NormalizeTimeout(parsed.ConnectTimeout),
             ExecutionTimeoutSeconds = ConnectionProfile.NormalizeTimeout(parsed.CommandTimeout),
             CustomName = identityChanged ? "" : currentProfile.CustomName,
+            // The connection string editor owns these keywords through AdditionalParameters.
+            AlwaysEncrypted = false,
+            AttestationProtocol = null,
+            AttestationUrl = "",
             AdditionalParameters = extra.ConnectionString
         };
         return true;
@@ -347,6 +351,22 @@ public static class SqlConnections
         if (authentication is ConnectionAuthentication.SqlLogin or ConnectionAuthentication.EntraPassword
             or ConnectionAuthentication.EntraServicePrincipal)
             options.Password = password;
+        if (profile.AlwaysEncrypted)
+        {
+            options.ColumnEncryptionSetting = SqlConnectionColumnEncryptionSetting.Enabled;
+            if (profile.AttestationProtocol is { } protocol)
+            {
+                options.AttestationProtocol = protocol switch
+                {
+                    EnclaveAttestationProtocol.HostGuardianService => SqlConnectionAttestationProtocol.HGS,
+                    EnclaveAttestationProtocol.AzureAttestation => SqlConnectionAttestationProtocol.AAS,
+                    EnclaveAttestationProtocol.None => SqlConnectionAttestationProtocol.None,
+                    _ => throw new ArgumentOutOfRangeException(nameof(profile))
+                };
+                if (protocol != EnclaveAttestationProtocol.None)
+                    options.EnclaveAttestationUrl = profile.AttestationUrl;
+            }
+        }
         ApplyAdditionalParameters(options, profile.AdditionalParameters);
         return options;
     }

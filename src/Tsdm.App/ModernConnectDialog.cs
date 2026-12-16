@@ -1241,6 +1241,9 @@ internal sealed class ModernConnectDialog : Window
             Database = database,
             CustomName = _customNameBox.Text?.Trim() ?? "",
             CustomColor = _selectedCustomColor,
+            AlwaysEncrypted = baseProfile?.AlwaysEncrypted ?? false,
+            AttestationProtocol = baseProfile?.AttestationProtocol,
+            AttestationUrl = baseProfile?.AttestationUrl ?? "",
             AdditionalParameters = baseProfile?.AdditionalParameters ?? ""
         };
         return _advancedProperties.ApplyTo(seed);

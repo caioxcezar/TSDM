@@ -718,6 +718,10 @@
     <value>Enable secure enclaves</value>
     <comment>Check box enabling secure enclaves on the Always Encrypted tab.</comment>
   </data>
+  <data name="ConnectionAlwaysEncryptedLearnMore" xml:space="preserve">
+    <value>Learn More</value>
+    <comment>Opens the driver documentation for Always Encrypted and secure enclaves.</comment>
+  </data>
   <data name="ConnectionGroupEnclaveAttestation" xml:space="preserve">
     <value>Enclave attestation</value>
     <comment>Group heading on the Always Encrypted tab.</comment>
