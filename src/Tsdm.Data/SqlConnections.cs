@@ -226,6 +226,20 @@ public static class SqlConnections
         CancellationToken cancellationToken = default, bool pooled = false)
         => OpenAsync(profile, password, KerberosTicketCaches.Default, cancellationToken, pooled);
 
+    /// <summary>Reads the database catalog visible to the login using a temporary connection (DLG-001 §9).</summary>
+    public static async Task<IReadOnlyList<string>> BrowseDatabasesAsync(
+        Func<CancellationToken, Task<SqlConnection>> openConnection, CancellationToken cancellationToken)
+    {
+        await using var connection = await openConnection(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT name FROM sys.databases ORDER BY name;";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var databases = new List<string>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            databases.Add(reader.GetString(0));
+        return databases;
+    }
+
     /// <summary>Opens a dedicated, non-pooled connection that SMO can reopen during scripting.</summary>
     public static Task<SqlConnection> OpenScriptingAsync(ConnectionProfile profile, string password,
         CancellationToken cancellationToken = default)

@@ -30,7 +30,9 @@ internal sealed class ConnectDialog : Window
         ConnectionHistory? history = null, IConnectionPasswordStore? passwordStore = null,
         SettingsStore? settings = null, IKerberosTicketCache? kerberosTicketCache = null,
         ConnectionProfile? initialProfile = null,
-        Func<ConnectionProfile, string, string, CancellationToken, Task>? changePassword = null)
+        Func<ConnectionProfile, string, string, CancellationToken, Task>? changePassword = null,
+        Func<ConnectionProfile, string, Func<EntraDeviceCode, Task>, CancellationToken, Task<IReadOnlyList<string>>>?
+            browseDatabases = null)
     {
         var ticketCache = kerberosTicketCache ?? KerberosTicketCaches.Default;
         changePassword ??= SqlConnections.ChangePasswordAsync;
@@ -543,39 +545,7 @@ internal sealed class ConnectDialog : Window
             sessionDatabases.Insert(0, normalized);
         }
 
-        databaseButton.Click += (_, _) => ShowDatabaseChoices();
-        databaseDropDown.Opened += (_, _) => Dispatcher.UIThread.Post(FocusDatabaseSelection, DispatcherPriority.Loaded);
-        connectToDatabase.GotFocus += (_, _) =>
-        {
-            if (string.Equals(connectToDatabase.Text, language["ConnectionDefaultValue"], StringComparison.OrdinalIgnoreCase))
-                connectToDatabase.SelectAll();
-        };
-        connectToDatabase.AddHandler(KeyDownEvent, (_, e) =>
-        {
-            if (e.Key == Key.F4 || (e.Key == Key.Down && e.KeyModifiers == KeyModifiers.Alt))
-            {
-                ShowDatabaseChoices();
-                e.Handled = true;
-            }
-        }, RoutingStrategies.Tunnel);
-        databaseChoices.AddHandler(KeyDownEvent, (_, e) =>
-        {
-            switch (e.Key)
-            {
-                case Key.Enter when databaseChoices.SelectedItem is ListBoxItem { Content: string chosen }:
-                    connectToDatabase.Text = chosen;
-                    CloseDatabaseChoices();
-                    break;
-                case Key.Escape:
-                case Key.F4:
-                    CloseDatabaseChoices();
-                    break;
-                default:
-                    return;
-            }
-            e.Handled = true;
-        }, RoutingStrategies.Tunnel);
-
+        const string browseDatabaseTag = "BrowseServer";
         void ShowDatabaseChoices()
         {
             if (databaseDropDown.IsOpen)
@@ -586,30 +556,40 @@ internal sealed class ConnectDialog : Window
 
             databaseChoices.Items.Clear();
             var defaultLabel = language["ConnectionDefaultValue"];
-            var choices = new List<string> { defaultLabel };
+            AddDatabaseChoice(defaultLabel);
+            if (browseDatabases != null)
+                AddDatabaseChoice(language["ConnectionBrowseServer"], browseDatabaseTag);
+
+            var current = connectToDatabase.Text?.Trim() ?? "";
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { defaultLabel };
+            var selectedIndex = 0;
             foreach (var name in sessionDatabases.Concat(history?.RecentDatabases ?? []))
             {
-                if (!choices.Contains(name, StringComparer.OrdinalIgnoreCase))
-                    choices.Add(name);
-            }
-            var current = connectToDatabase.Text?.Trim() ?? "";
-            var selectedIndex = 0;
-            for (var i = 0; i < choices.Count; i++)
-            {
-                var choice = choices[i];
-                if (string.Equals(choice, current, StringComparison.OrdinalIgnoreCase))
-                    selectedIndex = i;
-                var item = new ListBoxItem { Content = choice };
-                item.Tapped += (_, _) =>
-                {
-                    connectToDatabase.Text = choice;
-                    CloseDatabaseChoices();
-                };
-                databaseChoices.Items.Add(item);
+                if (!seen.Add(name))
+                    continue;
+                if (string.Equals(name, current, StringComparison.OrdinalIgnoreCase))
+                    selectedIndex = databaseChoices.Items.Count;
+                AddDatabaseChoice(name);
             }
             databaseChoices.SelectedIndex = selectedIndex;
             databaseDropDown.Width = connectToDatabase.Bounds.Width;
             databaseDropDown.IsOpen = true;
+
+            void AddDatabaseChoice(string caption, string? tag = null)
+            {
+                var item = new ListBoxItem { Content = caption, Tag = tag };
+                item.Tapped += async (_, _) => await PickDatabaseChoice(item);
+                databaseChoices.Items.Add(item);
+            }
+        }
+
+        async Task PickDatabaseChoice(ListBoxItem item)
+        {
+            CloseDatabaseChoices();
+            if (Equals(item.Tag, browseDatabaseTag))
+                await SubmitConnection(browse: true);
+            else
+                connectToDatabase.Text = (string)item.Content!;
         }
 
         void FocusDatabaseSelection()
@@ -1009,7 +989,42 @@ internal sealed class ConnectDialog : Window
         // declined prompt is not repeated while this dialog stays open; the error box alone reports later failures.
         var certificatePrompted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        connect.Click += async (_, _) =>
+        databaseButton.Click += (_, _) => ShowDatabaseChoices();
+        databaseDropDown.Opened += (_, _) => Dispatcher.UIThread.Post(FocusDatabaseSelection, DispatcherPriority.Loaded);
+        connectToDatabase.GotFocus += (_, _) =>
+        {
+            if (string.Equals(connectToDatabase.Text, language["ConnectionDefaultValue"], StringComparison.OrdinalIgnoreCase))
+                connectToDatabase.SelectAll();
+        };
+        connectToDatabase.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key == Key.F4 || (e.Key == Key.Down && e.KeyModifiers == KeyModifiers.Alt))
+            {
+                ShowDatabaseChoices();
+                e.Handled = true;
+            }
+        }, RoutingStrategies.Tunnel);
+        databaseChoices.AddHandler(KeyDownEvent, async (_, e) =>
+        {
+            switch (e.Key)
+            {
+                case Key.Enter when databaseChoices.SelectedItem is ListBoxItem item:
+                    e.Handled = true;
+                    await PickDatabaseChoice(item);
+                    return;
+                case Key.Escape:
+                case Key.F4:
+                    CloseDatabaseChoices();
+                    break;
+                default:
+                    return;
+            }
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel);
+
+        connect.Click += async (_, _) => await SubmitConnection(browse: false);
+
+        async Task SubmitConnection(bool browse)
         {
             if (attempt != null || !connect.IsEnabled || SelectedAuthentication() is not { } mode)
                 return;
@@ -1037,7 +1052,8 @@ internal sealed class ConnectDialog : Window
             var userName = LoginName(mode);
             var serverName = server.Text!.Trim();
             var databaseName = ConnectionProfile.NormalizeDatabase(connectToDatabase.Text, language["ConnectionDefaultValue"]);
-            RememberTypedDatabase(databaseName);
+            if (!browse)
+                RememberTypedDatabase(databaseName);
             var defaults = recalled != null && string.Equals(recalled.Server, serverName, StringComparison.OrdinalIgnoreCase)
                 ? recalled : new ConnectionProfile(serverName, "");
             var profile = defaults with
@@ -1048,7 +1064,7 @@ internal sealed class ConnectDialog : Window
                 Encryption = SelectedEncryption(),
                 TrustServerCertificate = trust.IsChecked == true,
                 HostNameInCertificate = host.IsEnabled ? host.Text?.Trim() ?? "" : "",
-                Database = databaseName,
+                Database = browse ? "" : databaseName,
                 NetworkProtocol = SelectedNetworkProtocol(),
                 PacketSize = ReadInteger(packetSize, ConnectionProfile.DefaultPacketSize,
                     ConnectionProfile.MinimumPacketSize, ConnectionProfile.MaximumPacketSize),
@@ -1059,6 +1075,9 @@ internal sealed class ConnectDialog : Window
                 CustomColor = useCustomColor.IsChecked == true ? selectedCustomColor : null,
                 AdditionalParameters = additionalText
             };
+            if (browse && !await BrowseDatabaseDialog.ConfirmAsync(this, language, serverName))
+                return;
+
             var submittedPassword = AcceptsPassword(mode) ? password.Text ?? "" : "";
             var rememberPassword = remember.IsChecked == true;
             var submittedKey = CurrentPasswordKey();
@@ -1090,14 +1109,14 @@ internal sealed class ConnectDialog : Window
                     }
                     profile = profile with { Login = status.Principal ?? "" };
                 }
-                var persistPassword = passwordStore is not null && submittedKey.HasValue &&
+                var persistPassword = !browse && passwordStore is not null && submittedKey.HasValue &&
                     await (keyringAvailability ??= passwordStore.IsAvailableAsync()).WaitAsync(cancellation.Token);
                 cancellation.Token.ThrowIfCancellationRequested();
                 connected = await TryOpen(profile, allowTrustPrompt: true, persistPassword);
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {
-                focusAfterAttempt = server;
+                focusAfterAttempt = browse ? connectToDatabase : server;
             }
             finally
             {
@@ -1141,6 +1160,21 @@ internal sealed class ConnectDialog : Window
             {
                 try
                 {
+                    if (browse)
+                    {
+                        var databases = await browseDatabases!(candidate, submittedPassword, ShowDeviceCode, cancellation.Token);
+                        cancellation.Token.ThrowIfCancellationRequested();
+                        if (IsVisible)
+                        {
+                            SetBusy(false);
+                            focusAfterAttempt = connectToDatabase;
+                            var selected = await BrowseDatabaseDialog.PickAsync(this, language, candidate.Server, databases);
+                            if (selected != null)
+                                connectToDatabase.Text = selected;
+                        }
+                        return false;
+                    }
+
                     var opened = await openConnection(candidate, submittedPassword,
                         ShowDeviceCode, cancellation.Token);
                     if (!opened || cancellation.IsCancellationRequested || !IsVisible)
@@ -1165,7 +1199,7 @@ internal sealed class ConnectDialog : Window
                     history?.Record(candidate);
                     return true;
                 }
-                catch (PasswordChangeRequiredException error) when (candidate.Authentication == ConnectionAuthentication.SqlLogin)
+                catch (PasswordChangeRequiredException error) when (!browse && candidate.Authentication == ConnectionAuthentication.SqlLogin)
                 {
                     if (cancellation.IsCancellationRequested || !IsVisible)
                         return false;
@@ -1267,7 +1301,7 @@ internal sealed class ConnectDialog : Window
                         deviceCode.IsVisible = true;
                     }
                 });
-        };
+        }
 
         Task<bool> ConfirmCertificateTrust(string serverName, string providerMessage)
         {

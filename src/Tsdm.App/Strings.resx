@@ -618,6 +618,22 @@
     <value>Connection Security</value>
     <comment>Group heading above encryption and certificate controls on the Login tab.</comment>
   </data>
+  <data name="ConnectionBrowseServer" xml:space="preserve">
+    <value>&lt;Browse server...&gt;</value>
+    <comment>Special entry in the editable Connect to database drop-down.</comment>
+  </data>
+  <data name="ConnectionBrowseDatabaseTitle" xml:space="preserve">
+    <value>Browse Server for Database</value>
+    <comment>Title of the database browsing confirmation and picker.</comment>
+  </data>
+  <data name="ConnectionBrowseDatabaseConfirm" xml:space="preserve">
+    <value>Connect to {0} to browse its databases?</value>
+    <comment>Confirmation shown before opening the temporary connection. {0} is the server name.</comment>
+  </data>
+  <data name="ConnectionBrowseDatabaseEmpty" xml:space="preserve">
+    <value>No databases are visible to this login.</value>
+    <comment>Shown in the database picker when the server catalog returned no rows.</comment>
+  </data>
   <data name="ConnectionDatabasePrompt" xml:space="preserve">
     <value>Type or select the name of the database for the connection.</value>
     <comment>Prompt above the Connect to database field on the Connection Properties tab.</comment>

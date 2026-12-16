@@ -4665,7 +4665,9 @@ public sealed class MainWindow : Window
                 ? new ModernConnectDialog(language, openConnection, history: history, passwordStore: PasswordStore,
                     settings: dialogSettings ?? optionsSettings, kerberosTicketCache: KerberosTicketCache, initialProfile: initialProfile)
                 : new ConnectDialog(language, openConnection, history: history, passwordStore: PasswordStore,
-                    settings: dialogSettings, kerberosTicketCache: KerberosTicketCache, initialProfile: initialProfile);
+                    settings: dialogSettings, kerberosTicketCache: KerberosTicketCache, initialProfile: initialProfile,
+                    browseDatabases: (profile, password, showDeviceCode, token) =>
+                        SqlConnections.BrowseDatabasesAsync(Opener(profile, password, showDeviceCode), token));
         }
     }
 
