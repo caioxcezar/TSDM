@@ -9,7 +9,7 @@ using Tsdm.Data;
 namespace Tsdm.App;
 
 /// <summary>Document controller for a Table Designer tab (DLG-008 §4, §6, §7).</summary>
-internal sealed class TableDesignerDocument
+internal sealed partial class TableDesignerDocument
 {
     private readonly Window _owner;
     private readonly Localizer _language;
@@ -21,7 +21,6 @@ internal sealed class TableDesignerDocument
     private readonly Action<TableDesignerModel>? _onTableCreated;
     private Action _refreshCommands = () => { };
     private bool _closed;
-    private bool _editingRelationships;
     private bool _validationFailed;
 
     internal static readonly AttachedProperty<TableDesignerDocument?> StateProperty =
@@ -66,6 +65,7 @@ internal sealed class TableDesignerDocument
         _model.PropertyChanged += OnModelPropertyChanged;
         _model.ModifiedChanged += OnModifiedChanged;
         _view.ValidationFailed += OnValidationFailed;
+        RegisterRelationshipCommands(commands);
 
         commands.Register("InsertColumn", () =>
         {
@@ -78,50 +78,12 @@ internal sealed class TableDesignerDocument
             _refreshCommands();
         }, () => CanEdit && _model.CanDeleteSelectedColumns());
         commands.Register("PrimaryKey", async () => await TogglePrimaryKeyAsync(), () => CanEdit && _model.CanTogglePrimaryKey());
-        commands.Register("Relationships", async () => await OpenRelationshipsAsync(), () => CanEdit);
         commands.Register("SaveDocument", async () => await SaveAsync(), () => CanSave);
     }
 
-    private bool CanEdit => !_closed && !IsSaving && !_editingRelationships && !_model.IsReadOnly;
+    private bool CanEdit => !_closed && !IsSaving && !_model.IsReadOnly;
 
     internal bool CanSave => CanEdit;
-
-    internal async Task OpenRelationshipsAsync(bool addNew = false)
-    {
-        if (!CanEdit)
-            return;
-        _validationFailed = false;
-        _view.CommitFocusedEditor();
-        if (_validationFailed)
-            return;
-
-        _editingRelationships = true;
-        _refreshCommands();
-        try
-        {
-            await using var session = await OpenSessionAsync();
-            var tables = await session.LoadRelationshipTablesAsync();
-            var source = _model.IsNewTable ? null : await session.LoadRecreationSourceAsync(_model.SchemaName, _model.TableName)
-                ?? throw new InvalidOperationException(_language.Format("TableDesignerTableUnavailable", _model.TableName));
-            if (_closed)
-                return;
-
-            var dialog = new TableDesignerRelationshipsDialog(_language, _model, tables, source, addNew);
-            await dialog.ShowDialog(_owner);
-            _model.SetRelationshipChanges(dialog.Changes, source?.ExtendedProperties ?? []);
-        }
-        catch (Exception error) when (error is not OutOfMemoryException)
-        {
-            if (!_closed)
-                await new ErrorDialog(_language["TableDesignerRelationshipsTitle"], _language["TableDesignerRelationshipsLoadFailed"],
-                    OperationErrors.Capture(error)).ShowDialog(_owner);
-        }
-        finally
-        {
-            _editingRelationships = false;
-            _refreshCommands();
-        }
-    }
 
     /// <summary>Set Primary Key / Remove Primary Key (DLG-008 §6 item 1, §7 Save option 6, §11 #5).</summary>
     internal async Task TogglePrimaryKeyAsync()
@@ -140,7 +102,7 @@ internal sealed class TableDesignerDocument
     /// <summary>Applies a new or existing table's design in a single transaction (DLG-008 §7).</summary>
     internal async Task<bool> SaveAsync()
     {
-        if (!CanSave)
+        if (!CanSave || _editingRelationships)
             return false;
 
         _validationFailed = false;
