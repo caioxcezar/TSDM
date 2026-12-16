@@ -19,10 +19,10 @@ public static partial class TableDesignerScript
 
         var table = QualifiedName(model);
         var batches = new List<string>();
-        DropEditedIndexesAndChecks(model, batches);
         if (!model.HasEditedPrimaryKey && baseline.PrimaryKeyChanged && baseline.PrimaryKeyName is { } key)
             batches.Add($"ALTER TABLE {table} DROP CONSTRAINT {Identifier(key)}\n");
 
+        DropEditedIndexesAndChecks(model, batches);
         foreach (var row in baseline.ColumnOrder)
         {
             var original = baseline.Columns[row];

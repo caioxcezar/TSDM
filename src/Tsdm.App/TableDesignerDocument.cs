@@ -9,7 +9,7 @@ using Tsdm.Data;
 namespace Tsdm.App;
 
 /// <summary>Document controller for a Table Designer tab (DLG-008 §4, §6, §7).</summary>
-internal sealed class TableDesignerDocument
+internal sealed partial class TableDesignerDocument
 {
     private readonly Window _owner;
     private readonly Localizer _language;
@@ -22,7 +22,6 @@ internal sealed class TableDesignerDocument
     private Action _refreshCommands = () => { };
     private bool _closed;
     private bool _validationFailed;
-    private bool _editingDefinitions;
 
     internal static readonly AttachedProperty<TableDesignerDocument?> StateProperty =
         AvaloniaProperty.RegisterAttached<TableDesignerDocument, Document, TableDesignerDocument?>("State");
@@ -67,8 +66,7 @@ internal sealed class TableDesignerDocument
         _model.ModifiedChanged += OnModifiedChanged;
         _view.ValidationFailed += OnValidationFailed;
 
-        commands.Register("IndexesKeys", async () => await OpenDefinitionsAsync(openIndexes: true), () => CanEdit);
-        commands.Register("CheckConstraints", async () => await OpenDefinitionsAsync(openIndexes: false), () => CanEdit);
+        RegisterDefinitionCommands(commands);
         commands.Register("InsertColumn", () =>
         {
             _view.InsertColumnAtActiveRow();
@@ -83,7 +81,7 @@ internal sealed class TableDesignerDocument
         commands.Register("SaveDocument", async () => await SaveAsync(), () => CanSave);
     }
 
-    private bool CanEdit => !_closed && !IsSaving && !_model.IsReadOnly && !_editingDefinitions;
+    private bool CanEdit => !_closed && !IsSaving && !_model.IsReadOnly;
 
     internal bool CanSave => CanEdit;
 
@@ -99,56 +97,6 @@ internal sealed class TableDesignerDocument
             return;
         _model.TogglePrimaryKey();
         _refreshCommands();
-    }
-
-    internal async Task OpenDefinitionsAsync(bool openIndexes, bool addNewCheck = false)
-    {
-        if (!CanEdit)
-            return;
-        _validationFailed = false;
-        _view.CommitFocusedEditor();
-        if (_validationFailed)
-            return;
-        _editingDefinitions = true;
-        _refreshCommands();
-        try
-        {
-            TableDesignerRecreationSource? source = null;
-            if (!_model.IsNewTable)
-            {
-                await using var session = await OpenSessionAsync();
-                source = await session.LoadRecreationSourceAsync(_model.SchemaName, _model.TableName)
-                    ?? throw new InvalidOperationException(_language.Format("TableDesignerTableUnavailable", _model.TableName));
-            }
-
-            if (_closed)
-                return;
-            if (openIndexes)
-            {
-                var indexes = TableDesignerIndexAndCheckDialogs.Indexes(_language, _model, source);
-                await indexes.ShowDialog(_owner);
-                _model.SetIndexChanges(indexes.Changes.Select(change =>
-                    new TableDesignerIndexChange(change.Original, change.Draft)).ToArray(), source?.ExtendedProperties ?? []);
-            }
-            else
-            {
-                var checks = TableDesignerIndexAndCheckDialogs.Checks(_language, _model, source, addNewCheck);
-                await checks.ShowDialog(_owner);
-                _model.SetCheckChanges(checks.Changes.Select(change =>
-                    new TableDesignerCheckChange(change.Original, change.Draft)).ToArray(), source?.ExtendedProperties ?? []);
-            }
-        }
-        catch (Exception error) when (error is not OutOfMemoryException)
-        {
-            if (!_closed)
-                await new ErrorDialog(_language[openIndexes ? "DesignerIndexesTitle" : "DesignerChecksTitle"],
-                    _language["DesignerDefinitionLoadFailed"], OperationErrors.Capture(error)).ShowDialog(_owner);
-        }
-        finally
-        {
-            _editingDefinitions = false;
-            _refreshCommands();
-        }
     }
 
     /// <summary>Applies a new or existing table's design in a single transaction (DLG-008 §7).</summary>
@@ -182,15 +130,15 @@ internal sealed class TableDesignerDocument
         _refreshCommands();
         try
         {
-            if (!_model.HasNamedColumns)
-            {
-                await ShowErrorAsync(_language["TableDesignerNoColumns"], []);
-                return false;
-            }
-
             if (_model.HasMissingIndexColumns)
             {
                 await ShowErrorAsync(_language["DesignerIndexMissingColumn"], []);
+                return false;
+            }
+
+            if (!_model.HasNamedColumns)
+            {
+                await ShowErrorAsync(_language["TableDesignerNoColumns"], []);
                 return false;
             }
 

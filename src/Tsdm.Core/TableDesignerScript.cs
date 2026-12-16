@@ -114,13 +114,13 @@ public static partial class TableDesignerScript
         var batches = new List<string> { CreateTable(model) };
         if (!model.HasEditedPrimaryKey && AddPrimaryKey(model) is { } primaryKey)
             batches.Add(primaryKey);
+        AddEditedIndexesAndChecks(model, batches);
         foreach (var column in model.DefinedColumns)
         {
             if (column.ColumnName.Length > 0 && column.Description.Length > 0)
                 batches.Add(AddColumnDescription(model, column));
         }
 
-        AddEditedIndexesAndChecks(model, batches);
         return batches;
     }
 

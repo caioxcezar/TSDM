@@ -653,8 +653,8 @@ public sealed partial class TableDesignerModel : INotifyPropertyChanged
             TableName = tableName;
         Baseline ??= new TableDesignerBaseline(this);
         Baseline.AcceptChanges(defaultConstraints);
-        AcceptIndexAndCheckChanges();
         IsNewTable = false;
+        AcceptIndexAndCheckChanges();
         IsModified = false;
     }
 
