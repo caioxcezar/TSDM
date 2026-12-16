@@ -112,7 +112,7 @@ public static partial class TableDesignerScript
     {
         ArgumentNullException.ThrowIfNull(model);
         var batches = new List<string> { CreateTable(model) };
-        if (AddPrimaryKey(model) is { } primaryKey)
+        if (!model.HasEditedPrimaryKey && AddPrimaryKey(model) is { } primaryKey)
             batches.Add(primaryKey);
         foreach (var column in model.DefinedColumns)
         {
@@ -120,6 +120,7 @@ public static partial class TableDesignerScript
                 batches.Add(AddColumnDescription(model, column));
         }
 
+        AddEditedIndexesAndChecks(model, batches);
         return batches;
     }
 

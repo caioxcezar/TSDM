@@ -33,7 +33,9 @@ public sealed record TableDesignerIndexDefinition(
     bool AllowPageLocks = true,
     bool IsDisabled = false,
     string? DataSpace = null,
-    string Compression = TableDesignerRecreationSource.NoCompression);
+    string Compression = TableDesignerRecreationSource.NoCompression,
+    bool StatisticsNoRecompute = false,
+    string Description = "");
 
 /// <summary>A check constraint on the table, with its stored definition.</summary>
 public sealed record TableDesignerCheckConstraint(
@@ -41,7 +43,8 @@ public sealed record TableDesignerCheckConstraint(
     string Definition,
     bool IsDisabled = false,
     bool IsNotTrusted = false,
-    bool IsNotForReplication = false);
+    bool IsNotForReplication = false,
+    string Description = "");
 
 /// <summary>A foreign key on the table or one that references it.</summary>
 public sealed record TableDesignerForeignKey(

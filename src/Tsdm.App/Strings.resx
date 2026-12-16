@@ -2118,6 +2118,158 @@
     <value>Spatial Indexes...</value>
     <comment>Main menu label.</comment>
   </data>
+  <data name="DesignerIndexesTitle" xml:space="preserve">
+    <value>Indexes/Keys</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerIndexesSelected" xml:space="preserve">
+    <value>Selected Primary/Unique Key or Index:</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerIndexesEditing" xml:space="preserve">
+    <value>Editing properties for a primary key, unique key, or index.</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerChecksTitle" xml:space="preserve">
+    <value>Check Constraints</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerChecksSelected" xml:space="preserve">
+    <value>Selected Check Constraint:</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerChecksEditing" xml:space="preserve">
+    <value>Editing properties for a check constraint.</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerDefinitionName" xml:space="preserve">
+    <value>(Name)</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerDefinitionDescription" xml:space="preserve">
+    <value>Description</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerDefinitionInvalid" xml:space="preserve">
+    <value>Enter a unique name and complete the definition before continuing.</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerDefinitionAdd" xml:space="preserve">
+    <value>Add</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerDefinitionDelete" xml:space="preserve">
+    <value>Delete</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerDefinitionClose" xml:space="preserve">
+    <value>Close</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerDefinitionLoadFailed" xml:space="preserve">
+    <value>Unable to load definitions for this table.</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerIndexMissingColumn" xml:space="preserve">
+    <value>A pending index or key uses a deleted column. Edit or remove the definition before saving.</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerIndexType" xml:space="preserve">
+    <value>Type</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerIndex" xml:space="preserve">
+    <value>Index</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerUniqueKey" xml:space="preserve">
+    <value>Unique Key</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerPrimaryKey" xml:space="preserve">
+    <value>Primary Key</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerIndexUnique" xml:space="preserve">
+    <value>Is Unique</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerIndexClustered" xml:space="preserve">
+    <value>Create As Clustered</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerIndexDataSpace" xml:space="preserve">
+    <value>Filegroup</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerIndexFillFactor" xml:space="preserve">
+    <value>Fill Factor</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerIndexPad" xml:space="preserve">
+    <value>Pad Index</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerIndexIgnoreDuplicates" xml:space="preserve">
+    <value>Ignore Duplicate Keys</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerIndexDisabled" xml:space="preserve">
+    <value>Is Disabled</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerIndexRecompute" xml:space="preserve">
+    <value>Re-compute Statistics</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerIndexFilter" xml:space="preserve">
+    <value>Filter</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerIndexColumns" xml:space="preserve">
+    <value>Columns and Included Columns</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerIndexColumn" xml:space="preserve">
+    <value>Column</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerIndexOrder" xml:space="preserve">
+    <value>Column order</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerIndexAscending" xml:space="preserve">
+    <value>Ascending</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerIndexDescending" xml:space="preserve">
+    <value>Descending</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerIndexIncluded" xml:space="preserve">
+    <value>Included</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerIndexAddColumn" xml:space="preserve">
+    <value>Add Column</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerCheckExpression" xml:space="preserve">
+    <value>Expression</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerCheckExisting" xml:space="preserve">
+    <value>Check Existing Data On Creation Or Re-Enabling</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerCheckEnforce" xml:space="preserve">
+    <value>Enforce For INSERTs And UPDATEs</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
+  <data name="DesignerCheckReplicate" xml:space="preserve">
+    <value>Enforce For Replication</value>
+    <comment>Table Designer indexes and check constraints dialogs (DLG-008 §6).</comment>
+  </data>
   <data name="GenerateChangeScript" xml:space="preserve">
     <value>Generate Change Script...</value>
     <comment>Main menu label.</comment>

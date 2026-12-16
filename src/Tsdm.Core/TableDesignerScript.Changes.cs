@@ -19,7 +19,8 @@ public static partial class TableDesignerScript
 
         var table = QualifiedName(model);
         var batches = new List<string>();
-        if (baseline.PrimaryKeyChanged && baseline.PrimaryKeyName is { } key)
+        DropEditedIndexesAndChecks(model, batches);
+        if (!model.HasEditedPrimaryKey && baseline.PrimaryKeyChanged && baseline.PrimaryKeyName is { } key)
             batches.Add($"ALTER TABLE {table} DROP CONSTRAINT {Identifier(key)}\n");
 
         foreach (var row in baseline.ColumnOrder)
@@ -62,9 +63,10 @@ public static partial class TableDesignerScript
         foreach (var row in appended)
             batches.Add($"ALTER TABLE {table} ADD {ColumnDefinitionWithDefault(row, defaultConstraint: null)}\n");
 
-        if (baseline.PrimaryKeyChanged && AddPrimaryKey(model) is { } newKey)
+        if (!model.HasEditedPrimaryKey && baseline.PrimaryKeyChanged && AddPrimaryKey(model) is { } newKey)
             batches.Add(newKey);
 
+        AddEditedIndexesAndChecks(model, batches);
         AddDescriptionChanges(model, draft, baseline, batches);
         return new(batches);
     }

@@ -51,11 +51,11 @@ internal sealed class TableDesignerBaseline(TableDesignerModel model)
 
     internal void AcceptChanges(IReadOnlyDictionary<string, string>? defaultConstraints)
     {
-        if (PrimaryKeyChanged)
+        if (PrimaryKeyChanged || model.HasEditedPrimaryKey)
         {
             PrimaryKeyName = model.PrimaryKeyColumns.Count == 0
                 ? null
-                : TableDesignerScript.PrimaryKeyConstraintName(model.TableName);
+                : model.EditedPrimaryKey?.Name ?? TableDesignerScript.PrimaryKeyConstraintName(model.TableName);
             _keyColumns = model.PrimaryKeyColumns.ToHashSet();
         }
 
