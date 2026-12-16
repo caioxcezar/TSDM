@@ -100,9 +100,11 @@ public static partial class TableDesignerScript
             if (change.Original is not { } original ||
                 (original.IsPrimaryKey && model.Baseline?.PrimaryKeyName != original.Name))
                 continue;
-            batches.Add(original.IsPrimaryKey || original.IsUniqueConstraint
+            var drop = original.IsPrimaryKey || original.IsUniqueConstraint
                 ? $"ALTER TABLE {table} DROP CONSTRAINT {Identifier(original.Name)}\n"
-                : $"DROP INDEX {Identifier(original.Name)} ON {table}\n");
+                : $"DROP INDEX {Identifier(original.Name)} ON {table}\n";
+            if (!batches.Contains(drop, StringComparer.Ordinal))
+                batches.Add(drop);
         }
 
         foreach (var change in model.CheckChanges)
