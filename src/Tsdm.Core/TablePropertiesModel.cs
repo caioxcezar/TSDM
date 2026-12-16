@@ -88,7 +88,7 @@ public sealed class TablePropertiesApplyStep(string batch, Action? commit = null
 }
 
 /// <summary>Dedicated database session for the Table Properties task dialog (DLG-006 §7, §9).</summary>
-public interface ITablePropertiesSession : IAsyncDisposable
+public interface ITablePropertiesSession : IAsyncDisposable, IObjectPermissionsSession
 {
     Task<TableGeneralProperties> LoadGeneralAsync(CancellationToken cancellationToken = default);
 

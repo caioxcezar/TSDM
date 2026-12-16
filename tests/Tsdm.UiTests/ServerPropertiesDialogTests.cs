@@ -28,6 +28,20 @@ public class ServerPropertiesDialogTests
         IsClustered: false,
         IsHadrEnabled: false);
 
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task D40_ServerPermissionsUsesLoginsAndServerPermissionNames(bool dark)
+    {
+        using var harness = new MainWindowHarness(canAlter: true);
+        harness.Session.Permissions = ObjectPermissionsUiChecks.Sample(ObjectPermissionKind.Server);
+        var dialog = await harness.OpenDialogAsync();
+        await ObjectPermissionsUiChecks.SelectAsync(dialog, ServerPropertiesDialog.PermissionsPageIndex);
+        ObjectPermissionsUiChecks.VerifyExplicit(dialog, "VIEW SERVER STATE");
+        ObjectPermissionsUiChecks.Capture(dialog, "server", dark);
+        dialog.Close();
+    }
+
     [AvaloniaFact]
     public async Task DLG003_1_ServerPropertiesContextMenuOpensServerPropertiesOnGeneralPage()
     {
@@ -724,6 +738,9 @@ public class ServerPropertiesDialogTests
     private sealed class FakeServerPropertiesSession(ServerGeneralProperties general) : IServerPropertiesSession
     {
         public ServerConfigurationSnapshot Configuration { get; set; } = SampleConfiguration();
+
+        public ObjectPermissionSnapshot Permissions { get; set; } = ObjectPermissionSnapshot.Empty;
+        public Task<ObjectPermissionSnapshot> LoadObjectPermissionsAsync(CancellationToken token) => Task.FromResult(Permissions);
 
         public List<string> AppliedBatches { get; } = [];
 

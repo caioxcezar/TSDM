@@ -45,25 +45,31 @@ internal static class TablePropertiesDialog
         var storagePage = new TablePropertiesStoragePage(language, settings);
         var extendedPropertiesPage = new TablePropertiesExtendedPropertiesPage(language, extendedPropertiesModel);
 
-        var permissionsPlaceholder = CreatePlaceholderPage(language, "TablePropertiesPermissionsPlaceholder");
+        var permissions = new ObjectPermissionsModel();
+        var permissionsPage = new ObjectPermissionsPage<ITablePropertiesSession>(language, permissions, ObjectPermissionKind.Table, tableName);
 
         var workflow = new TaskDialogWorkflow<ITablePropertiesSession>(
             open: openSession,
-            apply: (session, progress, cancellationToken) =>
-                TablePropertiesModel.ApplyAsync(
+            apply: async (session, progress, cancellationToken) =>
+            {
+                await TablePropertiesModel.ApplyAsync(
                     session,
                     generalModel,
                     changeTrackingModel,
                     extendedPropertiesModel,
                     progress,
-                    cancellationToken),
-            hasChanges: () => generalModel.HasChanges || changeTrackingModel.HasChanges || extendedPropertiesModel.HasChanges,
+                    cancellationToken);
+                await permissions.ApplyAsync(session, cancellationToken);
+            },
+            hasChanges: () => generalModel.HasChanges || changeTrackingModel.HasChanges ||
+                extendedPropertiesModel.HasChanges || permissions.HasChanges,
             refresh: onApplied,
             script: (_, cancellationToken) =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var batches = TablePropertiesModel.BuildBatches(generalModel, changeTrackingModel, extendedPropertiesModel);
-                return Task.FromResult(TablePropertiesModel.FormatScript(batches));
+                return Task.FromResult(ObjectPermissionsPage<ITablePropertiesSession>.CombineScript(
+                    TablePropertiesModel.FormatScript(batches), permissions.BuildScript(language["LoginPermissionCascadeWarning"])));
             });
 
         var pages = new TaskDialogPage<ITablePropertiesSession>[]
@@ -79,8 +85,11 @@ internal static class TablePropertiesDialog
                 HelpUri: GeneralHelpUri),
             new(
                 Title: language["TablePropertiesPagePermissions"],
-                Content: permissionsPlaceholder,
-                HelpUri: GeneralHelpUri),
+                Content: permissionsPage,
+                Load: permissionsPage.LoadAsync,
+                HelpUri: GeneralHelpUri,
+                LoadOnAccept: false,
+                SetCanAlter: permissionsPage.SetCanAlter),
             new(
                 Title: language["TablePropertiesPageChangeTracking"],
                 Content: changeTrackingPage,
@@ -134,7 +143,14 @@ internal static class TablePropertiesDialog
 
             return null;
         };
-        window.ConfirmApplyAsync = () => ConfirmChangeTrackingResetAsync(window, language, changeTrackingModel);
+        permissionsPage.RunPageAction = window.RunPageActionAsync;
+        window.ConfirmApplyAsync = async () => await ConfirmChangeTrackingResetAsync(window, language, changeTrackingModel)
+            && await permissionsPage.ConfirmApplyAsync(window);
+        window.AfterIncompleteApplyAsync = () =>
+        {
+            permissionsPage.RefreshExplicit();
+            return Task.CompletedTask;
+        };
         return window;
     }
 
@@ -165,17 +181,7 @@ internal static class TablePropertiesDialog
         return dialog.ShowDialog<bool>(owner);
     }
 
-    private static TextBlock CreatePlaceholderPage(Localizer language, string resourceKey)
-    {
-        var text = new TextBlock
-        {
-            Name = resourceKey,
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(4)
-        };
-        text.Bind(TextBlock.TextProperty, LocExtension.Bind(language, resourceKey));
-        return text;
-    }
+
 }
 
 /// <summary>General page content for the Table Properties task dialog (DLG-006 §4, §5).</summary>

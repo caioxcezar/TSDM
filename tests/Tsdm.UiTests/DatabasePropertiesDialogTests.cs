@@ -161,6 +161,21 @@ public class DatabasePropertiesDialogTests
         CollationName: "SQL_Latin1_General_CP1_CI_AS",
         Properties: properties ?? [new("MS_Description", "Sales OLTP database")]);
 
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task D40_DatabasePermissionsUsesDatabaseUsersAndShowsServerLink(bool dark)
+    {
+        using var harness = new MainWindowHarness(SampleOnlineGeneral, CreateSampleFiles(), canAlter: true);
+        harness.Session.Permissions = ObjectPermissionsUiChecks.Sample(ObjectPermissionKind.Database);
+        var dialog = await harness.OpenDialogAsync();
+        await ObjectPermissionsUiChecks.SelectAsync(dialog, 5);
+        ObjectPermissionsUiChecks.VerifyExplicit(dialog, "VIEW DEFINITION");
+        Assert.NotNull(Find<HyperlinkButton>(dialog, "ViewServerPermissions"));
+        ObjectPermissionsUiChecks.Capture(dialog, "database", dark);
+        dialog.Close();
+    }
+
     [AvaloniaFact]
     public async Task DLG004_1_DatabasePropertiesContextMenuOpensOnGeneralWithReadOnlyRows()
     {
@@ -396,8 +411,9 @@ public class DatabasePropertiesDialogTests
             }
             else
             {
-                var content = Assert.IsType<TextBlock>(Find<ContentControl>(dialog, "TaskPageContent").Content);
-                Assert.Equal("Not available while the database is offline.", content.Text);
+                var content = Assert.IsAssignableFrom<Control>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+                var notice = content as TextBlock ?? Find<TextBlock>(content, "ObjectPermissionOfflineMessage");
+                Assert.Equal("Not available while the database is offline.", notice.Text);
             }
         }
 
@@ -836,6 +852,9 @@ public class DatabasePropertiesDialogTests
         DatabaseOptionsSnapshot options,
         DatabaseExtendedPropertiesSnapshot extendedProperties) : IDatabasePropertiesSession
     {
+        public ObjectPermissionSnapshot Permissions { get; set; } = ObjectPermissionSnapshot.Empty;
+        public Task<ObjectPermissionSnapshot> LoadObjectPermissionsAsync(CancellationToken token) => Task.FromResult(Permissions);
+
         public int LoadFilesCalls { get; private set; }
         public int LoadFilegroupsCalls { get; private set; }
         public int LoadOptionsCalls { get; private set; }

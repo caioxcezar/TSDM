@@ -18,7 +18,7 @@ public sealed record ServerGeneralProperties(
     bool IsHadrEnabled);
 
 /// <summary>Dedicated database session for the Server Properties task dialog (DLG-003 §7, §9).</summary>
-public interface IServerPropertiesSession : IAsyncDisposable
+public interface IServerPropertiesSession : IAsyncDisposable, IObjectPermissionsSession
 {
     Task<ServerGeneralProperties> LoadGeneralAsync(CancellationToken cancellationToken = default);
 

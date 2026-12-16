@@ -12,6 +12,7 @@ namespace Tsdm.App;
 /// <summary>Builds the Server Properties task dialog (DLG-003) on top of <see cref="TaskDialogWindow{TSession}"/>.</summary>
 internal static class ServerPropertiesDialog
 {
+    internal const int PermissionsPageIndex = 7;
     private static readonly Uri ServerPropertiesHelpUri =
         new("https://learn.microsoft.com/ssms/server-properties/server-properties-window");
 
@@ -49,6 +50,8 @@ internal static class ServerPropertiesDialog
         ArgumentNullException.ThrowIfNull(language);
         ArgumentNullException.ThrowIfNull(openSession);
 
+        var permissions = new ObjectPermissionsModel();
+        var permissionsPage = new ObjectPermissionsPage<IServerPropertiesSession>(language, permissions, ObjectPermissionKind.Server, server);
         var generalPage = new ServerPropertiesGeneralPage(language, settings);
         var configuration = new ServerConfigurationModel();
         var memoryPage = ServerConfigurationPage.CreateMemory(language, configuration);
@@ -64,11 +67,16 @@ internal static class ServerPropertiesDialog
             apply: async (session, progress, cancellationToken) =>
             {
                 if (configuration.BuildScript(includeSecrets: true) is not { } batch)
+                {
+                    await permissions.ApplyAsync(session, cancellationToken);
+                    progress.Report(100);
                     return;
+                }
                 progress.Report(10);
                 if (!configuration.ChangesStartupSecurity)
                 {
                     await session.ApplyAsync(batch, cancellationToken);
+                    await permissions.ApplyAsync(session, cancellationToken);
                     progress.Report(100);
                     return;
                 }
@@ -91,13 +99,15 @@ internal static class ServerPropertiesDialog
                     throw new InvalidOperationException(language["ServerPropertiesSecurityNotKept"], failure);
                 if (failure is not null)
                     System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
+                await permissions.ApplyAsync(session, cancellationToken);
                 progress.Report(100);
             },
-            hasChanges: () => configuration.HasChanges,
+            hasChanges: () => configuration.HasChanges || permissions.HasChanges,
             script: (_, cancellationToken) =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                return Task.FromResult(configuration.BuildScript());
+                return Task.FromResult(ObjectPermissionsPage<IServerPropertiesSession>.CombineScript(configuration.BuildScript(),
+                    permissions.BuildScript(language["LoginPermissionCascadeWarning"])));
             });
 
         async Task LoadConfigurationAsync(IServerPropertiesSession session, ServerConfigurationPage page,
@@ -160,8 +170,11 @@ internal static class ServerPropertiesDialog
                 HelpUri: AdvancedHelpUri),
             new(
                 Title: language["ServerPropertiesPagePermissions"],
-                Content: CreatePlaceholderPage(language, "ServerPropertiesPermissionsPlaceholder"),
-                HelpUri: PermissionsHelpUri)
+                Content: permissionsPage,
+                Load: permissionsPage.LoadAsync,
+                HelpUri: PermissionsHelpUri,
+                LoadOnAccept: false,
+                SetCanAlter: permissionsPage.SetCanAlter)
         };
 
         var window = new TaskDialogWindow<IServerPropertiesSession>(
@@ -172,6 +185,13 @@ internal static class ServerPropertiesDialog
             workflow: workflow,
             helpUri: ServerPropertiesHelpUri);
         databaseSettingsPage.RunPageAction = window.RunPageActionAsync;
+        permissionsPage.RunPageAction = window.RunPageActionAsync;
+        window.ConfirmApplyAsync = () => permissionsPage.ConfirmApplyAsync(window);
+        window.AfterIncompleteApplyAsync = () =>
+        {
+            permissionsPage.RefreshExplicit();
+            return Task.CompletedTask;
+        };
         // DLG-003 §7.4, §7.5: restart notice after OK when a change takes effect only at startup.
         window.AfterApplyAsync = () => configuration.RequiresRestart && window.IsVisible
             ? ShowRestartNoticeAsync(window, language)
