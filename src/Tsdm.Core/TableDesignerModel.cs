@@ -611,9 +611,9 @@ public sealed partial class TableDesignerModel : INotifyPropertyChanged
     /// and their Allow Nulls is cleared.</summary>
     public bool TogglePrimaryKey()
     {
-        ClearDraftPrimaryKey();
         if (ActiveRowIsPrimaryKey)
         {
+            ClearDraftPrimaryKey();
             foreach (var row in DefinedColumns)
                 row.IsPrimaryKey = false;
             IsModified = true;
@@ -625,6 +625,7 @@ public sealed partial class TableDesignerModel : INotifyPropertyChanged
         if (candidates.Count == 0)
             return false;
 
+        ClearDraftPrimaryKey();
         foreach (var row in DefinedColumns)
         {
             var inKey = candidates.Contains(row);

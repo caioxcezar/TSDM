@@ -7,6 +7,7 @@ public sealed partial class TableDesignerModel
 {
     private sealed record PendingIndex(TableDesignerIndexChange Change, TableDesignerColumn[] Columns);
     private IReadOnlyList<PendingIndex> _indexes = [];
+    private TableDesignerColumn[]? _keyBeforeIndexEdits;
     private IReadOnlyList<TableDesignerCheckChange> _checks = [];
     private IReadOnlyList<TableDesignerExtendedProperty> _indexProperties = [];
     private IReadOnlyList<TableDesignerExtendedProperty> _checkProperties = [];
@@ -34,20 +35,21 @@ public sealed partial class TableDesignerModel
 
     public void SetIndexChanges(IReadOnlyList<TableDesignerIndexChange> changes, IReadOnlyList<TableDesignerExtendedProperty> properties)
     {
+        var previousKey = PrimaryKeyColumns.ToArray();
         _indexes = changes.Select(change => new PendingIndex(change, change.Draft?.Columns.Select(column =>
             DefinedColumns.Single(row => row.ColumnName == column.Name)).ToArray() ?? [])).ToArray();
         _indexProperties = properties;
 
         if (HasEditedPrimaryKey)
         {
-            var keyColumns = EditedPrimaryKey?.Columns.Select(column => column.Name).ToHashSet(StringComparer.Ordinal) ?? [];
-            foreach (var row in DefinedColumns)
-            {
-                row.IsPrimaryKey = keyColumns.Contains(row.ColumnName);
-                if (row.IsPrimaryKey)
-                    row.AllowNulls = false;
-            }
-            OnPropertyChanged(nameof(ActiveRowIsPrimaryKey));
+            _keyBeforeIndexEdits ??= previousKey;
+            var keyColumns = _indexes.FirstOrDefault(index => index.Change.Draft?.IsPrimaryKey == true)?.Columns ?? [];
+            SetIndexKeyColumns(keyColumns);
+        }
+        else if (_keyBeforeIndexEdits is { } previous)
+        {
+            SetIndexKeyColumns(previous);
+            _keyBeforeIndexEdits = null;
         }
 
         if (changes.Count != 0)
@@ -78,12 +80,28 @@ public sealed partial class TableDesignerModel
 
     public bool GridPrimaryKeyChanged => Baseline?.PrimaryKeyChanged ?? PrimaryKeyColumns.Count > 0;
 
-    private void ClearDraftPrimaryKey() => _indexes = _indexes
-        .Where(index => index.Change.Draft?.IsPrimaryKey != true && index.Change.Original?.IsPrimaryKey != true).ToArray();
+    private void SetIndexKeyColumns(IReadOnlyList<TableDesignerColumn> keyColumns)
+    {
+        foreach (var row in DefinedColumns)
+        {
+            row.IsPrimaryKey = keyColumns.Contains(row);
+            if (row.IsPrimaryKey)
+                row.AllowNulls = false;
+        }
+        OnPropertyChanged(nameof(ActiveRowIsPrimaryKey));
+    }
+
+    private void ClearDraftPrimaryKey()
+    {
+        _indexes = _indexes.Where(index =>
+            index.Change.Draft?.IsPrimaryKey != true && index.Change.Original?.IsPrimaryKey != true).ToArray();
+        _keyBeforeIndexEdits = null;
+    }
 
     private void AcceptIndexAndCheckChanges()
     {
         _indexes = [];
+        _keyBeforeIndexEdits = null;
         _checks = [];
         _indexProperties = [];
         _checkProperties = [];
