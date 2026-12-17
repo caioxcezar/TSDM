@@ -105,7 +105,10 @@ turning it on resets a custom retention to 2 days).
 
 ### Permissions (could)
 As DLG-007 Securables, scoped to the database: upper grid of users/roles with Search..., lower
-grid of permissions with Grant / With Grant / Deny check boxes.
+grid of permissions with Grant / With Grant / Deny check boxes. With Grant reflects the
+explicit grant option. Effective permissions are read-only and use the selected principal's
+execution context on the server. When the principal cannot be impersonated, the page displays
+that the effective list is unavailable.
 
 ## 5. Controls
 

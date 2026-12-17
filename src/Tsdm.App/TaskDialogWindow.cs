@@ -16,7 +16,7 @@ namespace Tsdm.App;
 
 public sealed record TaskDialogPage<TSession>(string Title, Control Content,
     Func<TSession, CancellationToken, Task>? Load = null, Func<string?>? Validate = null,
-    Action? FocusInvalid = null, Uri? HelpUri = null, bool LoadOnAccept = true);
+    Action? FocusInvalid = null, Uri? HelpUri = null, bool LoadOnAccept = true, Action<bool>? SetCanAlter = null);
 
 public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncDisposable
 {
@@ -68,6 +68,8 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
 
     /// <summary>Optional confirmation after validation and before any changes are applied.</summary>
     public Func<Task<bool>>? ConfirmApplyAsync { get; set; }
+
+    internal void SelectPage(int index) => _list.SelectedIndex = index;
 
     /// <summary>Runs an interactive page command using the dialog's dedicated session.</summary>
     public Task RunPageActionAsync(Func<TSession, CancellationToken, Task> action) =>
@@ -276,7 +278,10 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
             _loaded[index] = true;
         }
 
-        page.Content.IsEnabled = session.CanAlter;
+        if (page.SetCanAlter is { } setCanAlter)
+            setCanAlter(session.CanAlter);
+        else
+            page.Content.IsEnabled = session.CanAlter;
         _page.Content = page.Content;
         _help.NavigateUri = page.HelpUri ?? _helpUri;
     }

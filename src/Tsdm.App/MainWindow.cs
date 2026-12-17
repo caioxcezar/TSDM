@@ -146,7 +146,7 @@ public sealed class MainWindow : Window
 
     internal Func<ObjectExplorerNode, CancellationToken, Task<TaskDialogSession<IDeleteObjectSession>>>? OpenDeleteObjectSession { get; set; }
 
-    private readonly Dictionary<ObjectExplorerNode, Window> _openServerPropertiesDialogs = [];
+    private readonly Dictionary<ObjectExplorerNode, TaskDialogWindow<IServerPropertiesSession>> _openServerPropertiesDialogs = [];
     private readonly Dictionary<ObjectExplorerNode, Window> _openDatabasePropertiesDialogs = [];
     private readonly Dictionary<ObjectExplorerNode, Window> _openTablePropertiesDialogs = [];
 
@@ -4087,40 +4087,47 @@ public sealed class MainWindow : Window
 
         bool CanOpenNodeProperties() => Explorer.SelectedNode != null;
 
+        void OpenServerProperties(ObjectExplorerNode serverRoot, IObjectExplorerConnection serverConnection, bool permissions = false)
+        {
+            if (_openServerPropertiesDialogs.TryGetValue(serverRoot, out var existing) && existing.IsVisible)
+            {
+                if (permissions)
+                    existing.SelectPage(ServerPropertiesDialog.PermissionsPageIndex);
+                existing.Activate();
+                return;
+            }
+
+            var facts = serverConnection.Facts;
+            var serverName = !string.IsNullOrWhiteSpace(facts.Server) ? facts.Server : serverRoot.BaseText;
+            var dialog = ServerPropertiesDialog.Create(
+                language,
+                serverName,
+                facts.Login,
+                openSession: token =>
+                {
+                    if (OpenServerPropertiesSession is { } customOpen)
+                        return customOpen(serverRoot, token);
+                    if (serverConnection is IServerSession serverSession)
+                        return serverSession.OpenServerPropertiesSessionAsync(token);
+                    throw new NotSupportedException(language["NewQueryConnectError"]);
+                },
+                optionsSettings);
+
+            _openServerPropertiesDialogs[serverRoot] = dialog;
+            dialog.Closed += (_, _) => _openServerPropertiesDialogs.Remove(serverRoot);
+            if (permissions)
+                dialog.SelectPage(ServerPropertiesDialog.PermissionsPageIndex);
+            dialog.Show(this);
+        }
+
         void OpenNodePropertiesDialog()
         {
             if (Explorer.SelectedNode is not { } node)
                 return;
 
-            if (node.FolderKind == ObjectExplorerFolderKind.Server &&
-                node.ServerRoot.Connection is { } serverConnection)
+            if (node.FolderKind == ObjectExplorerFolderKind.Server && node.ServerRoot.Connection is { } serverConnection)
             {
-                var serverRoot = node.ServerRoot;
-                if (_openServerPropertiesDialogs.TryGetValue(serverRoot, out var existing) && existing.IsVisible)
-                {
-                    existing.Activate();
-                    return;
-                }
-
-                var facts = serverConnection.Facts;
-                var serverName = !string.IsNullOrWhiteSpace(facts.Server) ? facts.Server : serverRoot.BaseText;
-                var dialog = ServerPropertiesDialog.Create(
-                    language,
-                    serverName,
-                    facts.Login,
-                    openSession: token =>
-                    {
-                        if (OpenServerPropertiesSession is { } customOpen)
-                            return customOpen(serverRoot, token);
-                        if (serverConnection is IServerSession serverSession)
-                            return serverSession.OpenServerPropertiesSessionAsync(token);
-                        throw new NotSupportedException(language["NewQueryConnectError"]);
-                    },
-                    optionsSettings);
-
-                _openServerPropertiesDialogs[serverRoot] = dialog;
-                dialog.Closed += (_, _) => _openServerPropertiesDialogs.Remove(serverRoot);
-                dialog.Show(this);
+                OpenServerProperties(node.ServerRoot, serverConnection);
                 return;
             }
 
@@ -4157,7 +4164,8 @@ public sealed class MainWindow : Window
                             throw new NotSupportedException(language["NewQueryConnectError"]);
                         },
                         optionsSettings,
-                        onApplied: () => _ = Explorer.RefreshAndSelectDatabaseAsync(serverRoot, databaseName));
+                        onApplied: () => _ = Explorer.RefreshAndSelectDatabaseAsync(serverRoot, databaseName),
+                        showServerPermissions: () => OpenServerProperties(serverRoot, dbServerConnection, permissions: true));
 
                     dialog.OpenScriptInQueryWindow = async (sql, token) =>
                     {

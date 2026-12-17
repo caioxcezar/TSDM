@@ -49,7 +49,7 @@ public sealed record DatabaseFilesSnapshot(
     bool IsOwnerReadOnly = false);
 
 /// <summary>Dedicated database session for the Database Properties task dialog (DLG-004 §7, §9).</summary>
-public interface IDatabasePropertiesSession : IAsyncDisposable
+public interface IDatabasePropertiesSession : IAsyncDisposable, IObjectPermissionsSession
 {
     Task<DatabaseGeneralProperties> LoadGeneralAsync(CancellationToken cancellationToken = default);
 

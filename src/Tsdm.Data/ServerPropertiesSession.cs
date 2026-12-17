@@ -301,6 +301,16 @@ public sealed class SqlServerPropertiesSession(SqlConnection connection) : IServ
     public Task<IReadOnlyList<ServerFileSystemEntry>?> ListDirectoryAsync(string path, CancellationToken cancellationToken = default) =>
         SqlServerDirectory.ListAsync(_connection, path, cancellationToken);
 
+    private SqlObjectPermissions Permissions => new(_connection, new(ObjectPermissionKind.Server));
+
+    public Task<ObjectPermissionSnapshot> LoadObjectPermissionsAsync(CancellationToken token) =>
+        Permissions.LoadAsync(token);
+
+    public Task<IReadOnlyList<EffectiveObjectPermission>> LoadEffectiveObjectPermissionsAsync(
+        ObjectPermissionPrincipal principal, CancellationToken token) => Permissions.LoadEffectiveAsync(principal, token);
+
+    public Task ApplyObjectPermissionAsync(string sql, CancellationToken token) => Permissions.ApplyAsync(sql, token);
+
     public ValueTask DisposeAsync() => _connection.DisposeAsync();
 
     private static string ReadString(SqlDataReader reader, int ordinal) =>

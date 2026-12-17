@@ -43,12 +43,17 @@ internal static class DatabasePropertiesDialog
         string databaseName,
         Func<CancellationToken, Task<TaskDialogSession<IDatabasePropertiesSession>>> openSession,
         SettingsStore? settings = null,
-        Action? onApplied = null)
+        Action? onApplied = null,
+        Action? showServerPermissions = null)
     {
         ArgumentNullException.ThrowIfNull(language);
         ArgumentNullException.ThrowIfNull(openSession);
         ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
 
+        var permissions = new ObjectPermissionsModel();
+        var permissionsPage = new ObjectPermissionsPage<IDatabasePropertiesSession>(language, permissions,
+            ObjectPermissionKind.Database, language.Format("ObjectPermissionDatabaseScope", server, databaseName),
+            showServerPermissions);
         var generalPage = new DatabasePropertiesGeneralPage(language, settings);
         var filesModel = new DatabasePropertiesFilesModel();
         var filesPage = new DatabasePropertiesFilesPage(language, filesModel);
@@ -65,33 +70,30 @@ internal static class DatabasePropertiesDialog
                 filesModel.UpdateFilegroups(filegroupsModel.GetRowsFilegroupNames());
         };
 
-        var placeholderPages = new[]
-        {
-            CreatePlaceholderPage(language, "DatabasePropertiesChangeTrackingPlaceholder"),
-            CreatePlaceholderPage(language, "DatabasePropertiesPermissionsPlaceholder")
-        };
+        var changeTrackingPlaceholder = CreatePlaceholderPage(language, "DatabasePropertiesChangeTrackingPlaceholder");
 
         var workflow = new TaskDialogWorkflow<IDatabasePropertiesSession>(
             open: openSession,
             apply: async (session, progress, cancellationToken) =>
             {
                 var batches = BuildBatches();
-                if (batches.Count == 0)
-                    return;
                 progress.Report(10);
-                await session.ApplyBatchesAsync(batches, cancellationToken);
+                if (batches.Count > 0)
+                    await session.ApplyBatchesAsync(batches, cancellationToken);
+                await permissions.ApplyAsync(session, cancellationToken);
                 progress.Report(100);
             },
             hasChanges: () =>
                 filesModel.HasChanges ||
                 filegroupsModel.HasChanges ||
                 optionsModel.HasChanges ||
-                extendedPropertiesModel.HasChanges,
+                extendedPropertiesModel.HasChanges || permissions.HasChanges,
             refresh: onApplied,
             script: (_, cancellationToken) =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                return Task.FromResult(DatabasePropertiesModel.FormatScript(BuildBatches()));
+                return Task.FromResult(ObjectPermissionsPage<IDatabasePropertiesSession>.CombineScript(
+                    DatabasePropertiesModel.FormatScript(BuildBatches()), permissions.BuildScript(language["LoginPermissionCascadeWarning"])));
             });
 
         // DLG-004 §7.2: owner → filegroup adds → file adds/modifications → filegroup modifications →
@@ -117,10 +119,7 @@ internal static class DatabasePropertiesDialog
                     extendedPropertiesModel.IsOffline = general.IsOffline;
                     extendedPropertiesPage.SetOffline(general.IsOffline);
                     if (general.IsOffline)
-                    {
-                        foreach (var placeholder in placeholderPages)
-                            placeholder.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "DatabasePropertiesOfflineMessage"));
-                    }
+                        changeTrackingPlaceholder.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "DatabasePropertiesOfflineMessage"));
                 },
                 HelpUri: GeneralHelpUri),
             new(
@@ -178,12 +177,21 @@ internal static class DatabasePropertiesDialog
                 HelpUri: OptionsHelpUri),
             new(
                 Title: language["DatabasePropertiesPageChangeTracking"],
-                Content: placeholderPages[0],
+                Content: changeTrackingPlaceholder,
                 HelpUri: ChangeTrackingHelpUri),
             new(
                 Title: language["DatabasePropertiesPagePermissions"],
-                Content: placeholderPages[1],
-                HelpUri: PermissionsHelpUri),
+                Content: permissionsPage,
+                Load: (session, cancellationToken) =>
+                {
+                    if (!optionsModel.IsOffline)
+                        return permissionsPage.LoadAsync(session, cancellationToken);
+                    permissionsPage.ShowOffline();
+                    return Task.CompletedTask;
+                },
+                HelpUri: PermissionsHelpUri,
+                LoadOnAccept: false,
+                SetCanAlter: permissionsPage.SetCanAlter),
             new(
                 Title: language["DatabasePropertiesPageExtendedProperties"],
                 Content: extendedPropertiesPage,
@@ -203,13 +211,21 @@ internal static class DatabasePropertiesDialog
                 HelpUri: ExtendedPropertiesHelpUri)
         };
 
-        return new TaskDialogWindow<IDatabasePropertiesSession>(
+        var window = new TaskDialogWindow<IDatabasePropertiesSession>(
             title: language.Format("DatabasePropertiesTitleFormat", databaseName),
             server: server,
             login: login,
             pages: pages,
             workflow: workflow,
             helpUri: GeneralHelpUri);
+        permissionsPage.RunPageAction = window.RunPageActionAsync;
+        window.ConfirmApplyAsync = () => permissionsPage.ConfirmApplyAsync(window);
+        window.AfterIncompleteApplyAsync = () =>
+        {
+            permissionsPage.RefreshExplicit();
+            return Task.CompletedTask;
+        };
+        return window;
     }
 
     private static TextBlock CreatePlaceholderPage(Localizer language, string resourceKey)

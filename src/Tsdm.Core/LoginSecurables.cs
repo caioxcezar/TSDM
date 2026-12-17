@@ -75,6 +75,11 @@ public sealed class LoginPermissionEdit(LoginSecurable securable, LoginPermissio
         var target = Securable.Kind == LoginSecurableKind.Server
             ? string.Empty
             : $" ON {Securable.SqlClass}::{DeleteObjectSql.QuoteIdentifier(Securable.Name)}";
+        return BuildStatement(quotedLogin, target);
+    }
+
+    internal string BuildStatement(string quotedLogin, string target)
+    {
         var grantor = Original.Grantor is { } name ? $" AS {DeleteObjectSql.QuoteIdentifier(name)}" : string.Empty;
         var (verb, clause) = State switch
         {

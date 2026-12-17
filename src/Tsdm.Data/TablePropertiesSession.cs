@@ -493,6 +493,16 @@ public sealed class SqlTablePropertiesSession(
         }
     }
 
+    private SqlObjectPermissions Permissions => new(_connection, new(ObjectPermissionKind.Table, _databaseName, _schemaName, _tableName));
+
+    public Task<ObjectPermissionSnapshot> LoadObjectPermissionsAsync(CancellationToken token) =>
+        Permissions.LoadAsync(token);
+
+    public Task<IReadOnlyList<EffectiveObjectPermission>> LoadEffectiveObjectPermissionsAsync(
+        ObjectPermissionPrincipal principal, CancellationToken token) => Permissions.LoadEffectiveAsync(principal, token);
+
+    public Task ApplyObjectPermissionAsync(string sql, CancellationToken token) => Permissions.ApplyAsync(sql, token);
+
     public ValueTask DisposeAsync() => _connection.DisposeAsync();
 
     private static void AddTableParameters(SqlCommand command, string databaseName, string schemaName, string tableName)

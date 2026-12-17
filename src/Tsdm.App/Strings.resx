@@ -7814,6 +7814,94 @@
     <value>Seconds a query waits for memory before timing out (-1 uses 25 times the estimated cost).</value>
     <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
   </data>
+  <data name="ObjectPermissionLogins" xml:space="preserve">
+    <value>Logins or roles:</value>
+    <comment>Server, database, or table properties Permissions page label (DLG-003, DLG-004, DLG-006).</comment>
+  </data>
+  <data name="ObjectPermissionUsers" xml:space="preserve">
+    <value>Users or roles:</value>
+    <comment>Server, database, or table properties Permissions page label (DLG-003, DLG-004, DLG-006).</comment>
+  </data>
+  <data name="ObjectPermissionSearchLabel" xml:space="preserve">
+    <value>Search names</value>
+    <comment>Server, database, or table properties Permissions page label (DLG-003, DLG-004, DLG-006).</comment>
+  </data>
+  <data name="ObjectPermissionColumn" xml:space="preserve">
+    <value>Column</value>
+    <comment>Server, database, or table properties Permissions page label (DLG-003, DLG-004, DLG-006).</comment>
+  </data>
+  <data name="ObjectPermissionAllColumns" xml:space="preserve">
+    <value>Object permissions</value>
+    <comment>Server, database, or table properties Permissions page label (DLG-003, DLG-004, DLG-006).</comment>
+  </data>
+  <data name="ObjectPermissionViewServer" xml:space="preserve">
+    <value>View server permissions</value>
+    <comment>Opens Server Properties from the database Permissions page.</comment>
+  </data>
+  <data name="ObjectPermissionOffline" xml:space="preserve">
+    <value>Not available while the database is offline.</value>
+    <comment>Server, database, or table properties Permissions page label (DLG-003, DLG-004, DLG-006).</comment>
+  </data>
+  <data name="ObjectPermissionEffectivePrincipalUnavailable" xml:space="preserve">
+    <value>Select an individual login or user to view effective permissions.</value>
+    <comment>Server, database, or table properties Permissions page label (DLG-003, DLG-004, DLG-006).</comment>
+  </data>
+  <data name="ObjectPermissionEffectiveSnapshot" xml:space="preserve">
+    <value>Effective permissions reflect the current settings on the server.</value>
+    <comment>Server, database, or table properties Permissions page label (DLG-003, DLG-004, DLG-006).</comment>
+  </data>
+  <data name="ObjectPermissionToggle" xml:space="preserve">
+    <value>{0} {1}</value>
+    <comment>Server, database, or table properties Permissions page label (DLG-003, DLG-004, DLG-006).</comment>
+  </data>
+  <data name="ObjectPermissionDatabaseScope" xml:space="preserve">
+    <value>Server name: {0} · Database name: {1}</value>
+    <comment>Server, database, or table properties Permissions page label (DLG-003, DLG-004, DLG-006).</comment>
+  </data>
+  <data name="ObjectPermissionPrincipal_SQL_LOGIN" xml:space="preserve">
+    <value>SQL login</value>
+    <comment>Server, database, or table properties Permissions page label (DLG-003, DLG-004, DLG-006).</comment>
+  </data>
+  <data name="ObjectPermissionPrincipal_WINDOWS_LOGIN" xml:space="preserve">
+    <value>Windows login</value>
+    <comment>Server, database, or table properties Permissions page label (DLG-003, DLG-004, DLG-006).</comment>
+  </data>
+  <data name="ObjectPermissionPrincipal_WINDOWS_GROUP" xml:space="preserve">
+    <value>Windows group</value>
+    <comment>Server, database, or table properties Permissions page label (DLG-003, DLG-004, DLG-006).</comment>
+  </data>
+  <data name="ObjectPermissionPrincipal_SERVER_ROLE" xml:space="preserve">
+    <value>Server role</value>
+    <comment>Server, database, or table properties Permissions page label (DLG-003, DLG-004, DLG-006).</comment>
+  </data>
+  <data name="ObjectPermissionPrincipal_EXTERNAL_LOGIN" xml:space="preserve">
+    <value>External login</value>
+    <comment>Server, database, or table properties Permissions page label (DLG-003, DLG-004, DLG-006).</comment>
+  </data>
+  <data name="ObjectPermissionPrincipal_EXTERNAL_GROUP" xml:space="preserve">
+    <value>External group</value>
+    <comment>Server, database, or table properties Permissions page label (DLG-003, DLG-004, DLG-006).</comment>
+  </data>
+  <data name="ObjectPermissionPrincipal_SQL_USER" xml:space="preserve">
+    <value>SQL user</value>
+    <comment>Server, database, or table properties Permissions page label (DLG-003, DLG-004, DLG-006).</comment>
+  </data>
+  <data name="ObjectPermissionPrincipal_WINDOWS_USER" xml:space="preserve">
+    <value>Windows user</value>
+    <comment>Server, database, or table properties Permissions page label (DLG-003, DLG-004, DLG-006).</comment>
+  </data>
+  <data name="ObjectPermissionPrincipal_DATABASE_ROLE" xml:space="preserve">
+    <value>Database role</value>
+    <comment>Server, database, or table properties Permissions page label (DLG-003, DLG-004, DLG-006).</comment>
+  </data>
+  <data name="ObjectPermissionPrincipal_APPLICATION_ROLE" xml:space="preserve">
+    <value>Application role</value>
+    <comment>Server, database, or table properties Permissions page label (DLG-003, DLG-004, DLG-006).</comment>
+  </data>
+  <data name="ObjectPermissionPrincipal_EXTERNAL_USER" xml:space="preserve">
+    <value>External user</value>
+    <comment>Server, database, or table properties Permissions page label (DLG-003, DLG-004, DLG-006).</comment>
+  </data>
   <data name="ServerPropertiesPermissionsPlaceholder" xml:space="preserve">
     <value>Server permissions will be available in a future update.</value>
     <comment>Placeholder shown on the Server Properties Permissions page before D-08 lands.</comment>

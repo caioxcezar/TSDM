@@ -28,6 +28,20 @@ public class ServerPropertiesDialogTests
         IsClustered: false,
         IsHadrEnabled: false);
 
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task D40_ServerPermissionsUsesLoginsAndServerPermissionNames(bool dark)
+    {
+        using var harness = new MainWindowHarness(canAlter: true);
+        harness.Session.Permissions = ObjectPermissionsUiChecks.Sample(ObjectPermissionKind.Server);
+        var dialog = await harness.OpenDialogAsync();
+        await ObjectPermissionsUiChecks.SelectAsync(dialog, ServerPropertiesDialog.PermissionsPageIndex);
+        ObjectPermissionsUiChecks.VerifyExplicit(dialog, "VIEW SERVER STATE");
+        ObjectPermissionsUiChecks.Capture(dialog, "server", dark);
+        dialog.Close();
+    }
+
     [AvaloniaFact]
     public async Task DLG003_1_ServerPropertiesContextMenuOpensServerPropertiesOnGeneralPage()
     {
@@ -134,6 +148,7 @@ public class ServerPropertiesDialogTests
     public async Task DLG003_8_NonAdminLoginSeesAllPagesReadOnlyWithOkDisabled()
     {
         using var harness = new MainWindowHarness(canAlter: false, login: "app_reader");
+        harness.Session.Permissions = ObjectPermissionsUiChecks.Sample(ObjectPermissionKind.Server);
         var dialog = await harness.OpenDialogAsync();
 
         var okButton = Find<Button>(dialog, "TaskOK");
@@ -150,7 +165,16 @@ public class ServerPropertiesDialogTests
 
             var content = Assert.IsAssignableFrom<Control>(pageContent.Content);
             Assert.True(content.IsVisible);
-            Assert.False(content.IsEffectivelyEnabled);
+            if (content is ObjectPermissionsPage<IServerPropertiesSession>)
+            {
+                ObjectPermissionsUiChecks.VerifyExplicit(dialog, "VIEW SERVER STATE");
+                var permissionEditors = content.GetVisualDescendants().OfType<CheckBox>().ToArray();
+                Assert.NotEmpty(permissionEditors);
+                Assert.All(permissionEditors, checkbox => Assert.False(checkbox.IsEffectivelyEnabled));
+                Assert.True(Find<TabControl>(content, "ObjectPermissionTabs").IsEffectivelyEnabled);
+            }
+            else
+                Assert.False(content.IsEffectivelyEnabled);
             Assert.False(okButton.IsEnabled);
         }
 
@@ -792,6 +816,9 @@ public class ServerPropertiesDialogTests
     private sealed class FakeServerPropertiesSession(ServerGeneralProperties general) : IServerPropertiesSession
     {
         public ServerConfigurationSnapshot Configuration { get; set; } = SampleConfiguration();
+
+        public ObjectPermissionSnapshot Permissions { get; set; } = ObjectPermissionSnapshot.Empty;
+        public Task<ObjectPermissionSnapshot> LoadObjectPermissionsAsync(CancellationToken token) => Task.FromResult(Permissions);
 
         public List<string> AppliedBatches { get; } = [];
 

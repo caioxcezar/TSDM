@@ -83,6 +83,33 @@ public class TablePropertiesDialogTests
             new TableExtendedProperty("MS_Description", "Customer master table")
         ]);
 
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task D40_TablePermissionsShowsTheSelectedTablesColumns(bool dark)
+    {
+        var session = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            Permissions = ObjectPermissionsUiChecks.Sample(ObjectPermissionKind.Table)
+        };
+        var dialog = TablePropertiesDialog.Create(((DesktopApp)Application.Current!).Language, "srv01", "sa", "dbo.Customers",
+            _ => Task.FromResult(new TaskDialogSession<ITablePropertiesSession>(session,
+                new TaskDialogConnection("srv01", "sa", "16.0", "Developer", 55, "SQL", "TRUE", ""), CanAlter: true)));
+        dialog.Show();
+        try
+        {
+            await ObjectPermissionsUiChecks.SelectAsync(dialog, 1);
+            ObjectPermissionsUiChecks.VerifyExplicit(dialog, "SELECT");
+            var columns = Find<ComboBox>(dialog, "ObjectPermissionColumns");
+            Assert.Equal(["Object permissions", "CustomerId", "Name"], columns.Items.Cast<string>());
+            ObjectPermissionsUiChecks.Capture(dialog, "table", dark);
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
     [AvaloniaFact]
     public async Task DLG006_1_And_2_TablePropertiesOpensWithDocumentedPagesAndGeneralRows()
     {
@@ -1751,6 +1778,9 @@ public class TablePropertiesDialogTests
         TableGeneralProperties general,
         TableStorageProperties storage) : ITablePropertiesSession
     {
+        public ObjectPermissionSnapshot Permissions { get; init; } = ObjectPermissionSnapshot.Empty;
+        public Task<ObjectPermissionSnapshot> LoadObjectPermissionsAsync(CancellationToken token) => Task.FromResult(Permissions);
+
         public TableGeneralProperties General { get; } = general;
         public TableStorageProperties Storage { get; } = storage;
         public TableChangeTrackingProperties ChangeTracking { get; init; } = SampleChangeTrackingUnavailable;
