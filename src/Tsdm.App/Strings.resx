@@ -2208,39 +2208,51 @@
   </data>
   <data name="WindowLayoutName" xml:space="preserve">
     <value>Layout name</value>
+    <comment>Label for the name field when saving or renaming a window layout.</comment>
   </data>
   <data name="WindowLayoutNameRequired" xml:space="preserve">
     <value>Enter a layout name.</value>
+    <comment>Validation message when the window layout name is blank.</comment>
   </data>
   <data name="WindowLayoutNameDuplicate" xml:space="preserve">
     <value>A layout with that name already exists.</value>
+    <comment>Validation message when a saved layout already uses the name.</comment>
   </data>
   <data name="NamedLayoutSave" xml:space="preserve">
     <value>Save</value>
+    <comment>Button that saves the named window layout.</comment>
   </data>
   <data name="NamedLayoutRename" xml:space="preserve">
     <value>Rename</value>
+    <comment>Button that renames the selected window layout.</comment>
   </data>
   <data name="NamedLayoutMoveUp" xml:space="preserve">
     <value>Move Up</value>
+    <comment>Button that moves the selected layout earlier in the Apply Window Layout menu.</comment>
   </data>
   <data name="NamedLayoutMoveDown" xml:space="preserve">
     <value>Move Down</value>
+    <comment>Button that moves the selected layout later in the Apply Window Layout menu.</comment>
   </data>
   <data name="NamedLayoutReadError" xml:space="preserve">
     <value>TSDM could not read the saved window layouts.</value>
+    <comment>Error shown when the saved window layouts cannot be loaded.</comment>
   </data>
   <data name="NamedLayoutWriteError" xml:space="preserve">
     <value>TSDM could not save the window layouts.</value>
+    <comment>Error shown when changes to saved window layouts cannot be written.</comment>
   </data>
   <data name="NamedLayoutConcurrentChange" xml:space="preserve">
     <value>The saved layouts changed. Reopen this dialog and try again.</value>
+    <comment>Error shown when layouts change on disk while the manager is open.</comment>
   </data>
   <data name="NamedLayoutApplyError" xml:space="preserve">
     <value>TSDM could not apply the selected window layout.</value>
+    <comment>Error shown when restoring the selected window layout fails.</comment>
   </data>
   <data name="NamedLayoutApplyConfirm" xml:space="preserve">
     <value>Apply the “{0}” window layout?</value>
+    <comment>Confirmation before applying a saved window layout. {0} is the user-supplied layout name.</comment>
   </data>
   <data name="ResetWindowLayout" xml:space="preserve">
     <value>Reset Window Layout</value>
