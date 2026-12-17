@@ -47,6 +47,9 @@ internal sealed class ResultGrid : Grid, IDisposable
     private readonly Dictionary<string, bool> _jsonValues = new(StringComparer.Ordinal);
     private Func<ResultGrid, Task<bool>>? _saveExport;
     private Func<ResultGrid, bool>? _canSaveExport;
+    private Func<Task>? _pageSetup;
+    private Func<Task>? _print;
+    private Func<bool>? _canPrint;
     private Action? _editRowsReload;
     private Action? _editRowsSetNull;
     private Func<bool>? _editRowsCanSetNull;
@@ -224,6 +227,17 @@ internal sealed class ResultGrid : Grid, IDisposable
         GetValue(MainWindow.CommandScopeProperty)!.Register("SaveResultsAs", async () => await save(this), () => canSave(this));
     }
 
+    internal void RegisterPrinting(Func<Func<QueryPrintSource>, Task> print, Func<Task> setup, Func<bool> canPrint)
+    {
+        _pageSetup = setup;
+        _print = () => print(CreatePrintSource);
+        _canPrint = canPrint;
+        GetValue(MainWindow.CommandScopeProperty)!.Register("Print", async () => await _print(), canPrint);
+    }
+
+    internal QueryPrintSource CreatePrintSource() => new(null, Grid: new PrintGridData(HeaderTexts(),
+        _layout.ColumnWidths.Select(width => width / _layout.Scale * 72 / 96).ToArray(), RowCount, _readRow));
+
     internal void RegisterEditRowsActions(Action onReload, Action onSetNull, Func<bool> canSetNull,
         Action onPaste, Func<bool> canPaste, Action onDelete, Func<bool> canDelete)
     {
@@ -278,6 +292,19 @@ internal sealed class ResultGrid : Grid, IDisposable
                 await export(this);
         };
 
+        var setup = CreateItem("GridPageSetup", "GridPageSetupMenuAction");
+        setup.Click += async (_, _) =>
+        {
+            if (_canPrint?.Invoke() == true && _pageSetup is { } show)
+                await show();
+        };
+        var print = CreateItem("GridPrint", "GridPrintMenuAction");
+        print.Click += async (_, _) =>
+        {
+            if (_canPrint?.Invoke() == true && _print is { } show)
+                await show();
+        };
+
         var menu = new ContextMenu
         {
             Name = "ResultGridContextMenu"
@@ -304,6 +331,9 @@ internal sealed class ResultGrid : Grid, IDisposable
         {
             menu.Items.Add(new Separator());
             menu.Items.Add(save);
+            menu.Items.Add(new Separator());
+            menu.Items.Add(setup);
+            menu.Items.Add(print);
         }
 
         void SyncEnabled()
@@ -317,6 +347,7 @@ internal sealed class ResultGrid : Grid, IDisposable
             delete.IsEnabled = _editRowsCanDelete?.Invoke() ?? false;
             setNull.IsEnabled = _editRowsCanSetNull?.Invoke() ?? false;
             save.IsEnabled = _canSaveExport?.Invoke(this) ?? false;
+            setup.IsEnabled = print.IsEnabled = _canPrint?.Invoke() == true;
         }
 
         menu.Opening += (_, _) => SyncEnabled();

@@ -459,7 +459,9 @@ internal sealed partial class ShellMenu : Border
                 item.Bind(MenuItem.HeaderProperty, LocExtension.Bind(language, key));
             var fallback = gesture == null ? null : KeyGesture.Parse(gesture);
             item.InputGesture = fallback;
-            _shortcutItems.Add((item, key, fallback));
+            // SH-002 keeps Ctrl+P active without displaying it in the File menu.
+            if (key != "Print")
+                _shortcutItems.Add((item, key, fallback));
             if (TryCreateQueryIcon(key) is { } icon)
                 item.Icon = icon;
             return item;

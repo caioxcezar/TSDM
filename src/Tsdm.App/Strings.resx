@@ -12117,6 +12117,74 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>OK</value>
     <comment>OK button in Edit Cell Text dialog (OE-007 §7.8).</comment>
   </data>
+  <data name="GridPageSetupMenuAction" xml:space="preserve">
+    <value>Page Set_up...</value>
+    <comment>Grid context-menu access key.</comment>
+  </data>
+  <data name="GridPrintMenuAction" xml:space="preserve">
+    <value>_Print...</value>
+    <comment>Grid context-menu access key.</comment>
+  </data>
+  <data name="PrintPageSetupTitle" xml:space="preserve">
+    <value>Page Setup</value>
+    <comment>Title of the query page setup dialog.</comment>
+  </data>
+  <data name="PrintTitle" xml:space="preserve">
+    <value>Print</value>
+    <comment>Title of the query print dialog.</comment>
+  </data>
+  <data name="PrintA4" xml:space="preserve">
+    <value>A4</value>
+    <comment>ISO A4 paper size.</comment>
+  </data>
+  <data name="PrintLetter" xml:space="preserve">
+    <value>Letter</value>
+    <comment>US Letter paper size.</comment>
+  </data>
+  <data name="PrintPortrait" xml:space="preserve">
+    <value>Portrait</value>
+    <comment>Vertical paper orientation.</comment>
+  </data>
+  <data name="PrintLandscape" xml:space="preserve">
+    <value>Landscape</value>
+    <comment>Horizontal paper orientation.</comment>
+  </data>
+  <data name="PrintSavePdf" xml:space="preserve">
+    <value>Save as PDF</value>
+    <comment>Print destination and title of the PDF save picker.</comment>
+  </data>
+  <data name="PrintPdfFileType" xml:space="preserve">
+    <value>PDF document</value>
+    <comment>Type of file created by print to PDF.</comment>
+  </data>
+  <data name="PrintIncludeLineNumbers" xml:space="preserve">
+    <value>Include line numbers</value>
+    <comment>Print option for a SQL editor.</comment>
+  </data>
+  <data name="PrintContinue" xml:space="preserve">
+    <value>Continue</value>
+    <comment>Button confirming print options and destination.</comment>
+  </data>
+  <data name="PrintDestination" xml:space="preserve">
+    <value>Destination</value>
+    <comment>Label for the PDF or printer destination field.</comment>
+  </data>
+  <data name="PrintPaper" xml:space="preserve">
+    <value>Paper size</value>
+    <comment>Label for the print paper size field.</comment>
+  </data>
+  <data name="PrintOrientation" xml:space="preserve">
+    <value>Orientation</value>
+    <comment>Label for the print orientation field.</comment>
+  </data>
+  <data name="PrintMargin" xml:space="preserve">
+    <value>Margins (pt)</value>
+    <comment>Label for the page margins in typographic points.</comment>
+  </data>
+  <data name="PrintFailed" xml:space="preserve">
+    <value>The document could not be printed.</value>
+    <comment>Shown before technical details when printing fails.</comment>
+  </data>
   <data name="EditRowsNewRow" xml:space="preserve">
     <value>Go to new row</value>
     <comment>Accessible name of the new-row grid navigation button.</comment>
