@@ -539,8 +539,14 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
             }
             catch (SqlException ex) when (ex.Errors.Cast<SqlError>().Any(error => error.Number == 547))
             {
-                int? failedRow = rows.Count == 1 ? 0 : await FindReferencedDeleteRowAsync(
-                    metadata, transaction, table, selection, matchColumns, ex, cancellationToken).ConfigureAwait(false);
+                int? failedRow = currentRow;
+                if (failedRow is null && transaction.Connection != null)
+                {
+                    failedRow = await FindReferencedDeleteRowAsync(metadata, transaction, table, selection, matchColumns,
+                        ex, cancellationToken).ConfigureAwait(false);
+                    failedRow ??= await FindBlockedDeleteRowAsync(transaction, table, selection, match, rows.Count,
+                        cancellationToken).ConfigureAwait(false);
+                }
                 return new(EditRowCommitResult.ServerError(ex.Message, OperationErrors.Capture(ex)), failedRow);
             }
 
@@ -679,6 +685,48 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
         catch (SqlException)
         {
             // Preserve the original error when the transaction or referencing table cannot be read.
+        }
+        return null;
+    }
+
+    private async Task<int?> FindBlockedDeleteRowAsync(SqlTransaction transaction, string table, string selection,
+        string match, int rowCount, CancellationToken cancellationToken)
+    {
+        // Keep the rest of the selection together so selected self-references can still be deleted.
+        // A successful deletion of the rest identifies the excluded row. Each probe is rolled back.
+        // OUTPUT without INTO makes SQL Server reject a probe against a target with an enabled DELETE trigger.
+        try
+        {
+            await using var probe = CreateCommand($"""
+                IF XACT_STATE() <> 1 THROW 50000, 'Delete diagnostic requires a committable transaction.', 1;
+                SAVE TRANSACTION tsdm_delete_probe;
+                BEGIN TRY
+                    DELETE target OUTPUT 1 FROM {table} AS target
+                    WHERE EXISTS (
+                        SELECT 1 FROM {selection} AS selected WHERE selected.row_index <> @excluded AND {match}
+                    );
+                    SET @affected = @@ROWCOUNT;
+                END TRY
+                BEGIN CATCH
+                    SET @affected = NULL;
+                    IF ERROR_NUMBER() <> 547 OR XACT_STATE() <> 1 THROW;
+                END CATCH;
+                ROLLBACK TRANSACTION tsdm_delete_probe;
+                """, transaction);
+            var excluded = probe.Parameters.Add("@excluded", SqlDbType.Int);
+            var affected = probe.Parameters.Add("@affected", SqlDbType.Int);
+            affected.Direction = ParameterDirection.Output;
+            for (int i = 0; i < rowCount; i++)
+            {
+                excluded.Value = i;
+                await probe.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                if (affected.Value is int count && count == rowCount - 1)
+                    return i;
+            }
+        }
+        catch (SqlException)
+        {
+            // A failed diagnostic must not replace the original error.
         }
         return null;
     }

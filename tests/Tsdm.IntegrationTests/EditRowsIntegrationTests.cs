@@ -151,23 +151,87 @@ public class EditRowsIntegrationTests
         }
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task OE007_12_DeleteNamesTheBlockedRowWhenTheForeignKeyCannotBeRead(bool useView, bool restrictChild)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var admin = await OpenExplorerAsync(15422);
+        await using var setup = await admin.OpenQuerySessionAsync("tempdb", ct);
+        string suffix = Guid.NewGuid().ToString("N");
+        string parent = $"tsdm_o37_parent_{suffix}";
+        string child = $"tsdm_o37_child_{suffix}";
+        string view = $"tsdm_o37_view_{suffix}";
+        string login = $"tsdm_o37_editor_{suffix}";
+        string password = $"Tsdm!{Guid.NewGuid():N}";
+        try
+        {
+            await ExecuteAsync(setup, $"""
+                CREATE TABLE dbo.[{parent}] (Id int PRIMARY KEY, Code int NOT NULL UNIQUE);
+                CREATE TABLE dbo.[{child}] (Code int NOT NULL REFERENCES dbo.[{parent}](Code));
+                INSERT INTO dbo.[{parent}] VALUES (1, 81), (2, 82), (3, 83);
+                INSERT INTO dbo.[{child}] VALUES (82);
+                """, ct);
+            await ExecuteAsync(setup, $"CREATE VIEW dbo.[{view}] AS SELECT Id AS GridId FROM dbo.[{parent}];", ct);
+            string target = useView ? view : parent;
+            if (restrictChild)
+            {
+                await ExecuteAsync(setup, $"""
+                    CREATE LOGIN [{login}] WITH PASSWORD = N'{password}', CHECK_POLICY = OFF;
+                    CREATE USER [{login}] FOR LOGIN [{login}];
+                    GRANT SELECT, DELETE ON dbo.[{target}] TO [{login}];
+                    DENY SELECT ON dbo.[{child}] TO [{login}];
+                    """, ct);
+            }
+
+            await using var editor = restrictChild ? await OpenExplorerAsync(15422, login, password) : null;
+            await using var session = await (editor ?? admin).OpenEditRowsSessionAsync("tempdb", "dbo", target, ct);
+            Assert.NotNull(session);
+            var metadata = await session.LoadMetadataAsync(ct);
+            List<EditRowSnapshot> rows = [];
+            await session.LoadRowsAsync(metadata, 0, rows.Add, ct);
+            var selection = rows.OrderBy(row => Assert.IsType<int>(row.OriginalValues[0])).ToArray();
+            Assert.Equal(3, selection.Length);
+
+            var result = await session.DeleteRowsAsync(metadata, selection, ct);
+            Assert.Equal(EditRowCommitOutcome.ServerError, result.Result.Outcome);
+            Assert.Contains(result.Result.Errors!, error => error.Server?.Number == 547);
+            Assert.Equal(1, result.FailedRowIndex);
+
+            rows.Clear();
+            await session.LoadRowsAsync(metadata, 0, rows.Add, ct);
+            Assert.Equal([1, 2, 3], rows.Select(row => Assert.IsType<int>(row.OriginalValues[0])).Order());
+        }
+        finally
+        {
+            await ExecuteAsync(setup, $"""
+                DROP VIEW IF EXISTS dbo.[{view}];
+                DROP TABLE IF EXISTS dbo.[{child}], dbo.[{parent}];
+                DROP USER IF EXISTS [{login}];
+                IF SUSER_ID(N'{login}') IS NOT NULL DROP LOGIN [{login}];
+                """, ct);
+        }
+    }
+
     private static async Task ExecuteAsync(IQuerySession session, string sql, CancellationToken cancellationToken)
     {
         var result = await session.ExecuteAsync(sql, _ => { }, cancellationToken);
         Assert.Equal(BatchOutcome.Succeeded, result.Outcome);
     }
 
-    private static async Task<ObjectExplorerSession> OpenExplorerAsync(int port)
+    private static async Task<ObjectExplorerSession> OpenExplorerAsync(int port, string login = "sa", string? password = null)
     {
-        string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
+        password ??= Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
         Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL fixtures and export MSSQL_SA_PASSWORD.");
-        var profile = new ConnectionProfile(FormattableString.Invariant($"127.0.0.1,{port}"), "sa")
+        var profile = new ConnectionProfile(FormattableString.Invariant($"127.0.0.1,{port}"), login)
         {
             TrustServerCertificate = true
         };
         return await ObjectExplorerSession.OpenAsync(
             profile,
-            token => SqlConnections.OpenAsync(profile, password!, token, pooled: true),
+            token => SqlConnections.OpenAsync(profile, password!, token, pooled: login == "sa"),
             token => SqlConnections.OpenAsync(profile, password!, token, pooled: false),
             TestContext.Current.CancellationToken);
     }
