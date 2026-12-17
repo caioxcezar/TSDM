@@ -145,7 +145,13 @@ the Login tab in version 20 and are not duplicated here.)
 | Enable Always Encrypted | check box | `Enable Always Encrypted (column encryption)` | off | always |
 | Enable secure enclaves | check box | `Enable secure enclaves` | off | first box on |
 | Protocol | drop-down | `Protocol:` | `Host Guardian Service` (captured, disabled) | enclaves on. Values: `Host Guardian Service`, `Microsoft Azure Attestation`, `None` †. |
-| URL | text box | `URL:` | empty | Protocol ≠ None |
+| URL | text box | `URL:` | empty | Enclaves on and protocol is HGS or Microsoft Azure Attestation |
+| Learn More | link | `Learn More` | — | always |
+
+Enable Always Encrypted sets the driver's Column Encryption Setting to Enabled. Secure
+enclaves set Attestation Protocol to HGS, AAS, or None. None enables enclaves without
+attestation and omits the URL. Unchecking Always Encrypted omits both enclave options.
+Additional Connection Parameters can override the driver keywords.
 
 ### Additional Connection Parameters tab
 | Control | Type | Label | Default | Behavior |
@@ -240,7 +246,8 @@ existing node instead of adding a second one †.
 
 ### Persistence
 `connections.json` stores, per MRU entry: server, auth method, login, database, encryption,
-trust flag, host name in certificate, protocol, packet size, time-outs, color, additional
+trust flag, host name in certificate, protocol, packet size, time-outs, color, Always Encrypted,
+enclave attestation protocol and URL, additional
 parameters. Passwords are stored only in the keyring.
 
 ## 8. Keyboard shortcuts

@@ -1438,6 +1438,92 @@ public class ConnectDialogTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData(false, 0, EnclaveAttestationProtocol.HostGuardianService)]
+    [InlineData(true, 1, EnclaveAttestationProtocol.AzureAttestation)]
+    [InlineData(false, 2, EnclaveAttestationProtocol.None)]
+    public async Task C12_AlwaysEncryptedControlDependenciesAndHistoryRoundTrip(bool dark, int protocolIndex,
+        EnclaveAttestationProtocol expectedProtocol)
+    {
+        using var config = new TemporaryHistory();
+        var app = (DesktopApp)Application.Current!;
+        var originalTheme = app.RequestedThemeVariant;
+        app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            ConnectionProfile? submitted = null;
+            var dialog = new ConnectDialog(app.Language, (profile, _, _, _) =>
+            {
+                submitted = profile;
+                return Task.FromResult(true);
+            }, history: config.Open());
+            var dismissed = dialog.ShowDialog<bool>(owner);
+            await FillSqlLogin(dialog, "dev-server", "analyst", "secret");
+            Click(Find<Button>(dialog, "Options"));
+            Find<TabControl>(dialog, "ConnectionOptionsTabs").SelectedIndex = 2;
+            var encrypted = Find<CheckBox>(dialog, "EnableAlwaysEncrypted");
+            var enclaves = Find<CheckBox>(dialog, "EnableSecureEnclaves");
+            var protocol = Find<ComboBox>(dialog, "AttestationProtocol");
+            var url = Find<TextBox>(dialog, "AttestationUrl");
+
+            Assert.True(encrypted.IsEnabled);
+            Assert.False(encrypted.IsChecked);
+            Assert.False(enclaves.IsEnabled);
+            Assert.False(protocol.IsEnabled);
+            Assert.False(url.IsEnabled);
+            Assert.Equal(0, protocol.SelectedIndex);
+            encrypted.IsChecked = true;
+            Assert.True(enclaves.IsEnabled);
+            Assert.False(protocol.IsEnabled);
+            enclaves.IsChecked = true;
+            Assert.True(protocol.IsEnabled);
+            Assert.True(url.IsEnabled);
+            url.Text = "https://attestation.example";
+            protocol.SelectedIndex = protocolIndex;
+            Assert.Equal(expectedProtocol != EnclaveAttestationProtocol.None, url.IsEnabled);
+            encrypted.IsChecked = false;
+            Assert.False(url.IsEnabled);
+            Assert.False(protocol.IsEnabled);
+            encrypted.IsChecked = true;
+
+            var outputDir = Environment.GetEnvironmentVariable("TSDM_SCREENSHOT_DIR");
+            if (protocolIndex < 2 && !string.IsNullOrWhiteSpace(outputDir))
+            {
+                Directory.CreateDirectory(outputDir);
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                var size = new PixelSize((int)Math.Ceiling(dialog.Bounds.Width), (int)Math.Ceiling(dialog.Bounds.Height));
+                using var bitmap = new RenderTargetBitmap(size, new Vector(96, 96));
+                bitmap.Render(dialog);
+                bitmap.Save(Path.Combine(outputDir, $"C-12-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+            }
+
+            Click(Find<Button>(dialog, "Connect"));
+            Assert.True(await dismissed.WaitAsync(TimeSpan.FromSeconds(5)));
+            var expectedUrl = expectedProtocol == EnclaveAttestationProtocol.None ? "" : "https://attestation.example";
+            Assert.True(submitted!.AlwaysEncrypted);
+            Assert.Equal(expectedProtocol, submitted.AttestationProtocol);
+            Assert.Equal(expectedUrl, submitted.AttestationUrl);
+
+            var reopened = new ConnectDialog(app.Language, (_, _, _, _) => Task.FromResult(false), history: config.Open());
+            var reopenedDismissed = reopened.ShowDialog(owner);
+            Click(Find<Button>(reopened, "Options"));
+            Find<TabControl>(reopened, "ConnectionOptionsTabs").SelectedIndex = 2;
+            Assert.True(Find<CheckBox>(reopened, "EnableAlwaysEncrypted").IsChecked);
+            Assert.True(Find<CheckBox>(reopened, "EnableSecureEnclaves").IsChecked);
+            Assert.Equal(protocolIndex, Find<ComboBox>(reopened, "AttestationProtocol").SelectedIndex);
+            Assert.Equal(expectedUrl, Find<TextBox>(reopened, "AttestationUrl").Text);
+            reopened.Close();
+            await reopenedDismissed;
+        }
+        finally
+        {
+            owner.Close();
+            app.RequestedThemeVariant = originalTheme;
+        }
+    }
+
     [AvaloniaFact]
     public async Task C08_CaptureScreenshotsWhenRequested()
     {

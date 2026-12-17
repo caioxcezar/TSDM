@@ -336,26 +336,47 @@ internal sealed class ConnectDialog : Window
         DockPanel.SetDock(resetAll, Avalonia.Controls.Dock.Bottom);
         propertiesPage.Children.Add(resetAll);
 
-        // Always Encrypted tab (C-12 enables and wires to SqlClient).
-        var enableAlwaysEncrypted = new CheckBox { Name = "EnableAlwaysEncrypted", IsEnabled = false };
+        // Always Encrypted tab (DLG-001 §5).
+        var enableAlwaysEncrypted = new CheckBox { Name = "EnableAlwaysEncrypted" };
         enableAlwaysEncrypted.Bind(ContentProperty, LocExtension.Bind(language, "ConnectionEnableAlwaysEncrypted"));
         var enableSecureEnclaves = new CheckBox { Name = "EnableSecureEnclaves", IsEnabled = false };
         enableSecureEnclaves.Bind(ContentProperty, LocExtension.Bind(language, "ConnectionEnableSecureEnclaves"));
         var attestationProtocol = new ComboBox { Name = "AttestationProtocol", IsEnabled = false };
-        AddChoice(attestationProtocol, "ConnectionAttestationHostGuardian");
-        AddChoice(attestationProtocol, "ConnectionAttestationAzure");
-        AddChoice(attestationProtocol, "ConnectionAttestationNone");
-        attestationProtocol.SelectedIndex = 0;
+        var defaultAttestation = AddChoice(attestationProtocol, "ConnectionAttestationHostGuardian");
+        defaultAttestation.Tag = EnclaveAttestationProtocol.HostGuardianService;
+        AddChoice(attestationProtocol, "ConnectionAttestationAzure").Tag = EnclaveAttestationProtocol.AzureAttestation;
+        AddChoice(attestationProtocol, "ConnectionAttestationNone").Tag = EnclaveAttestationProtocol.None;
+        attestationProtocol.SelectedItem = defaultAttestation;
         var attestationUrl = new TextBox { Name = "AttestationUrl", IsEnabled = false };
         var attestationGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
         AddSectionHeader(attestationGrid, "ConnectionGroupEnclaveAttestation");
         AddRow(attestationGrid, attestationProtocol, "ConnectionAttestationProtocol");
         AddRow(attestationGrid, attestationUrl, "ConnectionAttestationUrl");
+        var learnMore = new HyperlinkButton { HorizontalAlignment = HorizontalAlignment.Right };
+        learnMore.Bind(ContentProperty, LocExtension.Bind(language, "ConnectionAlwaysEncryptedLearnMore"));
+        learnMore.Click += async (_, _) => await Launcher.LaunchUriAsync(new Uri(
+            "https://learn.microsoft.com/sql/connect/ado-net/sql/sqlclient-support-always-encrypted"));
         var alwaysEncryptedPage = new StackPanel
         {
             Spacing = 8,
-            Children = { enableAlwaysEncrypted, enableSecureEnclaves, attestationGrid }
+            Children = { enableAlwaysEncrypted, enableSecureEnclaves, attestationGrid, learnMore }
         };
+        enableAlwaysEncrypted.IsCheckedChanged += (_, _) => UpdateAttestationControls();
+        enableSecureEnclaves.IsCheckedChanged += (_, _) => UpdateAttestationControls();
+        attestationProtocol.SelectionChanged += (_, _) => UpdateAttestationControls();
+
+        EnclaveAttestationProtocol SelectedAttestation() =>
+            (EnclaveAttestationProtocol)((ComboBoxItem)attestationProtocol.SelectedItem!).Tag!;
+
+        void UpdateAttestationControls()
+        {
+            enableSecureEnclaves.IsEnabled = enableAlwaysEncrypted.IsChecked == true;
+            attestationGrid.IsEnabled = enableSecureEnclaves.IsEnabled && enableSecureEnclaves.IsChecked == true;
+            attestationProtocol.IsEnabled = attestationGrid.IsEnabled;
+            attestationUrl.IsEnabled = attestationGrid.IsEnabled && SelectedAttestation() != EnclaveAttestationProtocol.None;
+        }
+
+        UpdateAttestationControls();
 
         // Additional Connection Parameters tab: applied last by SqlConnections.BuildOptions (DLG-001 §7 Connecting 3).
         var additionalPrompt = new TextBlock { TextWrapping = TextWrapping.Wrap };
@@ -996,6 +1017,11 @@ internal sealed class ConnectDialog : Window
             SetInteger(connectionTimeout, ConnectionProfile.NormalizeTimeout(profile.ConnectionTimeoutSeconds));
             SetInteger(executionTimeout, ConnectionProfile.NormalizeTimeout(profile.ExecutionTimeoutSeconds));
             ApplyCustomColor(profile.CustomColor);
+            enableAlwaysEncrypted.IsChecked = profile.AlwaysEncrypted;
+            enableSecureEnclaves.IsChecked = profile.AttestationProtocol.HasValue;
+            attestationProtocol.SelectedItem = attestationProtocol.Items.OfType<ComboBoxItem>()
+                .FirstOrDefault(item => Equals(item.Tag, profile.AttestationProtocol)) ?? defaultAttestation;
+            attestationUrl.Text = profile.AttestationUrl;
             additionalParameters.Text = profile.AdditionalParameters;
             updatingIdentity = false;
             if (CurrentPasswordKey() == passwordKey)
@@ -1057,6 +1083,9 @@ internal sealed class ConnectDialog : Window
                 ExecutionTimeoutSeconds = ReadInteger(executionTimeout, ConnectionProfile.DefaultExecutionTimeoutSeconds,
                     ConnectionProfile.MinimumTimeoutSeconds, ConnectionProfile.MaximumTimeoutSeconds),
                 CustomColor = useCustomColor.IsChecked == true ? selectedCustomColor : null,
+                AlwaysEncrypted = enableAlwaysEncrypted.IsChecked == true,
+                AttestationProtocol = attestationGrid.IsEnabled ? SelectedAttestation() : null,
+                AttestationUrl = attestationUrl.IsEnabled ? attestationUrl.Text?.Trim() ?? "" : "",
                 AdditionalParameters = additionalText
             };
             var submittedPassword = AcceptsPassword(mode) ? password.Text ?? "" : "";
