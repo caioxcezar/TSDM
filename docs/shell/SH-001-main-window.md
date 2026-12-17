@@ -251,10 +251,12 @@ None.
   desktop provides it. `TSDM_NATIVE_TITLEBAR=1` restores the desktop's decorations and system
   menu. The modern Connect dialog draws its heading row the same way (P2-017); other dialogs
   keep the desktop's decorations on X11.
-- Native Wayland (`TSDM_NATIVE_WAYLAND=1`) sets Avalonia's `ForceDrawnDecorations`, because a
-  compositor that offers server-side decorations would otherwise draw its own title bar over
-  TSDM's. Dialogs without a drawn title row then get Avalonia's drawn title bar instead of the
-  compositor's. `TSDM_NATIVE_TITLEBAR=1` keeps server-side decorations.
+- On native Wayland (`TSDM_NATIVE_WAYLAND=1`), a window that draws its own title row asks the
+  compositor for client-side decorations (xdg-decoration); other windows keep the compositor's
+  title bar. A compositor configured to draw title bars on every window regardless of that
+  request (for example Umbriel's `title_bar.mode = "on"`) still shows its own bar above TSDM's;
+  its negotiated mode respects the request. The same applies to XWayland window managers that
+  ignore the Motif "no decorations" hint.
 - " (Administrator)" is shown when the effective uid is 0.
 - Settings and layout live in `$XDG_CONFIG_HOME/tsdm/` (default `~/.config/tsdm/`); caches in
   `$XDG_CACHE_HOME/tsdm/`.
