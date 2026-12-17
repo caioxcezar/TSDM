@@ -42,31 +42,31 @@
     </clipPath>
   </defs>
 
-  
+
   <path d="M 43 76 A 76 19 0 0 1 195 76 L 195 178 A 76 19 0 0 1 43 178 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="16" stroke-linejoin="round" />
 
-  
+
   <g clip-path="url(#cylinderClip)">
-    
+
     <rect x="42" y="138" width="154" height="36" fill="url(#groove2Grad)" />
     <path d="M 43 152 A 76 19 0 0 0 195 152 L 195 178 A 76 19 0 0 1 43 178 Z" fill="url(#bottomSlabGrad)" />
     <path d="M 43 152 A 76 19 0 0 0 195 152" fill="none" stroke="#52A8F2" stroke-width="6.5" clip-path="url(#bottomSlabClip)" />
 
-    
+
     <rect x="42" y="100" width="154" height="36" fill="url(#groove1Grad)" />
     <path d="M 43 114 A 76 19 0 0 0 195 114 L 195 140 A 76 19 0 0 1 43 140 Z" fill="url(#midSlabGrad)" />
     <path d="M 43 114 A 76 19 0 0 0 195 114" fill="none" stroke="#52BDF8" stroke-width="6.5" clip-path="url(#midSlabClip)" />
 
-    
+
     <path d="M 43 76 L 43 102 A 76 19 0 0 0 195 102 L 195 76 Z" fill="url(#topSlabGrad)" />
     <path d="M 43 76 A 76 19 0 0 0 195 76" fill="none" stroke="#FFFFFF" stroke-width="8" />
     <ellipse cx="119" cy="76" rx="76" ry="19" fill="url(#topCapGrad)" />
   </g>
 
-  
+
   <path d="M 170.49 149.67 L 210.49 172.67 A 5 5 0 0 1 210.49 181.33 L 170.49 204.33 A 5 5 0 0 1 163 200 L 163 154 A 5 5 0 0 1 170.49 149.67 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="16" stroke-linejoin="round" />
 
-  
+
   <g clip-path="url(#playClip)">
     <rect x="160" y="146" width="56" height="31.3" fill="#FBB93A" />
     <rect x="160" y="177" width="56" height="31" fill="#E68424" />

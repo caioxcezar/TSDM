@@ -81,9 +81,6 @@ dialog and is out of scope for TSDM (see out-of-scope.md).
 | Minimize | caption button | tooltip `Minimize` | — | drawn title bar | Minimizes the window. |
 | Maximize | caption button | tooltip `Maximize`; `Restore Down` while maximized | — | drawn title bar | Toggles maximized; the glyph changes to two overlapping squares while maximized. |
 | Close | caption button | tooltip `Close` | — | drawn title bar | Same as File ▸ Exit (§7 Closing). Hover background is red with a white glyph in every theme. |
-
-The caption buttons are keyboard tab stops: Tab reaches them and Enter or Space activates them.
-A mouse click on one returns keyboard focus to the control that had it, such as the editor.
 | Menu bar | menu bar | SH-002 | visible | always | Alt focuses it. |
 | Toolbar area | toolbar container | — | Standard visible | always | Right-click lists toolbars with check marks (SH-002 View ▸ Toolbars). |
 | Document well | tabbed container | — | empty | always | Hosts document windows (SH-006). |
