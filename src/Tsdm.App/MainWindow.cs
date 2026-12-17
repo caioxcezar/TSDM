@@ -259,6 +259,8 @@ public sealed class MainWindow : Window
     private string _statusText = string.Empty;
     private bool _suppressNextTextInput;
     private string? _suppressedTextSymbol;
+    /// <summary>The title row hosting the menu bar and caption buttons (S-39).</summary>
+    internal ShellTitleBar TitleBar { get; }
     internal IKerberosTicketCache KerberosTicketCache { get; set; } = KerberosTicketCaches.Default;
 
     /// <summary>Opens a new unsaved query editor pre-populated with generated SQL text (DLG-002 §7.4, OE-006 §6).</summary>
@@ -266,7 +268,8 @@ public sealed class MainWindow : Window
         _openScriptQuery?.Invoke(sql, session) ?? Task.CompletedTask;
 
     public MainWindow(WindowLayoutStore? store = null, SettingsStore? settings = null,
-        ConnectionHistory? history = null, bool runStartup = false, StartupArguments? startupArguments = null)
+        ConnectionHistory? history = null, bool runStartup = false, StartupArguments? startupArguments = null,
+        bool? nativeTitleBar = null)
     {
         PickOpenFiles = StorageProvider.OpenFilePickerAsync;
         KeyEngine = new KeyBindingEngine(KeyMap, Commands);
@@ -276,6 +279,9 @@ public sealed class MainWindow : Window
         var title = OperatingSystem.IsLinux() && GetEffectiveUserId() == 0 ? "AdministratorTitle" : "ProductName";
         Title = language[title];
         Classes.Add("mainShell");
+        // S-39: one choice for the main window and the dialogs it opens.
+        var useNativeTitleBar = nativeTitleBar ?? ShellTitleBar.NativeTitleBarRequested(Environment.GetEnvironmentVariable);
+        Icon = AppIcon.CreateWindowIcon();
 
         AvaloniaObject? activeDocument = null;
         QueryDocument? activeQuery = null;
@@ -469,8 +475,12 @@ public sealed class MainWindow : Window
         Commands.Global.Register("EditorDark", () => optionsSettings.Set(SettingsStore.EditorAppearance, EditorAppearanceOption.Dark));
         Commands.Global.Register("EditorLightContrast", () => optionsSettings.Set(SettingsStore.EditorAppearance, EditorAppearanceOption.LightHighContrast));
         Commands.Global.Register("EditorDarkContrast", () => optionsSettings.Set(SettingsStore.EditorAppearance, EditorAppearanceOption.DarkHighContrast));
-        DockPanel.SetDock(menuBar, Avalonia.Controls.Dock.Top);
-        shell.Children.Add(menuBar);
+        // S-39: the menu row is the title bar unless TSDM_NATIVE_TITLEBAR=1 keeps the desktop's own.
+        var titleBar = new ShellTitleBar(this, menuBar, useNativeTitleBar,
+            () => Commands["Exit"].Execute(null));
+        TitleBar = titleBar;
+        DockPanel.SetDock(titleBar, Avalonia.Controls.Dock.Top);
+        shell.Children.Add(titleBar);
         DockPanel.SetDock(toolbar, Avalonia.Controls.Dock.Top);
         shell.Children.Add(toolbar);
 
@@ -604,6 +614,8 @@ public sealed class MainWindow : Window
 
         shell.Children.Add(host);
         Content = shell;
+        if (!titleBar.IsNative)
+            ShellTitleBar.ApplyDecorations(this, shell);
 
         var documents = factory.FindPrimaryDocumentDock(layout);
         var trackedDocumentDocks = new HashSet<DocumentDock>();
@@ -4964,7 +4976,8 @@ public sealed class MainWindow : Window
             var experience = ConnectionExperienceOverride ?? (dialogSettings ?? optionsSettings).Get(SettingsStore.ConnectionExperience);
             return experience == ConnectionExperienceOption.Modern
                 ? new ModernConnectDialog(language, openConnection, history: history, passwordStore: PasswordStore,
-                    settings: dialogSettings ?? optionsSettings, kerberosTicketCache: KerberosTicketCache, initialProfile: initialProfile)
+                    settings: dialogSettings ?? optionsSettings, kerberosTicketCache: KerberosTicketCache, initialProfile: initialProfile,
+                    nativeTitleBar: useNativeTitleBar)
                 : new ConnectDialog(language, openConnection, history: history, passwordStore: PasswordStore,
                     settings: dialogSettings, kerberosTicketCache: KerberosTicketCache, initialProfile: initialProfile,
                     browseDatabases: (profile, password, showDeviceCode, token) =>

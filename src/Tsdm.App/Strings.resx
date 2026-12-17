@@ -12709,4 +12709,36 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>Shortly after startup, checks GitHub Releases for a newer TSDM release. TSDM never downloads or installs anything itself.</value>
     <comment>Environment -&gt; General setting description (DLG-010, S-38).</comment>
   </data>
+  <data name="TitleBarMinimize" xml:space="preserve">
+    <value>Minimize</value>
+    <comment>Tooltip and accessible name for the title bar Minimize button (SH-001 §5).</comment>
+  </data>
+  <data name="TitleBarMaximize" xml:space="preserve">
+    <value>Maximize</value>
+    <comment>Tooltip and accessible name for the title bar Maximize button while the window is not maximized (SH-001 §5).</comment>
+  </data>
+  <data name="TitleBarRestore" xml:space="preserve">
+    <value>Restore Down</value>
+    <comment>Tooltip and accessible name for the title bar Maximize button while the window is maximized (SH-001 §5).</comment>
+  </data>
+  <data name="TitleBarClose" xml:space="preserve">
+    <value>Close</value>
+    <comment>Tooltip and accessible name for the title bar Close button (SH-001 §5).</comment>
+  </data>
+  <data name="TitleBarMenuRestore" xml:space="preserve">
+    <value>_Restore</value>
+    <comment>Title bar window menu item that restores the window (SH-001 §6). Underscore marks the access key.</comment>
+  </data>
+  <data name="TitleBarMenuMinimize" xml:space="preserve">
+    <value>Mi_nimize</value>
+    <comment>Title bar window menu item that minimizes the window (SH-001 §6). Underscore marks the access key.</comment>
+  </data>
+  <data name="TitleBarMenuMaximize" xml:space="preserve">
+    <value>Ma_ximize</value>
+    <comment>Title bar window menu item that maximizes the window (SH-001 §6). Underscore marks the access key.</comment>
+  </data>
+  <data name="TitleBarMenuClose" xml:space="preserve">
+    <value>_Close</value>
+    <comment>Title bar window menu item that closes TSDM (SH-001 §6). Underscore marks the access key.</comment>
+  </data>
 </root>

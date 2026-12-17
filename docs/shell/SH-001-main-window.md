@@ -20,9 +20,7 @@ Layout below follows version 22 screenshots (`research/screenshots/ssms.png`,
 
 ```
 +--------------------------------------------------------------------------------------+
-| [app icon] SQLQuery1.sql - srv01.Sales* - TSDM                              [_][□][X] |  title bar
-+--------------------------------------------------------------------------------------+
-| File Edit View Query Project Tools Window Help   [🔍 Search ▾]               Sign in  |  menu bar (SH-002) + feature search
+| [mark] File Edit View Query ... Help      SQLQuery1.sql - srv01.Sales* - TSDM [_][□][X] |  title bar = menu bar (SH-002)
 +--------------------------------------------------------------------------------------+
 | ⋮ ◀▾ ▶ | 📄▾ 💾 🗐 | [New Query] 🗎 | ↶▾ ↷▾ | 📊 🗁 … |                                   |  Standard toolbar (SH-003)
 | ⋮ 🔌 🔁 | [master        ▾] | ▶ Execute ■ ✓ | plan opts isense | ... | ⇤ ⇥ |          |  SQL Editor toolbar (SH-004)
@@ -44,7 +42,13 @@ Layout below follows version 22 screenshots (`research/screenshots/ssms.png`,
 
 Regions, top to bottom:
 
-1. **Title bar.** Version 22 shows `<file name> - <connection>.<database>[*] - <product>`
+1. **Title bar.** TSDM draws it (S-39): one row with the TSDM icon (a database with a run
+   arrow, also the window icon), the menu bar (SH-002), the
+   window title centered in the remaining space (trimmed with an ellipsis) and the Minimize,
+   Maximize/Restore Down and Close caption buttons at the right edge, 46 px wide each. The free
+   space around the title moves the window when dragged, and a double-click toggles maximized.
+   Setting `TSDM_NATIVE_TITLEBAR=1` keeps the desktop's own title bar instead; the row then shows
+   only the menu bar. The title text: version 22 shows `<file name> - <connection>.<database>[*] - <product>`
    (screenshot: `SQLQuery2.sql - SQL Server 2025.WideWorldImporters* - …`), where
    `<connection>` is the connection's custom name if one was given, else the server name, and `*`
    marks unsaved changes. TSDM: `<file name> - <server>.<database>[*] - TSDM`, e.g.
@@ -56,7 +60,7 @@ Regions, top to bottom:
 2. **Feature search** (`could`). A `Search ▾` box in the title/menu bar row (version 22
    screenshots; the presenter-mode page calls it the "Feature Search" window) finds menu
    commands and settings by name and runs the chosen one.
-3. **Menu bar** (SH-002). Cannot be hidden.
+3. **Menu bar** (SH-002). Cannot be hidden. It sits in the title bar row (region 1).
 4. **Toolbar area.** Rows of dockable toolbars. Default: Standard on row 1; SQL Editor on row 2,
    shown automatically while a query editor is the active document.
 5. **Work area.** Document well in the center; tool windows docked on the four sides (SH-006).
@@ -73,7 +77,10 @@ dialog and is out of scope for TSDM (see out-of-scope.md).
 
 | Control | Type | Label text | Default | Enabled when | Behavior |
 | --- | --- | --- | --- | --- | --- |
-| Title bar | window decoration | see Layout | `TSDM` | always | Uses the desktop's native decoration. |
+| Title bar | drawn title row | see Layout | `TSDM` | always | Drawn by TSDM (S-39); the desktop keeps the frame, shadow and resize edges. `TSDM_NATIVE_TITLEBAR=1` uses the desktop's native title bar. |
+| Minimize | caption button | tooltip `Minimize` | — | drawn title bar | Minimizes the window. |
+| Maximize | caption button | tooltip `Maximize`; `Restore Down` while maximized | — | drawn title bar | Toggles maximized; the glyph changes to two overlapping squares while maximized. |
+| Close | caption button | tooltip `Close` | — | drawn title bar | Same as File ▸ Exit (§7 Closing). Hover background is red with a white glyph in every theme. |
 | Menu bar | menu bar | SH-002 | visible | always | Alt focuses it. |
 | Toolbar area | toolbar container | — | Standard visible | always | Right-click lists toolbars with check marks (SH-002 View ▸ Toolbars). |
 | Document well | tabbed container | — | empty | always | Hosts document windows (SH-006). |
@@ -84,7 +91,9 @@ dialog and is out of scope for TSDM (see out-of-scope.md).
 - Menu bar: SH-002.
 - Right-click on empty toolbar area: list of toolbars (check = visible) in alphabetical order:
   `SQL Editor`, `Standard`, `Table Designer`, `Text Editor`; no Customize entry (out of scope). The reference list (M-VIEW-TOOLBARS-NC) has 15 toolbars with SQL Editor and Standard checked by default; TSDM lists only its four.
-- Right-click on the title bar: the desktop environment's own window menu.
+- Right-click on the title bar's free space: TSDM's window menu `Restore`, `Minimize`, `Maximize`,
+  separator, `Close` (`Alt+F4`). Restore is disabled while the window is normal and Maximize
+  while it is maximized. With `TSDM_NATIVE_TITLEBAR=1`, the desktop environment's own window menu.
 
 ## 7. Behavior
 
@@ -235,8 +244,19 @@ Full table: SH-007.
 None.
 
 ## 10. Linux adaptation
-- Window decorations, snapping and the system menu come from the desktop environment (X11 or
-  Wayland); TSDM does not draw its own title bar.
+- TSDM draws the title bar (S-39) through Avalonia's drawn decorations
+  (`ExtendClientAreaToDecorationsHint` with `WindowDecorations.BorderOnly`): the frame, shadow
+  and resize edges stay, and moving uses the window manager's move (`_NET_WM_MOVERESIZE` on X11),
+  so edge snapping keeps working. `Alt+Space` still opens the desktop's window menu where the
+  desktop provides it. `TSDM_NATIVE_TITLEBAR=1` restores the desktop's decorations and system
+  menu. The modern Connect dialog draws its heading row the same way (P2-017); other dialogs
+  keep the desktop's decorations on X11.
+- On native Wayland (`TSDM_NATIVE_WAYLAND=1`), a window that draws its own title row asks the
+  compositor for client-side decorations (xdg-decoration); other windows keep the compositor's
+  title bar. A compositor configured to draw title bars on every window regardless of that
+  request (for example Umbriel's `title_bar.mode = "on"`) still shows its own bar above TSDM's;
+  its negotiated mode respects the request. The same applies to XWayland window managers that
+  ignore the Motif "no decorations" hint.
 - " (Administrator)" is shown when the effective uid is 0.
 - Settings and layout live in `$XDG_CONFIG_HOME/tsdm/` (default `~/.config/tsdm/`); caches in
   `$XDG_CACHE_HOME/tsdm/`.
@@ -267,6 +287,7 @@ None.
 - [ ] Dropping a new theme resource file into the themes folder adds it to Tools ▸ Theme without a code change.
 - [ ] The SQL Editor toolbar appears when a query editor becomes active and its buttons are disabled when no query editor is active.
 - [ ] Window size, position and maximized state persist across restarts.
+- [ ] The title bar shows the TSDM mark, the menu bar, the window title and Minimize, Maximize/Restore Down and Close buttons; each button acts on the window, Close follows the closing rules, and `TSDM_NATIVE_TITLEBAR=1` brings back the desktop's title bar.
 - [ ] Closing with unsaved editors shows one combined save prompt; Cancel keeps the app open.
 - [ ] `tsdm a.sql b.sql` opens two editor tabs named after the files.
 - [ ] No UI text contains the reference app's product or vendor name.

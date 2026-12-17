@@ -232,6 +232,60 @@
     <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
     <Setter Property="BorderThickness" Value="{DynamicResource BottomBorder}" />
   </Style>
+  <!-- S-39: drawn title bar (menu row, title text, caption buttons). -->
+  <Style Selector="Border.titleBar">
+    <Setter Property="Background" Value="{DynamicResource ShellBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="{DynamicResource BottomBorder}" />
+  </Style>
+  <Style Selector="Border.titleBar Border.menuBar">
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <!-- The drag area needs a background to receive pointer presses. -->
+  <Style Selector="Border.titleBar Panel.titleDragArea">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Border.titleBar TextBlock.titleBarText">
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    <Setter Property="FontSize" Value="{DynamicResource UiFontSize}" />
+  </Style>
+  <Style Selector="Button.captionButton">
+    <Setter Property="Width" Value="46" />
+    <Setter Property="MinHeight" Value="{DynamicResource MenuRowHeight}" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <!-- Dialog title rows are taller (heading); caption buttons keep the main window's height at the top. -->
+  <Style Selector="Border.dialogTitleBar">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Border.dialogTitleBar Button.captionButton">
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="Height" Value="{DynamicResource MenuRowHeight}" />
+  </Style>
+  <Style Selector="Button.captionButton Path.captionGlyph">
+    <Setter Property="Stroke" Value="{DynamicResource TextBrush}" />
+    <Setter Property="StrokeThickness" Value="1" />
+  </Style>
+  <Style Selector="Button.captionButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+  </Style>
+  <Style Selector="Button.captionButton:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SelectionBrush}" />
+  </Style>
+  <Style Selector="Button.captionButton.close:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.captionButton.close:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource CaptionCloseHoverBrush}" />
+  </Style>
+  <Style Selector="Button.captionButton.close:pointerover Path.captionGlyph, Button.captionButton.close:pressed Path.captionGlyph">
+    <Setter Property="Stroke" Value="White" />
+  </Style>
   <Style Selector="MenuItem">
     <Setter Property="FontFamily" Value="{DynamicResource UiFont}" />
     <Setter Property="FontSize" Value="{DynamicResource UiFontSize}" />

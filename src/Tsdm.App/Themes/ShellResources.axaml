@@ -89,6 +89,8 @@
       <SolidColorBrush x:Key="QuickInfoBorderBrush" Color="#8A8A8A" />
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
+  <!-- S-39: Close caption button hover, shared by every palette (white glyph on top). -->
+  <SolidColorBrush x:Key="CaptionCloseHoverBrush" Color="#C8323C" />
   <Pen x:Key="EditorCurrentLineBorder" Brush="Transparent" Thickness="0" />
   <SolidColorBrush x:Key="EditorStatusBarDarkTextBrush" Color="#000000" />
   <SolidColorBrush x:Key="EditorStatusBarLightTextBrush" Color="#FFFFFF" />

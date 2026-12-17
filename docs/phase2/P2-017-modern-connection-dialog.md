@@ -40,7 +40,10 @@ Two layouts exist (screenshots `research/screenshots/horizontal-connection-dialo
 ```
 
 ### Vertical layout (default; captured ≈ 507×712, D-CONNECT-HISTORY)
-Heading `Connect` drawn inside the client area; maximize and close buttons only. History/Browse
+Heading `Connect` drawn inside the client area; maximize and close buttons only. TSDM draws this
+row as the dialog's title bar (S-39): the heading on the left, Maximize/Restore Down and Close at
+the top right, no native title bar; dragging the free space moves the dialog. With
+`TSDM_NATIVE_TITLEBAR=1` the desktop's title bar returns and the heading stays in the client area. History/Browse
 tabs, filter box and `...`, groups `Favorites` (empty text `No favorite connections`) and
 `Recent Connections (<n>)`, then the `Connection Properties` / `Connection String` tabs and the
 form, then `Reset` (left), `Connect` (accent), `Cancel`. There is no Help button in 22.12.

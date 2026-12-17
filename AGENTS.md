@@ -12,6 +12,7 @@ Avalonia 12, Dock.Avalonia, AvaloniaEdit, Microsoft.Data.SqlClient 7.x and SMO.
 Pin product and test dependencies centrally in Directory.Packages.props.
 Linux uses Avalonia's default X11 backend (XWayland on Wayland desktops).
 Set TSDM_NATIVE_WAYLAND=1 to opt into native Wayland pending F-16.
+The main window draws its own title bar; set TSDM_NATIVE_TITLEBAR=1 to keep the desktop's.
 
 - src/Tsdm.App contains Avalonia views, bindings and command calls.
 - src/Tsdm.Core contains commands, settings and models, free of UI and database types.

@@ -981,6 +981,66 @@ public class ModernConnectDialogTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task S39_HeadingRowIsTheTitleBarWithOnlyMaximizeAndClose(bool dark)
+    {
+        using var temp = new TemporaryState();
+        var owner = new Window { RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light };
+        owner.Show();
+        try
+        {
+            var dialog = new ModernConnectDialog(((DesktopApp)Application.Current!).Language,
+                (_, _, _, _) => Task.FromResult(false), history: temp.OpenHistory(), settings: temp.OpenSettings(),
+                nativeTitleBar: false)
+            {
+                RequestedThemeVariant = owner.RequestedThemeVariant
+            };
+            var dismissed = dialog.ShowDialog<bool?>(owner);
+            await FlushAsync();
+
+            var titleBar = dialog.TitleBar;
+            Assert.False(titleBar.IsNative);
+            Assert.True(dialog.ExtendClientAreaToDecorationsHint);
+            Assert.Equal(WindowDecorations.BorderOnly, dialog.WindowDecorations);
+            var heading = Find<TextBlock>(dialog, "ModernConnectHeading");
+            Assert.Equal("Connect", heading.Text);
+            Assert.Same(titleBar, heading.FindAncestorOfType<ShellTitleBar>());
+            Assert.DoesNotContain(titleBar.GetVisualDescendants().OfType<Control>(),
+                control => control.Name is "PART_TitleBarIcon" or "PART_TitleText");
+            Assert.False(titleBar.MinimizeButton!.IsVisible);
+            Assert.True(titleBar.MaximizeButton!.IsVisible);
+            Assert.True(titleBar.CloseButton!.IsVisible);
+            CaptureS39Dialog(dialog, dark);
+
+            titleBar.MaximizeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(WindowState.Maximized, dialog.WindowState);
+            titleBar.MaximizeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(WindowState.Normal, dialog.WindowState);
+
+            titleBar.CloseButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.NotEqual(true, await dismissed);
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    private static void CaptureS39Dialog(Window window, bool dark)
+    {
+        var directory = Environment.GetEnvironmentVariable("TSDM_S39_CAPTURE_DIR");
+        if (string.IsNullOrWhiteSpace(directory))
+            return;
+        Directory.CreateDirectory(directory);
+        window.UpdateLayout();
+        using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, 1), new Vector(96, 96));
+        bitmap.Render(window);
+        bitmap.Save(Path.Combine(directory, $"S-39-connect-{(dark ? "dark" : "light")}.png"),
+            new PngBitmapEncoderOptions());
+    }
+
     private static string[] RowTexts(StackPanel host) =>
         host.Children.OfType<Border>()
             .Select(row => row.GetLogicalDescendants().OfType<TextBlock>()
