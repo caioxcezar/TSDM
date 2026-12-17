@@ -1,0 +1,21 @@
+<Project>
+  <!--
+    F-31: the TSDM product version comes from the nearest vX.Y.Z git tag through MinVer
+    (pinned in Directory.Packages.props). A tagged commit builds X.Y.Z, a later commit
+    builds X.Y.(Z+1)-dev.0.<height>, and a tree without git metadata builds 0.0.0-dev.0.
+    Tsdm.App, Tsdm.Core, Tsdm.Data and Tsdm.Scripting always share this one version.
+  -->
+  <PropertyGroup>
+    <MinVerTagPrefix>v</MinVerTagPrefix>
+    <MinVerDefaultPreReleaseIdentifiers>dev.0</MinVerDefaultPreReleaseIdentifiers>
+    <!-- MINVER1001: no git working directory (source tarball, CI container). Keep building. -->
+    <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);MINVER1001</MSBuildWarningsAsMessages>
+  </PropertyGroup>
+
+  <!-- MinVer sets AssemblyVersion to X.0.0.0; carry the full release version instead. -->
+  <Target Name="TsdmAssemblyVersion" AfterTargets="MinVer" Condition="'$(MinVerVersion)' != ''">
+    <PropertyGroup>
+      <AssemblyVersion>$(MinVerMajor).$(MinVerMinor).$(MinVerPatch).0</AssemblyVersion>
+    </PropertyGroup>
+  </Target>
+</Project>

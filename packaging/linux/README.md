@@ -19,6 +19,24 @@ run `./TSDM-x86_64.AppImage --appimage-extract-and-run`. Linux CI builds and
 smoke-tests a temporary bundle, then deletes it. Use the build command above
 when you want to keep a copy.
 
+## Version
+
+The TSDM version comes from the nearest `vX.Y.Z` git tag, through MinVer (see
+`Directory.Build.props`). Nothing has to be edited by hand. To build a release,
+tag the commit, then build from a clone that has its tags. The same applies to
+the Windows zip's `dotnet publish`:
+
+```sh
+git tag v1.2.3
+packaging/linux/build-appimage.sh /path/to/appimagetool ./TSDM-1.2.3-x86_64.AppImage
+```
+
+A build from a later commit reports `1.2.4-dev.0.N`, where N counts the commits
+since the tag. A build without git metadata, such as a source archive or the
+Linux CI container, reports `0.0.0-dev.0`. A shallow clone without the tag
+reports the same. Help ▸ About TSDM... shows this version and strips the commit
+hash after `+`.
+
 ## Desktop integration
 
 The AppImage includes the desktop entry, icon and MIME package under `usr/share/`
