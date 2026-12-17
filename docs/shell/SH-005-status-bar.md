@@ -63,6 +63,13 @@ None.
    search). A file saved during a search ends the search text and shows `Item(s) Saved`.
 6. Opening the notification panel marks every notification read and removes the badge;
    `Clear all` removes them from the list.
+7. Update notice (S-38, AppImage and Windows portable builds only; SH-002 §10) †: when the
+   startup check finds a newer stable release, a full-width bar appears just above the status bar
+   with `TSDM <version> is available.` and the buttons `View release` (opens the release page in
+   the default browser), `Skip this version` (no notice for that version again, across restarts;
+   a later release shows one) and `Dismiss` (hides it until the next launch). It does not take
+   focus and is announced politely to screen readers. A failed check (offline, a timeout, HTTP
+   errors, rate limits, a bad payload) shows nothing and is written only to the `-log` activity log.
 
 ## 8. Keyboard shortcuts
 None.

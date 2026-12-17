@@ -340,7 +340,10 @@ public static partial class OptionsCatalog
 
     private static readonly string[] DefaultThemeNames = ["Light", "Dark"];
 
-    public static OptionsCategory BuildDefault(IReadOnlyList<string>? availableThemes = null)
+    /// <param name="availableThemes">Named themes for the Visual Experience choices.</param>
+    /// <param name="showUpdateCheck">Whether this build checks for updates itself (S-38 rule 0); only then
+    /// does Environment ▸ General show "Check for updates on startup".</param>
+    public static OptionsCategory BuildDefault(IReadOnlyList<string>? availableThemes = null, bool showUpdateCheck = false)
     {
         var themeNames = availableThemes is { Count: > 0 } ? availableThemes : DefaultThemeNames;
         var namedThemeChoices = themeNames
@@ -411,7 +414,13 @@ public static partial class OptionsCatalog
                                 OptionsSettingDescriptor.Boolean(
                                     SettingsStore.AutoHideAffectsActiveToolOnly,
                                     "OptionsSettingAutoHideActiveOnly",
-                                    "OptionsSettingAutoHideActiveOnlyDescription")
+                                    "OptionsSettingAutoHideActiveOnlyDescription"),
+                                .. showUpdateCheck
+                                    ? [OptionsSettingDescriptor.Boolean(
+                                        SettingsStore.CheckForUpdatesOnStartup,
+                                        "OptionsSettingCheckForUpdates",
+                                        "OptionsSettingCheckForUpdatesDescription")]
+                                    : Array.Empty<OptionsSettingDescriptor>()
                             ]),
                         new OptionsCategory(
                             EnvironmentVisualExperienceId,

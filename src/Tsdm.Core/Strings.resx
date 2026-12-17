@@ -514,4 +514,16 @@
     <value>The server did not delete the row.</value>
     <comment>Server status when a row still exists after the DELETE statement.</comment>
   </data>
+  <data name="UpdateCheckFailed" xml:space="preserve">
+    <value>Update check failed: {0}</value>
+    <comment>Diagnostic log line (S-38); written only to the -log activity log. {0} is the error message.</comment>
+  </data>
+  <data name="UpdateCheckUnreadableVersion" xml:space="preserve">
+    <value>Update check skipped: '{0}' is not a version.</value>
+    <comment>Diagnostic log line (S-38); written only to the -log activity log. {0} is a version or release tag.</comment>
+  </data>
+  <data name="UpdateCheckUnversionedBuild" xml:space="preserve">
+    <value>Update check skipped because this build uses the fallback version '{0}'.</value>
+    <comment>Diagnostic log line (S-38); written only to the -log activity log. {0} is the running build version.</comment>
+  </data>
 </root>

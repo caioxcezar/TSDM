@@ -69,6 +69,13 @@ public sealed class SettingsStore
 
     public static readonly Setting<bool> ShowStatusBar = new("environment.showStatusBar", true);
 
+    /// <summary>DLG-010 Environment ▸ General "Check for updates on startup" (S-38 rule 5, default on).
+    /// Shown and used only by AppImage and Windows portable builds.</summary>
+    public static readonly Setting<bool> CheckForUpdatesOnStartup = new("environment.checkForUpdatesOnStartup", true);
+
+    /// <summary>The release the user chose to skip in the update notice (S-38, Skip this version).</summary>
+    public static readonly Setting<string> SkippedUpdateVersion = new("environment.skippedUpdateVersion", string.Empty);
+
     /// <summary>DLG-010 Environment ▸ Visual Experience "Color theme" (empty = Use system setting, SH-001 §7).</summary>
     public static readonly Setting<string> Theme = new("environment.theme", string.Empty);
 

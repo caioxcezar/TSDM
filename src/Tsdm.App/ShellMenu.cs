@@ -478,7 +478,7 @@ internal sealed partial class ShellMenu : Border
                 yield return entry;
         }
 
-        foreach (var entry in SettingsEntries(OptionsCatalog.BuildDefault(), _language["Options"].TrimEnd('.')))
+        foreach (var entry in SettingsEntries(OptionsCatalog.BuildDefault(showUpdateCheck: DesktopApp.ShowsUpdateSetting), _language["Options"].TrimEnd('.')))
             yield return entry;
     }
 
