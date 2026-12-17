@@ -376,11 +376,18 @@ internal sealed partial class ShellMenu : Border
             if (e.PropertyName == "Item[]")
                 ApplyMenuBarCasing();
         };
-        Child = new Menu
+        var menu = new Menu
         {
             Classes = { "shell" },
             Items = { fileMenu, editMenu, viewMenu, queryMenu, tableDesignerMenu, toolsMenu, windowMenu, helpMenu }
         };
+        var search = new FeatureSearch(language, SearchEntries)
+        {
+            Margin = new Thickness(8, 0),
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
+        };
+        DockPanel.SetDock(menu, Avalonia.Controls.Dock.Left);
+        Child = new DockPanel { LastChildFill = false, Children = { menu, search } };
         SetRecentFiles([]);
         SyncShortcuts();
         if (_keyMap != null)
@@ -453,6 +460,61 @@ internal sealed partial class ShellMenu : Border
             if (TryCreateQueryIcon(key) is { } icon)
                 item.Icon = icon;
             return item;
+        }
+    }
+
+    internal Action RestoreSearchFocus { get; set; } = () => { };
+    internal Action<string> OpenSetting { get; set; } = _ => { };
+
+    private IEnumerable<FeatureSearchEntry> SearchEntries()
+    {
+        foreach (var (item, _) in _topLevelMenus)
+        {
+            foreach (var entry in MenuEntries(item, string.Empty))
+                yield return entry;
+        }
+
+        foreach (var entry in SettingsEntries(OptionsCatalog.BuildDefault(), _language["Options"].TrimEnd('.')))
+            yield return entry;
+    }
+
+    private IEnumerable<FeatureSearchEntry> MenuEntries(MenuItem item, string path)
+    {
+        if (!item.IsVisible || item.Header is not string header)
+            yield break;
+        var label = header.Replace("__", "\0", StringComparison.Ordinal)
+            .Replace("_", "", StringComparison.Ordinal).Replace('\0', '_');
+        if (item.Command is { } command && item.IsEnabled && command.CanExecute(item.CommandParameter))
+        {
+            yield return new FeatureSearchEntry(label, path, () =>
+            {
+                RestoreSearchFocus();
+                if (command.CanExecute(item.CommandParameter))
+                    command.Execute(item.CommandParameter);
+            });
+        }
+
+        var childPath = string.IsNullOrEmpty(path) ? label : $"{path} ▸ {label}";
+        foreach (var child in item.Items.OfType<MenuItem>())
+        {
+            foreach (var entry in MenuEntries(child, childPath))
+                yield return entry;
+        }
+    }
+
+    private IEnumerable<FeatureSearchEntry> SettingsEntries(OptionsCategory category, string path)
+    {
+        var categoryPath = category.Id == OptionsCatalog.AllSettingsId
+            ? path : $"{path} ▸ {_language[category.TitleKey]}";
+        foreach (var setting in category.Settings)
+        {
+            var label = _language[setting.LabelKey];
+            yield return new FeatureSearchEntry(label, categoryPath, () => OpenSetting(label));
+        }
+        foreach (var child in category.Children)
+        {
+            foreach (var entry in SettingsEntries(child, categoryPath))
+                yield return entry;
         }
     }
 
