@@ -86,6 +86,7 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | S-35 | Named window layouts: Save, Apply, Manage Window Layouts | SH-002, SH-006 | 1 | could | S-18 | M |
 | S-36 | Additional color themes from the Theme menu | SH-001 | 1 | should | F-24, S-28 | M |
 | S-37 | Windows: Open Containing Folder reveals the file in Explorer | SH-006, SH-003 | 1 | could | S-17 | S |
+| S-39 | Draw the main window title bar with minimize, maximize and close buttons | SH-001 | 1 | could | F-24 | M |
 
 ## Epic 2: Connection
 
