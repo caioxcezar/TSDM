@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Tsdm.Core;
 
@@ -23,6 +24,18 @@ internal sealed class TableDesignerChangeScriptDialog : Window
 
         var question = new TextBlock { TextWrapping = TextWrapping.Wrap };
         question.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "TableDesignerChangeScriptQuestion"));
+        var warning = new PathIcon
+        {
+            Name = "ChangeScriptWarning",
+            Width = 24,
+            Height = 24,
+            VerticalAlignment = VerticalAlignment.Top,
+            Data = Geometry.Parse("M12,1 L23,22 H1 Z M12,4.5 L3.9,20.3 H20.1 Z M11,9 H13 V15 H11 Z M11,16.5 H13 V18.5 H11 Z")
+        };
+        warning.Bind(PathIcon.ForegroundProperty, new DynamicResourceExtension("WarningBannerIconBrush"));
+        var prompt = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 8 };
+        Grid.SetColumn(question, 1);
+        prompt.Children.AddRange([warning, question]);
         var preview = new TextBox
         {
             Name = "ChangeScriptPreview",
@@ -60,7 +73,7 @@ internal sealed class TableDesignerChangeScriptDialog : Window
         Grid.SetRow(preview, 1);
         Grid.SetRow(auto, 2);
         Grid.SetRow(actions, 3);
-        layout.Children.AddRange([question, preview, auto, actions]);
+        layout.Children.AddRange([prompt, preview, auto, actions]);
         Content = layout;
     }
 }

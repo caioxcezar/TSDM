@@ -143,7 +143,8 @@ internal sealed class TableDesignerDocument
 
     private async Task ShowChangeScriptAsync(IReadOnlyList<string> batches)
     {
-        var script = TableDesignerScript.FormatPreview(_model.DatabaseName, batches);
+        var script = $"/* {_language["TableDesignerChangeScriptReview"]} */{Environment.NewLine}" +
+            TableDesignerScript.FormatPreview(_model.DatabaseName, batches);
         var dialog = new TableDesignerChangeScriptDialog(_language, script, _settings);
         if (!await dialog.ShowDialog<bool>(_owner))
             return;

@@ -12037,6 +12037,10 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>Save Change Script</value>
     <comment>Title of the Table Designer script preview and export dialog.</comment>
   </data>
+  <data name="TableDesignerChangeScriptReview" xml:space="preserve">
+    <value>To prevent any potential data loss issues, you should review this script in detail before running it.</value>
+    <comment>First line of the preview and exported change script. TSDM wraps the text in a SQL block comment. Keep it on one line and omit SQL comment delimiters.</comment>
+  </data>
   <data name="TableDesignerChangeScriptQuestion" xml:space="preserve">
     <value>Do you want to save this change script to a text file?</value>
     <comment>Prompt above the Table Designer script preview.</comment>

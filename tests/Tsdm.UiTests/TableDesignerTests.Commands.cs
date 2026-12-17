@@ -31,6 +31,10 @@ public partial class TableDesignerTests
             var dialog = Assert.Single(window.OwnedWindows.OfType<TableDesignerChangeScriptDialog>());
             var preview = Assert.Single(dialog.GetVisualDescendants().OfType<TextBox>());
             Assert.True(preview.IsReadOnly);
+            Assert.Contains(dialog.GetVisualDescendants().OfType<PathIcon>(),
+                icon => icon.Name == "ChangeScriptWarning" && icon.IsVisible && icon.Data != null);
+            Assert.StartsWith("/* To prevent any potential data loss issues, you should review this script in detail before running it. */",
+                preview.Text, StringComparison.Ordinal);
             Assert.Contains("ALTER TABLE dbo.Customers ADD Email nchar(10) NULL", preview.Text, StringComparison.Ordinal);
             Assert.Empty(session.Batches);
             Assert.True(tab.IsModified);
