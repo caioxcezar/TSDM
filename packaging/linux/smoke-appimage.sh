@@ -59,7 +59,8 @@ for library in icuuc icui18n icudata; do
 done
 /usr/bin/python3 "$script_dir/check-atspi.py" "$launcher"
 
-connect_dialog=$(timeout 30 xdotool search --sync --onlyvisible --all --pid "$launcher" --name '^Connect to Server$')
+# A fresh profile opens the default (modern) connection dialog at startup (P2-017).
+connect_dialog=$(timeout 30 xdotool search --sync --onlyvisible --all --pid "$launcher" --name '^Connect$')
 xdotool windowfocus --sync "$connect_dialog" key Escape
 sleep 0.2
 # SH-003: New Query asks for a connection when none is open, so paste into a

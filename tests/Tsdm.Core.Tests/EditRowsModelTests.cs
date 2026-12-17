@@ -35,6 +35,43 @@ public class EditRowsModelTests
     }
 
     [Fact]
+    public void OE007_11_ClipboardPreservesEmptyAndQuotedCellsAndRecoversAfterMalformedRow()
+    {
+        var rows = EditRowsClipboard.ReadRows("\t\t\r\n\"value\twith\nnewline\"\t\"one\"\"two\"\t\n\"invalid\"extra\nlast").ToArray();
+        Assert.Collection(rows,
+            row => Assert.Equal(new[] { "", "", "" }, row),
+            row => Assert.Equal(new[] { "value\twith\nnewline", "one\"two", "" }, row),
+            row => Assert.Null(row),
+            row => Assert.Equal(new[] { "last" }, row));
+    }
+
+    [Fact]
+    public void OE007_06_NewRowSendsOnlyTouchedColumnsIncludingExplicitNull()
+    {
+        using var state = CreateState();
+        int row = state.RowCount;
+        Assert.All(state.GetDisplayRow(row), Assert.Null);
+        Assert.False(state.SetCellText(row, 0, "123"));
+        Assert.True(state.SetCellText(row, 1, "New row"));
+        Assert.True(state.SetCellNull(row, 2));
+        Assert.True(state.TryBuildPendingUpdates(out var changes, out _));
+        Assert.Collection(changes,
+            name => Assert.Equal("New row", name.Value),
+            location =>
+            {
+                Assert.Equal(2, location.ColumnIndex);
+                Assert.True(location.IsNull);
+            });
+
+        state.ApplyCommittedRow(row, new EditRowSnapshot(
+            ["123", "New row", null, null, null, null, null, null],
+            [123, "New row", null, null, null, null, null, null]));
+        Assert.Equal("123", state.GetCellDisplayText(row, 0));
+        Assert.False(state.HasPendingRowEdit);
+        Assert.All(state.GetDisplayRow(row + 1), Assert.Null);
+    }
+
+    [Fact]
     public void OE007_09_ReadOnlyColumnsRejectEdits()
     {
         var state = CreateState();

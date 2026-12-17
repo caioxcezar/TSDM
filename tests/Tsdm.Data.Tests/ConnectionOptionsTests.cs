@@ -52,6 +52,70 @@ public class ConnectionOptionsTests
         Assert.NotNull(SqlAuthenticationProvider.GetProvider(providerMode));
     }
 
+    [Theory]
+    [InlineData(false, null, SqlConnectionColumnEncryptionSetting.Disabled, SqlConnectionAttestationProtocol.NotSpecified, "")]
+    [InlineData(false, EnclaveAttestationProtocol.HostGuardianService, SqlConnectionColumnEncryptionSetting.Disabled, SqlConnectionAttestationProtocol.NotSpecified, "")]
+    [InlineData(true, null, SqlConnectionColumnEncryptionSetting.Enabled, SqlConnectionAttestationProtocol.NotSpecified, "")]
+    [InlineData(true, EnclaveAttestationProtocol.HostGuardianService, SqlConnectionColumnEncryptionSetting.Enabled, SqlConnectionAttestationProtocol.HGS, "https://attestation.example")]
+    [InlineData(true, EnclaveAttestationProtocol.AzureAttestation, SqlConnectionColumnEncryptionSetting.Enabled, SqlConnectionAttestationProtocol.AAS, "https://attestation.example")]
+    [InlineData(true, EnclaveAttestationProtocol.None, SqlConnectionColumnEncryptionSetting.Enabled, SqlConnectionAttestationProtocol.None, "")]
+    public void C12_BuildOptionsMapsColumnEncryptionAndOnlyActiveEnclaveOptions(bool alwaysEncrypted,
+        EnclaveAttestationProtocol? protocol, SqlConnectionColumnEncryptionSetting expectedEncryption,
+        SqlConnectionAttestationProtocol expectedProtocol, string expectedUrl)
+    {
+        var profile = new ConnectionProfile("server", "user")
+        {
+            AlwaysEncrypted = alwaysEncrypted,
+            AttestationProtocol = protocol,
+            AttestationUrl = "https://attestation.example"
+        };
+
+        var options = SqlConnections.BuildOptions(profile, "secret");
+
+        Assert.Equal(expectedEncryption, options.ColumnEncryptionSetting);
+        Assert.Equal(expectedProtocol, options.AttestationProtocol);
+        Assert.Equal(expectedUrl, options.EnclaveAttestationUrl);
+        Assert.Equal(expectedProtocol != SqlConnectionAttestationProtocol.NotSpecified, options.ShouldSerialize("Attestation Protocol"));
+        Assert.Equal(expectedUrl.Length > 0, options.ShouldSerialize("Enclave Attestation Url"));
+    }
+
+    [Fact]
+    public void C12_AdditionalParametersCanOverrideGraphicalAttestation()
+    {
+        var profile = new ConnectionProfile("server", "user")
+        {
+            AlwaysEncrypted = true,
+            AttestationProtocol = EnclaveAttestationProtocol.HostGuardianService,
+            AttestationUrl = "https://hgs.example",
+            AdditionalParameters = "Attestation Protocol=AAS;Enclave Attestation Url=https://aas.example"
+        };
+
+        var options = SqlConnections.BuildOptions(profile, "secret");
+
+        Assert.Equal(SqlConnectionColumnEncryptionSetting.Enabled, options.ColumnEncryptionSetting);
+        Assert.Equal(SqlConnectionAttestationProtocol.AAS, options.AttestationProtocol);
+        Assert.Equal("https://aas.example", options.EnclaveAttestationUrl);
+    }
+
+    [Fact]
+    public void C12_EditingTheConnectionStringCanRemoveRecalledEncryptionOptions()
+    {
+        var profile = new ConnectionProfile("server", "user")
+        {
+            AlwaysEncrypted = true,
+            AttestationProtocol = EnclaveAttestationProtocol.None
+        };
+        var text = SqlConnections.FormatMaskedConnectionString(profile, "secret");
+        Assert.True(SqlConnections.TryParseConnectionString(text, profile, "secret", out var parsed, out var password, out _));
+        Assert.Equal(SqlConnectionAttestationProtocol.None, SqlConnections.BuildOptions(parsed, password).AttestationProtocol);
+
+        Assert.True(SqlConnections.TryParseConnectionString("Data Source=server;User ID=user", profile, "secret",
+            out parsed, out password, out _));
+        var options = SqlConnections.BuildOptions(parsed, password);
+        Assert.Equal(SqlConnectionColumnEncryptionSetting.Disabled, options.ColumnEncryptionSetting);
+        Assert.Equal(SqlConnectionAttestationProtocol.NotSpecified, options.AttestationProtocol);
+    }
+
     [Fact]
     public void C13_EntraConnectionStringOmitsSqlCredentials()
     {

@@ -371,16 +371,19 @@ public sealed class EditRowsState : IDisposable
     private readonly List<EditRowSnapshot>? _rows;
     private readonly EditRowSnapshotStore? _store;
     private readonly Dictionary<int, PendingCell> _pendingCells = [];
+    private readonly string?[] _blankRow;
 
     public EditRowsState(EditRowsTableMetadata metadata)
     {
         Metadata = metadata ?? throw new ArgumentNullException(nameof(metadata));
+        _blankRow = new string?[metadata.Columns.Count];
         _rows = [];
     }
 
     public EditRowsState(EditRowsTableMetadata metadata, AppPaths paths, ResultRowStore displayStore)
     {
         Metadata = metadata ?? throw new ArgumentNullException(nameof(metadata));
+        _blankRow = new string?[metadata.Columns.Count];
         _store = new EditRowSnapshotStore(paths, displayStore);
     }
 
@@ -389,6 +392,8 @@ public sealed class EditRowsState : IDisposable
     public EditRowsTableMetadata Metadata { get; }
 
     public int RowCount => _store?.Count ?? _rows!.Count;
+
+    public bool CanInsert => Metadata.Columns.Any(column => column.IsUpdatable);
 
     public int? EditingRowIndex { get; private set; }
 
@@ -439,7 +444,7 @@ public sealed class EditRowsState : IDisposable
     }
 
     private IReadOnlyList<string?> ReadDisplay(int rowIndex) =>
-        _store?.ReadDisplay(rowIndex) ?? _rows![rowIndex].DisplayValues;
+        rowIndex == RowCount ? _blankRow : _store?.ReadDisplay(rowIndex) ?? _rows![rowIndex].DisplayValues;
 
     public IReadOnlyList<string?> GetDisplayRow(int rowIndex)
     {
@@ -466,7 +471,9 @@ public sealed class EditRowsState : IDisposable
             return true;
         if (Metadata.Columns[columnIndex].IsReadOnly)
             return true;
-        if (rowIndex < 0 || rowIndex >= RowCount)
+        if (rowIndex == RowCount)
+            return false;
+        if (rowIndex < 0 || rowIndex > RowCount)
             return true;
         return _store?.IsCellUnreadable(rowIndex, columnIndex) ?? _rows![rowIndex].IsCellUnreadable(columnIndex);
     }
@@ -494,12 +501,12 @@ public sealed class EditRowsState : IDisposable
 
     public EditRowHeaderState GetRowHeaderState(int rowIndex, int? currentRow, int? placeholderRow)
     {
-        if (placeholderRow.HasValue && rowIndex == placeholderRow.Value)
-            return EditRowHeaderState.Placeholder;
         if (EditingRowIndex == rowIndex && HasCommitError)
             return EditRowHeaderState.Error;
         if (EditingRowIndex == rowIndex && _pendingCells.Count > 0)
             return EditRowHeaderState.Editing;
+        if (rowIndex == placeholderRow)
+            return EditRowHeaderState.Placeholder;
         if (currentRow.HasValue && rowIndex == currentRow.Value)
             return EditRowHeaderState.Current;
         return EditRowHeaderState.None;
@@ -590,10 +597,50 @@ public sealed class EditRowsState : IDisposable
         return true;
     }
 
+    public bool TryBuildPastedUpdates(int row, int firstColumn, IReadOnlyList<string> cells,
+        bool wholeRow, out IReadOnlyList<EditRowCellUpdate> updates, out string? error)
+    {
+        updates = [];
+        if (firstColumn + cells.Count > Metadata.Columns.Count || (wholeRow && cells.Count != Metadata.Columns.Count))
+        {
+            error = Localizer.CoreText("EditRowsPasteColumnCount");
+            return false;
+        }
+
+        var changes = new List<EditRowCellUpdate>();
+        for (int i = 0; i < cells.Count; i++)
+        {
+            int index = firstColumn + i;
+            string text = cells[i];
+            var column = Metadata.Columns[index];
+            var original = GetCellDisplayText(row, index);
+            bool isNull = EditRowValueParser.IsNullLiteral(text);
+            if (IsCellReadOnly(row, index))
+            {
+                if (wholeRow && (text.Length == 0 || (isNull && original == null) ||
+                    string.Equals(text, original, StringComparison.Ordinal)))
+                    continue;
+                error = Localizer.CoreText("EditRowsPasteReadOnly", column.Name);
+                return false;
+            }
+            if (row < RowCount && string.Equals(isNull ? null : text, original, StringComparison.Ordinal))
+                continue;
+            if (!EditRowValueParser.TryParse(column, isNull, text, out var value, out error))
+                return false;
+            changes.Add(new EditRowCellUpdate(index, isNull, value, text));
+        }
+
+        updates = changes;
+        error = null;
+        return true;
+    }
+
     public void ApplyCommittedRow(int rowIndex, EditRowSnapshot refreshedRow)
     {
         ArgumentNullException.ThrowIfNull(refreshedRow);
-        if (_store != null)
+        if (rowIndex == RowCount)
+            AppendRow(refreshedRow);
+        else if (_store != null)
             _store.Replace(rowIndex, refreshedRow);
         else
             _rows![rowIndex] = refreshedRow;
@@ -629,7 +676,8 @@ public sealed class EditRowsState : IDisposable
             ? originalDisplay is null
             : originalDisplay is not null && string.Equals(originalDisplay, displayText, StringComparison.Ordinal);
 
-        if (matchesOriginal)
+        // An explicit NULL in a new row is different from omitting the column to use its default.
+        if (rowIndex != RowCount && matchesOriginal)
         {
             _pendingCells.Remove(columnIndex);
             if (_pendingCells.Count == 0)

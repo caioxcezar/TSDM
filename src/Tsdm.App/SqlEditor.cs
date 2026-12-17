@@ -18,7 +18,7 @@ using Tsdm.Core;
 
 namespace Tsdm.App;
 
-internal sealed class SqlEditor : TextEditor
+internal sealed partial class SqlEditor : TextEditor
 {
     private const string EditorColorsSettingPrefix = "environment.fontsAndColors.textEditor.";
 
@@ -144,6 +144,12 @@ internal sealed class SqlEditor : TextEditor
 
         ApplyOptions(EditorOptions.FromSettings(_settings));
         RefreshTypography();
+        AttachedToVisualTree += (_, _) => RefreshTypography();
+        ResourcesChanged += (_, _) =>
+        {
+            if (_presenterFont != PresenterTypography.EditorFont)
+                RefreshTypography();
+        };
         if (_settings != null)
             SubscribeToSettings(_settings, this);
         TextArea.TextEntering += BeginTyping;
@@ -447,7 +453,14 @@ internal sealed class SqlEditor : TextEditor
         focus.Register("Cut", Cut, () => CanCut);
         focus.Register("Copy", Copy, () => CanCopy);
         focus.Register("Paste", Paste, () => CanPaste);
-        focus.Register("Delete", Delete, () => CanDelete);
+        focus.Register("Delete", () =>
+        {
+            if (MultipleCarets != null)
+                DeleteAtCarets(backwards: false, byWord: false);
+            else
+                Delete();
+        }, () => CanDelete);
+        RegisterMultipleCarets(focus);
         focus.Register("SelectAll", SelectAll, () => CanSelectAll);
         focus.Register("SelectCurrentWord", SelectCurrentWord, () => Document != null);
         focus.Register("SwapSelectionAnchor", SwapSelectionAnchorAndEnd, () => Document != null && !TextArea.Selection.IsEmpty);
@@ -501,27 +514,27 @@ internal sealed class SqlEditor : TextEditor
         if (Document is not { TextLength: > 0 } document)
             return;
 
-        static bool IsWordChar(char ch) => char.IsLetterOrDigit(ch) || ch is '_' or '@' or '#' or '$';
-
         var offset = Math.Clamp(CaretOffset, 0, document.TextLength);
-        if (offset == document.TextLength || !IsWordChar(document.GetCharAt(offset)))
+        if (offset == document.TextLength || !IsSqlWordChar(document.GetCharAt(offset)))
         {
-            if (offset > 0 && IsWordChar(document.GetCharAt(offset - 1)))
+            if (offset > 0 && IsSqlWordChar(document.GetCharAt(offset - 1)))
                 offset--;
             else
                 return;
         }
 
         var start = offset;
-        while (start > 0 && IsWordChar(document.GetCharAt(start - 1)))
+        while (start > 0 && IsSqlWordChar(document.GetCharAt(start - 1)))
             start--;
 
         var end = offset + 1;
-        while (end < document.TextLength && IsWordChar(document.GetCharAt(end)))
+        while (end < document.TextLength && IsSqlWordChar(document.GetCharAt(end)))
             end++;
 
         Select(start, end - start);
     }
+
+    private static bool IsSqlWordChar(char ch) => char.IsLetterOrDigit(ch) || ch is '_' or '@' or '#' or '$';
 
     internal void SwapSelectionAnchorAndEnd()
     {
@@ -690,10 +703,18 @@ internal sealed class SqlEditor : TextEditor
         }
     }
 
+    private PresenterFont? _presenterFont;
+
     internal void RefreshTypography()
     {
+        _presenterFont = PresenterTypography.EditorFont;
         var baseFontSize = EditorZoom.DefaultFontSizeDip;
-        if (_settings != null)
+        if (_presenterFont is { } presenting)
+        {
+            FontFamily = presenting.Family;
+            baseFontSize = presenting.Size;
+        }
+        else if (_settings != null)
         {
             var configuredPoints = FontsAndColorsCatalog.GetEffectiveFontSize(_settings, FontsAndColorsCatalog.TextEditor);
             baseFontSize = FontsAndColorsCatalog.PointsToDips(configuredPoints);
@@ -702,10 +723,12 @@ internal sealed class SqlEditor : TextEditor
             else
                 ClearValue(FontFamilyProperty);
         }
-        else if (Application.Current?.TryGetResource("EditorFontSize", ActualThemeVariant, out var resource) == true &&
-            resource is double configured && configured > 0)
+        else
         {
-            baseFontSize = configured;
+            ClearValue(FontFamilyProperty);
+            if (Application.Current?.TryGetResource("EditorFontSize", ActualThemeVariant, out var resource) == true &&
+                resource is double configured && configured > 0)
+                baseFontSize = configured;
         }
         FontSize = EditorZoom.ScaleFontSize(baseFontSize, ZoomPercent);
     }
@@ -803,7 +826,7 @@ internal sealed class SqlEditor : TextEditor
     {
         var isMultilineRectangle = TextArea.Selection is RectangleSelection activeRect &&
             activeRect.StartPosition.Line != activeRect.EndPosition.Line;
-        if (isMultilineRectangle && _completionPopup.IsOpen)
+        if ((isMultilineRectangle || MultipleCarets != null) && _completionPopup.IsOpen)
             DismissCompletion();
 
         if (!isMultilineRectangle && _completionPopup.IsOpen && !string.IsNullOrEmpty(e.Text) && e.Text.Length == 1 &&
@@ -1830,7 +1853,7 @@ internal sealed class SqlEditor : TextEditor
         if (TryHandleParameterInfoKeyDown(e))
             return;
 
-        if (IncrementalSearch.TryHandleKeyDown(e))
+        if (IncrementalSearch.TryHandleKeyDown(e) || HandleMultipleCaretKey(e))
             return;
 
         if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.G && Document != null)

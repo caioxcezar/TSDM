@@ -53,6 +53,10 @@ internal sealed class ResultGrid : Grid, IDisposable
     private Action? _editRowsReload;
     private Action? _editRowsSetNull;
     private Func<bool>? _editRowsCanSetNull;
+    private Action? _editRowsPaste;
+    private Action? _editRowsDelete;
+    private Func<bool>? _editRowsCanPaste;
+    private Func<bool>? _editRowsCanDelete;
     private long _jsonCachedChars;
     private int _fittedRows;
     private int _zoomPercent;
@@ -145,6 +149,11 @@ internal sealed class ResultGrid : Grid, IDisposable
                 UpdateLayoutForCurrentFont();
             }
         };
+        ResourcesChanged += (_, _) =>
+        {
+            if (_presenterFont != PresenterTypography.EnvironmentFont)
+                ApplyFontsAndColors();
+        };
         Surface.ActualThemeVariantChanged += (_, _) => ApplyFontsAndColors();
         AttachedToVisualTree += (_, _) => ApplyFontsAndColors();
         if (_settings != null)
@@ -229,11 +238,16 @@ internal sealed class ResultGrid : Grid, IDisposable
     internal QueryPrintSource CreatePrintSource() => new(null, Grid: new PrintGridData(HeaderTexts(),
         _layout.ColumnWidths.Select(width => width / _layout.Scale * 72 / 96).ToArray(), RowCount, _readRow));
 
-    internal void RegisterEditRowsActions(Action onReload, Action onSetNull, Func<bool> canSetNull)
+    internal void RegisterEditRowsActions(Action onReload, Action onSetNull, Func<bool> canSetNull,
+        Action onPaste, Func<bool> canPaste, Action onDelete, Func<bool> canDelete)
     {
         _editRowsReload = onReload;
         _editRowsSetNull = onSetNull;
         _editRowsCanSetNull = canSetNull;
+        _editRowsPaste = onPaste;
+        _editRowsCanPaste = canPaste;
+        _editRowsDelete = onDelete;
+        _editRowsCanDelete = canDelete;
     }
 
     /// <summary>Copies the selected cells to the clipboard as tab-delimited text (RS-002 §7).</summary>
@@ -262,6 +276,11 @@ internal sealed class ResultGrid : Grid, IDisposable
 
         var selectAll = CreateItem("GridSelectAll", "GridSelectAllMenuAction", KeyGesture.Parse("Ctrl+A"));
         selectAll.Click += (_, _) => Surface.SelectAll();
+
+        var paste = CreateItem("EditRowsPaste", "Paste", KeyGesture.Parse("Ctrl+V"));
+        paste.Click += (_, _) => _editRowsPaste?.Invoke();
+        var delete = CreateItem("EditRowsDelete", "Delete", new KeyGesture(Key.Delete));
+        delete.Click += (_, _) => _editRowsDelete?.Invoke();
 
         var setNull = CreateItem("EditRowsSetNull", "EditRowsSetNullMenuAction", KeyGesture.Parse("Ctrl+D0"));
         setNull.Click += (_, _) => _editRowsSetNull?.Invoke();
@@ -296,6 +315,11 @@ internal sealed class ResultGrid : Grid, IDisposable
             menu.Items.Add(new Separator());
         }
         menu.Items.Add(copy);
+        if (_editRows)
+        {
+            menu.Items.Add(paste);
+            menu.Items.Add(delete);
+        }
         menu.Items.Add(copyWithHeaders);
         menu.Items.Add(selectAll);
         if (_editRows)
@@ -319,6 +343,8 @@ internal sealed class ResultGrid : Grid, IDisposable
             copy.IsEnabled = hasSelection;
             copyWithHeaders.IsEnabled = hasSelection;
             selectAll.IsEnabled = RowCount > 0 && Columns.Count > 0;
+            paste.IsEnabled = _editRowsCanPaste?.Invoke() ?? false;
+            delete.IsEnabled = _editRowsCanDelete?.Invoke() ?? false;
             setNull.IsEnabled = _editRowsCanSetNull?.Invoke() ?? false;
             save.IsEnabled = _canSaveExport?.Invoke(this) ?? false;
             setup.IsEnabled = print.IsEnabled = _canPrint?.Invoke() == true;
@@ -490,6 +516,8 @@ internal sealed class ResultGrid : Grid, IDisposable
             Dispatcher.UIThread.Post(ApplyFontsAndColors);
     }
 
+    private PresenterFont? _presenterFont;
+
     internal void ApplyFontsAndColors()
     {
         if (_disposed)
@@ -499,15 +527,18 @@ internal sealed class ResultGrid : Grid, IDisposable
         _suppressSurfaceRefit = true;
         try
         {
-            if (_settings != null && FontsAndColorsCatalog.GetCustomFontFamily(_settings, category) is { } customFamily)
+            _presenterFont = PresenterTypography.EnvironmentFont;
+            if (_presenterFont is { } presenting)
+                Surface.FontFamily = presenting.Family;
+            else if (_settings != null && FontsAndColorsCatalog.GetCustomFontFamily(_settings, category) is { } customFamily)
                 Surface.FontFamily = ResolveFontFamily(customFamily);
             else
                 Surface.ClearValue(ResultGridSurface.FontFamilyProperty);
 
-            double baseFontSize = _settings != null
+            double baseFontSize = _presenterFont?.Size ?? (_settings != null
                 ? FontsAndColorsCatalog.PointsToDips(FontsAndColorsCatalog.GetEffectiveFontSize(_settings, category))
-                : ResolveDefaultGridFontSize();
-            if (_settings == null && _zoomPercent == GridZoom.DefaultPercent)
+                : ResolveDefaultGridFontSize());
+            if (_presenterFont == null && _settings == null && _zoomPercent == GridZoom.DefaultPercent)
                 Surface.ClearValue(ResultGridSurface.FontSizeProperty);
             else
                 Surface.FontSize = GridZoom.ScaleFontSize(baseFontSize, _zoomPercent);
