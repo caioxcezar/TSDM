@@ -128,7 +128,10 @@ Version 22 layout: **Enable processors** — a tree grid `Processor | Processor 
 Affinity` grouped by NUMA node, with check boxes (enabled only with more than one processor);
 `[x] Automatically set processor affinity mask for all processors`; `[x] Automatically set I/O
 affinity mask for all processors`. **Threads** — `Maximum worker threads` (0 = dynamic).
-Configured/Running values radios.
+Configured/Running values radios. TSDM uses the visible SQL Server schedulers for the NUMA
+groups and the running processor mask. Editing processor affinity requires at least two visible
+processors. The legacy I/O mask is editable on Windows-hosted engines when all processor IDs
+fit the engine's mask options.
 
 ### Permissions page (could)
 Same grid as DLG-007 Securables, scoped to the server.
@@ -179,6 +182,8 @@ SELECT SERVERPROPERTY('ServerName'), SERVERPROPERTY('Edition'), SERVERPROPERTY('
        SERVERPROPERTY('InstanceDefaultDataPath'), SERVERPROPERTY('InstanceDefaultLogPath');
 SELECT host_platform, host_distribution, host_release FROM sys.dm_os_host_info;   -- engine 14+
 SELECT cpu_count, physical_memory_kb FROM sys.dm_os_sys_info;
+SELECT cpu_id, parent_node_id, is_online FROM sys.dm_os_schedulers
+WHERE status IN (N'VISIBLE ONLINE', N'VISIBLE OFFLINE');
 SELECT name, value, value_in_use, minimum, maximum, is_dynamic, is_advanced FROM sys.configurations;
 SELECT name FROM sys.syslanguages WHERE langid = (SELECT value FROM sys.configurations WHERE name = 'default language');
 ```
@@ -191,6 +196,8 @@ RECONFIGURE WITH OVERRIDE;
 EXEC sys.sp_configure N'show advanced options', N'0'; RECONFIGURE WITH OVERRIDE;
 ```
 `user options` is written as the bit mask of the checked default connection options.
+Processor affinity uses `ALTER SERVER CONFIGURATION SET PROCESS AFFINITY`. Worker threads
+and I/O affinity use `sp_configure`.
 Authentication mode / audit level: `EXEC xp_instance_regwrite … N'LoginMode' | N'AuditLevel'`.
 Default locations: same mechanism with `DefaultData`, `DefaultLog`, `BackupDirectory`.
 

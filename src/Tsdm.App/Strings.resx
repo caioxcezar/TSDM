@@ -7442,6 +7442,62 @@
     <value>Enter a folder for each database default location.</value>
     <comment>Validation message on the Server Properties Database Settings page (DLG-003 §5).</comment>
   </data>
+  <data name="ServerPropertiesEnableProcessors" xml:space="preserve">
+    <value>Enable processors</value>
+    <comment>Server Properties Processors page (DLG-003 §4). Formatted labels use the displayed node or processor number or the row and column labels.</comment>
+  </data>
+  <data name="ServerPropertiesAutomaticProcessorAffinity" xml:space="preserve">
+    <value>Automatically set processor affinity mask for all processors</value>
+    <comment>Server Properties Processors page (DLG-003 §4). Formatted labels use the displayed node or processor number or the row and column labels.</comment>
+  </data>
+  <data name="ServerPropertiesAutomaticIoAffinity" xml:space="preserve">
+    <value>Automatically set I/O affinity mask for all processors</value>
+    <comment>Server Properties Processors page (DLG-003 §4). Formatted labels use the displayed node or processor number or the row and column labels.</comment>
+  </data>
+  <data name="ServerPropertiesProcessorHeading" xml:space="preserve">
+    <value>Processor</value>
+    <comment>Server Properties Processors page (DLG-003 §4). Formatted labels use the displayed node or processor number or the row and column labels.</comment>
+  </data>
+  <data name="ServerPropertiesProcessorAffinity" xml:space="preserve">
+    <value>Processor Affinity</value>
+    <comment>Server Properties Processors page (DLG-003 §4). Formatted labels use the displayed node or processor number or the row and column labels.</comment>
+  </data>
+  <data name="ServerPropertiesIoAffinity" xml:space="preserve">
+    <value>I/O Affinity</value>
+    <comment>Server Properties Processors page (DLG-003 §4). Formatted labels use the displayed node or processor number or the row and column labels.</comment>
+  </data>
+  <data name="ServerPropertiesAllProcessors" xml:space="preserve">
+    <value>ALL</value>
+    <comment>Server Properties Processors page (DLG-003 §4). Formatted labels use the displayed node or processor number or the row and column labels.</comment>
+  </data>
+  <data name="ServerPropertiesNumaNode" xml:space="preserve">
+    <value>NUMA node {0}</value>
+    <comment>Server Properties Processors page (DLG-003 §4). Formatted labels use the displayed node or processor number or the row and column labels.</comment>
+  </data>
+  <data name="ServerPropertiesProcessorId" xml:space="preserve">
+    <value>Processor {0}</value>
+    <comment>Server Properties Processors page (DLG-003 §4). Formatted labels use the displayed node or processor number or the row and column labels.</comment>
+  </data>
+  <data name="ServerPropertiesProcessorAccessible" xml:space="preserve">
+    <value>{0}, {1}</value>
+    <comment>Server Properties Processors page (DLG-003 §4). Formatted labels use the displayed node or processor number or the row and column labels.</comment>
+  </data>
+  <data name="ServerPropertiesThreads" xml:space="preserve">
+    <value>Threads</value>
+    <comment>Server Properties Processors page (DLG-003 §4). Formatted labels use the displayed node or processor number or the row and column labels.</comment>
+  </data>
+  <data name="ServerPropertiesMaxWorkerThreads" xml:space="preserve">
+    <value>Maximum worker threads</value>
+    <comment>Server Properties Processors page (DLG-003 §4). Formatted labels use the displayed node or processor number or the row and column labels.</comment>
+  </data>
+  <data name="ServerPropertiesProcessorSelectionRequired" xml:space="preserve">
+    <value>Select at least one processor or enable automatic processor affinity.</value>
+    <comment>Server Properties Processors page (DLG-003 §4). Formatted labels use the displayed node or processor number or the row and column labels.</comment>
+  </data>
+  <data name="ServerPropertiesProcessorIoOverlap" xml:space="preserve">
+    <value>Assign each processor to either processor affinity or I/O affinity when both are set manually.</value>
+    <comment>Server Properties Processors page (DLG-003 §4). Formatted labels use the displayed node or processor number or the row and column labels.</comment>
+  </data>
   <data name="ServerPropertiesProcessorsPlaceholder" xml:space="preserve">
     <value>Processor affinity and thread settings will be available in a future update.</value>
     <comment>Placeholder shown on the Server Properties Processors page before D-08 lands.</comment>

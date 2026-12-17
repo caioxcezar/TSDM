@@ -51,6 +51,7 @@ internal static class ServerPropertiesDialog
 
         var generalPage = new ServerPropertiesGeneralPage(language, settings);
         var configuration = new ServerConfigurationModel();
+        var processorsPage = ServerConfigurationPage.CreateProcessors(language, configuration);
         var memoryPage = ServerConfigurationPage.CreateMemory(language, configuration);
         var securityPage = ServerConfigurationPage.CreateSecurity(language, configuration);
         var advancedPage = ServerConfigurationPage.CreateAdvanced(language, configuration, settings);
@@ -128,7 +129,10 @@ internal static class ServerPropertiesDialog
                 HelpUri: MemoryHelpUri),
             new(
                 Title: language["ServerPropertiesPageProcessors"],
-                Content: CreatePlaceholderPage(language, "ServerPropertiesProcessorsPlaceholder"),
+                Content: processorsPage,
+                Load: (session, cancellationToken) => LoadConfigurationAsync(session, processorsPage, cancellationToken),
+                Validate: processorsPage.Validate,
+                FocusInvalid: processorsPage.FocusInvalidControl,
                 HelpUri: ProcessorsHelpUri),
             new(
                 Title: language["ServerPropertiesPageSecurity"],
