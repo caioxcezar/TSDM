@@ -1975,6 +1975,153 @@ public class ConnectDialogTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task C11_BrowseConfirmsAndSubmitsOnlyTheAcceptedDatabase(bool dark)
+    {
+        using var config = new TemporaryHistory();
+        var app = (DesktopApp)Application.Current!;
+        var originalTheme = app.RequestedThemeVariant;
+        app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var history = config.Open();
+            ConnectionProfile? submitted = null;
+            var browseCalls = 0;
+            var dialog = new ConnectDialog(app.Language, (profile, _, _, _) =>
+            {
+                submitted = profile;
+                return Task.FromResult(true);
+            }, history: history, browseDatabases: (profile, password, _, _) =>
+            {
+                browseCalls++;
+                Assert.Equal("dev-server", profile.Server);
+                Assert.Equal("analyst", profile.Login);
+                Assert.Equal("secret", password);
+                Assert.Empty(profile.Database);
+                return Task.FromResult<IReadOnlyList<string>>(["master", "sales"]);
+            });
+            var dismissed = dialog.ShowDialog<bool>(owner);
+            await FillSqlLogin(dialog, "dev-server", "analyst", "secret");
+            Click(Find<Button>(dialog, "Options"));
+            Find<TabControl>(dialog, "ConnectionOptionsTabs").SelectedIndex = 1;
+            var database = Find<TextBox>(dialog, "ConnectToDatabase");
+            database.Text = "previous";
+
+            var prompt = await StartDatabaseBrowse(dialog);
+            Click(Find<Button>(prompt, "DeclineDatabaseBrowse"));
+            Assert.Equal(0, browseCalls);
+            Assert.Equal("previous", database.Text);
+
+            prompt = await StartDatabaseBrowse(dialog);
+            Click(Find<Button>(prompt, "ConfirmDatabaseBrowse"));
+            var picker = await WaitForWindow<BrowseDatabaseDialog>(dialog);
+            var tree = Find<TreeView>(picker, "ServerDatabases");
+            var root = Assert.IsType<TreeViewItem>(Assert.Single(tree.Items));
+            Assert.Equal(new[] { "master", "sales" }, root.Items.Cast<TreeViewItem>().Select(item => item.Header));
+            Click(Find<Button>(picker, "CancelDatabaseBrowse"));
+            Assert.Equal("previous", database.Text);
+
+            prompt = await StartDatabaseBrowse(dialog);
+            Click(Find<Button>(prompt, "ConfirmDatabaseBrowse"));
+            picker = await WaitForWindow<BrowseDatabaseDialog>(dialog);
+            tree = Find<TreeView>(picker, "ServerDatabases");
+            root = Assert.IsType<TreeViewItem>(Assert.Single(tree.Items));
+            tree.SelectedItem = root.Items[1];
+            await CaptureFeatureScreenshot(picker, $"C-11-{(dark ? "dark" : "light")}.png");
+            Click(Find<Button>(picker, "SelectDatabase"));
+            Assert.Equal("sales", database.Text);
+            Assert.Equal(2, browseCalls);
+            Assert.Empty(history.Entries);
+            Assert.Null(submitted);
+
+            Click(Find<Button>(dialog, "Connect"));
+            Assert.True(await dismissed.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Equal("sales", submitted!.Database);
+            Assert.Equal("sales", Assert.Single(history.Entries).Database);
+        }
+        finally
+        {
+            owner.Close();
+            app.RequestedThemeVariant = originalTheme;
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task C11_BrowseAbortAndProviderFailureKeepTheFormAvailableForRetry()
+    {
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var loadStarted = new TaskCompletionSource<CancellationToken>();
+            var calls = 0;
+            var dialog = new ConnectDialog(((DesktopApp)Application.Current!).Language,
+                (_, _, _, _) => throw new InvalidOperationException("Browse must not attach a session."),
+                browseDatabases: async (_, _, _, token) =>
+                {
+                    if (++calls == 1)
+                    {
+                        loadStarted.SetResult(token);
+                        await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                    }
+                    throw new ArgumentException("Catalog unavailable");
+                });
+            var dismissed = dialog.ShowDialog(owner);
+            await FillSqlLogin(dialog, "dev-server", "analyst", "secret");
+            Click(Find<Button>(dialog, "Options"));
+            Find<TabControl>(dialog, "ConnectionOptionsTabs").SelectedIndex = 1;
+            var database = Find<TextBox>(dialog, "ConnectToDatabase");
+            database.Text = "previous";
+            var prompt = await StartDatabaseBrowse(dialog);
+            Click(Find<Button>(prompt, "ConfirmDatabaseBrowse"));
+            var token = await loadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Click(Find<Button>(dialog, "Cancel"));
+            Assert.True(token.IsCancellationRequested);
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+            prompt = await StartDatabaseBrowse(dialog);
+            Click(Find<Button>(prompt, "ConfirmDatabaseBrowse"));
+            var error = await WaitForWindow<ErrorDialog>(dialog);
+            Click(Find<Button>(error, "ErrorOk"));
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Assert.True(dialog.IsVisible);
+            Assert.Equal("previous", database.Text);
+            dialog.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    private static async Task<BrowseDatabaseDialog> StartDatabaseBrowse(ConnectDialog dialog)
+    {
+        var choices = await OpenDatabaseChoices(dialog);
+        Assert.Equal(new[] { "<default>", "<Browse server...>" }, ServerNames(choices).Take(2));
+        choices.SelectedIndex = 1;
+        dialog.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        return await WaitForWindow<BrowseDatabaseDialog>(dialog);
+    }
+
+    private static async Task CaptureFeatureScreenshot(Window window, string fileName)
+    {
+        var outputDir = Environment.GetEnvironmentVariable("TSDM_SCREENSHOT_DIR");
+        if (string.IsNullOrWhiteSpace(outputDir))
+            return;
+
+        Directory.CreateDirectory(outputDir);
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        var size = new PixelSize((int)Math.Ceiling(window.Bounds.Width), (int)Math.Ceiling(window.Bounds.Height));
+        using var bitmap = new RenderTargetBitmap(size, new Vector(96, 96));
+        bitmap.Render(window);
+        bitmap.Save(Path.Combine(outputDir, fileName), new PngBitmapEncoderOptions());
+    }
+
     private sealed class WindowsLogonCache(KerberosTicketStatus status) : IKerberosTicketCache
     {
         public bool UsesWindowsLogon => true;
