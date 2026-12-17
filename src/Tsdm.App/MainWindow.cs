@@ -2,6 +2,7 @@ using Avalonia;
 using System.Runtime.InteropServices;
 using System.Globalization;
 using System.Data.Common;
+using System.Text.Json;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Data.Converters;
@@ -39,6 +40,14 @@ public sealed class MainWindow : Window
 
     /// <summary>Initial <see cref="OpenDisconnectedNewQuery"/> for new windows; false in the product.</summary>
     internal static bool OpenDisconnectedNewQueryByDefault { get; set; }
+
+    /// <summary>Test seam: when set, DLG-001 opens this connection experience instead of the
+    /// Connection Dialog setting. UI tests that drive the classic dialog set
+    /// <see cref="ConnectionExperienceOverrideByDefault"/>.</summary>
+    internal ConnectionExperienceOption? ConnectionExperienceOverride { get; set; } = ConnectionExperienceOverrideByDefault;
+
+    /// <summary>Initial <see cref="ConnectionExperienceOverride"/> for new windows; null in the product.</summary>
+    internal static ConnectionExperienceOption? ConnectionExperienceOverrideByDefault { get; set; }
 
     /// <summary>Opens an Object Explorer server session from DLG-001 input. Replaceable so tests
     /// can connect servers without a live SQL Server instance.</summary>
@@ -278,6 +287,8 @@ public sealed class MainWindow : Window
             error => Console.Error.WriteLine(language.Format("AutoRecoverFailed", error.Message)));
         var recoveryTimer = new DispatcherTimer();
 
+        var presenterSettings = optionsSettings.CreatePresenterStore();
+        var presenterTypography = app == null ? null : new PresenterTypography(app);
         OutputLog = new OutputLogStore(optionsSettings);
         var navigator = new DocumentNavigator(language);
         var databaseSelector = new AvailableDatabasesSelector(language);
@@ -417,6 +428,12 @@ public sealed class MainWindow : Window
             Commands["ViewHelp"].Execute(null);
         });
         Commands.Global.Register("PresenterMode", TogglePresenterMode);
+        presenterSettings.Changed += PresenterSettingsChanged;
+        Closed += (_, _) =>
+        {
+            presenterSettings.Changed -= PresenterSettingsChanged;
+            presenterTypography?.Apply(null);
+        };
         Commands.Global.Register("ContextMenu", OpenFocusedContextMenu);
         Commands.Global.Register("CloseToolWindow", () => CloseFocusedToolWindow(), () => CanCloseFocusedToolWindow());
         Commands.Global.Register("DockMenu", () => OpenFocusedToolDockMenu(), () => CanCloseFocusedToolWindow());
@@ -430,6 +447,7 @@ public sealed class MainWindow : Window
             _ => null
         };
         var menuBar = new ShellMenu(language, app, Commands, toolbar, KeyMap);
+        menuBar.RestoreSearchFocus = () => focusedControl?.Focus();
         menuBar.ActiveEditorAppearance = () => optionsSettings.Get(SettingsStore.EditorAppearance);
         Commands.Global.Register("MatchTheme", () => optionsSettings.Set(SettingsStore.EditorAppearance, EditorAppearanceOption.MatchTheme));
         Commands.Global.Register("EditorLight", () => optionsSettings.Set(SettingsStore.EditorAppearance, EditorAppearanceOption.Light));
@@ -440,6 +458,10 @@ public sealed class MainWindow : Window
         shell.Children.Add(menuBar);
         DockPanel.SetDock(toolbar, Avalonia.Controls.Dock.Top);
         shell.Children.Add(toolbar);
+
+        var designerBar = new TableDesignerToolbar(language, Commands);
+        DockPanel.SetDock(designerBar, Avalonia.Controls.Dock.Top);
+        shell.Children.Add(designerBar);
 
         // SH-004: SQL Editor toolbar on the second toolbar row, hosting AvailableDatabasesSelector (control 3).
         databaseSelector.ReturnFocusToEditor = () =>
@@ -563,8 +585,8 @@ public sealed class MainWindow : Window
 
         var documents = factory.FindPrimaryDocumentDock(layout);
         var trackedDocumentDocks = new HashSet<DocumentDock>();
-        var resettingLayout = false;
-        Commands.Global.Register("ResetWindowLayout", async () => await ResetWindowLayoutAsync());
+        var changingLayout = false;
+        var namedLayouts = optionsSettings.CreateNamedWindowLayouts();
         var queryNumber = 0;
         var tableDesignerNumber = 0;
         var errorLogNumber = 0;
@@ -578,6 +600,23 @@ public sealed class MainWindow : Window
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents", "TSDM");
         var lastOptionsCategoryId = OptionsCatalog.EnvironmentGeneralId;
         Document? previousDocument = null;
+
+        Commands.Global.Register("ResetWindowLayout", async () => await ChangeWindowLayoutAsync(null));
+        Commands.Global.Register("SaveWindowLayout", async () => await ShowNamedLayoutDialogAsync(manage: false));
+        Commands.Global.Register("ManageWindowLayouts", async () => await ShowNamedLayoutDialogAsync(manage: true));
+        Commands.Global.RegisterParameterized("ApplySavedWindowLayout", async parameter =>
+        {
+            if (parameter is string name)
+                await ApplySavedWindowLayoutAsync(name);
+        }, parameter => parameter is string);
+        try
+        {
+            menuBar.SetSavedWindowLayouts(namedLayouts.Read());
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine(language.Format("LayoutReadError", error.Message));
+        }
 
         DocumentDock? GetTargetDocumentDock()
         {
@@ -668,12 +707,22 @@ public sealed class MainWindow : Window
         if (documents != null)
         {
             Commands.Global.Register("Options", OpenOptions);
+            menuBar.OpenSetting = label =>
+            {
+                OpenOptions();
+                var options = factory.GetOpenDocuments(layout).FirstOrDefault(doc => doc.Id == "options");
+                (options?.Content as OptionsDocumentView)?.SearchForSetting(label);
+            };
+
             Commands.Global.Register("ObjectExplorerDetails", OpenObjectExplorerDetails);
             Commands.Global.Register("NewQuery", async () => await OpenNewQueryAsync());
             Commands.Global.Register(
                 ObjectExplorerContextMenuBuilder.NewQueryCommandName,
                 () => _ = OpenNewQueryFromExplorerAsync(),
                 () => Explorer.SelectedServer != null);
+            Commands.Global.Register(ObjectExplorerContextMenuBuilder.NewConstraintCommandName,
+                async () => await OpenExistingTableDesignerAsync(document => document.OpenDefinitionsAsync(openIndexes: false, addNewCheck: true)),
+                CanOpenExistingTableDesigner);
             Commands.Global.Register(
                 ObjectExplorerContextMenuBuilder.NewTableCommandName,
                 OpenNewTableDesignerFromExplorer,
@@ -681,6 +730,9 @@ public sealed class MainWindow : Window
             Commands.Global.Register(
                 ObjectExplorerContextMenuBuilder.DesignTableCommandName,
                 async () => await OpenExistingTableDesignerAsync(),
+                CanOpenExistingTableDesigner);
+            Commands.Global.Register(ObjectExplorerContextMenuBuilder.NewForeignKeyCommandName,
+                async () => await OpenExistingTableDesignerAsync(document => document.OpenRelationshipsAsync(addNew: true)),
                 CanOpenExistingTableDesigner);
             Commands.Global.Register("ViewErrorLog", () => _ = ViewSelectedErrorLogAsync(), CanViewSelectedErrorLog);
             Commands.Global.Register("DisconnectAllQueries", async () => await DisconnectAllQueriesAsync(),
@@ -702,6 +754,8 @@ public sealed class MainWindow : Window
             Commands.Global.Register("SaveAll", async () => await SaveAllAsync(),
                 () => factory.GetOpenDocuments(layout).Count > 0);
             Commands.Global.Register("NewFile", async () => await OpenNewFileDialogAsync());
+            Commands.Global.Register("PresenterSettings", async () => await UpdatePresenterSettingsAsync(restoreDefaults: false));
+            Commands.Global.Register("ResetPresenterFonts", async () => await UpdatePresenterSettingsAsync(restoreDefaults: true));
             Commands.Global.Register("CloseDocument", () =>
             {
                 if (GetActiveDocument() is { } current)
@@ -1062,6 +1116,8 @@ public sealed class MainWindow : Window
             menuBar.ActivePrimaryKeyRemoves = () =>
                 GetActiveDocument()?.GetValue(TableDesignerDocument.StateProperty)?.Model
                 .ActiveRowIsPrimaryKey == true;
+            Commands["PrimaryKey"].CanExecuteChanged += (_, _) =>
+                designerBar.SetPrimaryKeyState(menuBar.ActivePrimaryKeyRemoves());
             menuBar.ActiveToggleState = command =>
             {
                 if (GetActiveDocument() is not Document activeDoc)
@@ -1320,12 +1376,14 @@ public sealed class MainWindow : Window
             view.FocusList();
         }
 
-        void OpenSettingsJson()
+        void OpenSettingsJson() => OpenJsonSettingsDocument("settings-json", optionsSettings);
+
+        void OpenJsonSettingsDocument(string id, SettingsStore documentSettings)
         {
             if (GetTargetDocumentDock() == null)
                 return;
 
-            if (factory.GetOpenDocuments(layout).FirstOrDefault(doc => doc.Id == "settings-json") is { } existing)
+            if (factory.GetOpenDocuments(layout).FirstOrDefault(doc => doc.Id == id) is { } existing)
             {
                 ActivateDocumentWindow(existing);
                 if (existing.Content is SettingsJsonEditor existingEditor)
@@ -1335,11 +1393,12 @@ public sealed class MainWindow : Window
 
             var tab = new Document
             {
-                Id = "settings-json",
-                Title = Path.GetFileName(optionsSettings.FilePath)
+                Id = id,
+                Title = Path.GetFileName(documentSettings.FilePath)
             };
-            tab.SetValue(CaptureTabReopenProperty, () => () => ReopenSynchronousTab(OpenSettingsJson));
-            var jsonEditor = new SettingsJsonEditor(this, language, tab, optionsSettings);
+            tab.SetValue(CaptureTabReopenProperty, () => () => ReopenSynchronousTab(
+                () => OpenJsonSettingsDocument(id, documentSettings)));
+            var jsonEditor = new SettingsJsonEditor(this, language, tab, documentSettings);
             jsonEditor.PropertyChanged += (_, args) =>
             {
                 if (args.Property == SettingsJsonEditor.WordWrapProperty)
@@ -1373,7 +1432,9 @@ public sealed class MainWindow : Window
         {
             if (args.Source is Control control && control is not MenuItem and not MenuBase
                 && control.FindAncestorOfType<MenuItem>() == null
-                && control.FindAncestorOfType<ContextMenu>() == null)
+                && control.FindAncestorOfType<ContextMenu>() == null
+                && control.FindAncestorOfType<ShellMenu>() == null
+                && !FeatureSearch.IsSearchControl(control))
             {
                 focusedControl = control;
                 UpdateMenu();
@@ -1552,7 +1613,7 @@ public sealed class MainWindow : Window
             SelectedDesignTable() is { ServerRoot.Connection: { } connection } &&
             (connection is IServerSession || OpenTableDesignerSession != null);
 
-        async Task OpenExistingTableDesignerAsync()
+        async Task OpenExistingTableDesignerAsync(Func<TableDesignerDocument, Task>? onOpened = null)
         {
             if (SelectedDesignTable() is not
                 {
@@ -1561,11 +1622,11 @@ public sealed class MainWindow : Window
                 })
                 return;
 
-            await OpenExistingTableDesignerForAsync(serverRoot, connection, databaseName, schemaName, tableName);
+            await OpenExistingTableDesignerForAsync(serverRoot, connection, databaseName, schemaName, tableName, onOpened);
         }
 
         async Task<bool> OpenExistingTableDesignerForAsync(ObjectExplorerNode serverRoot, IObjectExplorerConnection connection,
-            string databaseName, string schemaName, string tableName)
+            string databaseName, string schemaName, string tableName, Func<TableDesignerDocument, Task>? onOpened = null)
         {
             var name = ObjectExplorerTablesAndViews.FormatSchemaQualifiedName(schemaName, tableName);
             var serverName = !string.IsNullOrWhiteSpace(connection.Facts.Server)
@@ -1598,6 +1659,8 @@ public sealed class MainWindow : Window
 
                 tabContent.Child = InitializeTableDesigner(designer, serverRoot, connection,
                     TableDesignerModel.OpenExisting(serverName, databaseName, schemaName, tableName, table));
+                if (onOpened != null && designer.GetValue(TableDesignerDocument.StateProperty) is { } document)
+                    await onOpened(document);
                 return true;
             }
             catch (OperationCanceledException) when (loading.IsCancellationRequested)
@@ -1656,10 +1719,27 @@ public sealed class MainWindow : Window
         {
             var view = new TableDesignerView(language, model, settings ?? app?.Settings);
             var commands = new CommandScope();
-            var designerDoc = new TableDesignerDocument(this, language, designer, view, settings ?? app?.Settings,
+            var designerDoc = new TableDesignerDocument(this, language, designer, view, optionsSettings,
                 openSession: (database, token) => OpenDesignerSession(serverRoot, connection, database, token),
                 onTableCreated: created => RefreshTablesFolder(serverRoot, created.DatabaseName));
             designerDoc.Initialize(commands, Commands.Refresh);
+            view.ContextMenu = new ContextMenu();
+            foreach (var item in TableDesignerToolbar.CreateContextItems(language, Commands))
+                view.ContextMenu.Items.Add(item);
+            view.AddHandler(KeyDownEvent, (_, args) =>
+            {
+                if (args.Key == Key.Enter && args.KeyModifiers == KeyModifiers.Alt)
+                {
+                    Commands["PropertiesWindow"].Execute(null);
+                    args.Handled = true;
+                }
+            }, RoutingStrategies.Tunnel);
+            view.ContextMenu.Opening += (_, _) =>
+            {
+                var primaryKey = (MenuItem)view.ContextMenu.Items[0]!;
+                primaryKey.Bind(MenuItem.HeaderProperty, LocExtension.Bind(language,
+                    model.ActiveRowIsPrimaryKey ? "RemovePrimaryKey" : "PrimaryKey"));
+            };
             designer.SetValue(CaptureTabReopenProperty, () => CaptureDesignerReopen(connection.Facts, model));
             view.Loaded += FocusFirstCell;
             designer.SetValue(CommandScopeProperty, commands);
@@ -2496,7 +2576,51 @@ public sealed class MainWindow : Window
         {
             IsPresenterMode = !IsPresenterMode;
             Classes.Set("presenterMode", IsPresenterMode);
+            if (IsPresenterMode)
+                _ = ReloadPresenterSettingsAsync();
+            else
+                ApplyPresenterTypography();
         }
+
+        void ApplyPresenterTypography() => presenterTypography?.Apply(
+            IsPresenterMode ? PresenterSettings.Read(presenterSettings) : null);
+
+        void PresenterSettingsChanged(object? sender, string? key)
+        {
+            if (IsPresenterMode)
+                ApplyPresenterTypography();
+        }
+
+        async Task ReloadPresenterSettingsAsync()
+        {
+            try
+            {
+                presenterSettings.Reload();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                ApplyPresenterTypography();
+                await ShowPresenterSettingsErrorAsync(ex);
+            }
+        }
+
+        async Task UpdatePresenterSettingsAsync(bool restoreDefaults)
+        {
+            try
+            {
+                if (restoreDefaults || !File.Exists(presenterSettings.FilePath))
+                    presenterSettings.SaveRawJson(PresenterSettings.DefaultJson + "\n");
+                if (!restoreDefaults)
+                    OpenJsonSettingsDocument("presenter-settings-json", presenterSettings);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                await ShowPresenterSettingsErrorAsync(ex);
+            }
+        }
+
+        Task ShowPresenterSettingsErrorAsync(Exception error) => new ErrorDialog(language["PresenterSettings"],
+            language["PresenterSettingsFileError"], [new OperationError(error.Message)]).ShowDialog(this);
 
         Control? CurrentFocusTarget() =>
             FocusManager?.GetFocusedElement() as Control ?? focusedControl;
@@ -2978,6 +3102,8 @@ public sealed class MainWindow : Window
             menuBar.UpdateContext(documentName, query, designer, editorActive, editorFocused,
                 focusPath.Any(control => control is ResultGrid));
             toolbar.UpdateContext(documentName);
+            designerBar.IsVisible = designer;
+            sqlEditorBar.IsEnabled = !designer;
         }
 
         Control? documentFocus = null;
@@ -3419,13 +3545,7 @@ public sealed class MainWindow : Window
                 return;
             try
             {
-                factory.HidePreviewingDockables(layout);
-                if (layout.Windows != null)
-                {
-                    foreach (var floating in layout.Windows)
-                        floating.Save();
-                }
-                store.Save(factory.Serialize(layout));
+                store.Save(CaptureDockLayout());
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -3433,40 +3553,131 @@ public sealed class MainWindow : Window
             }
         }
 
-        async Task ResetWindowLayoutAsync()
+        string CaptureDockLayout()
         {
-            if (resettingLayout)
+            factory.HidePreviewingDockables(layout);
+            foreach (var floating in layout.Windows ?? [])
+                floating.Save();
+            return factory.Serialize(layout);
+        }
+
+        async Task ShowNamedLayoutDialogAsync(bool manage)
+        {
+            try
+            {
+                var original = namedLayouts.Read();
+                var dialog = manage
+                    ? NamedLayoutDialogs.CreateManage(language, original, SaveCollection)
+                    : NamedLayoutDialogs.CreateSave(language, SaveCurrentLayout);
+                dialog.RequestedThemeVariant = ActualThemeVariant;
+                await dialog.ShowDialog(this);
+
+                string? SaveCurrentLayout(string name)
+                {
+                    if (NamedWindowLayouts.ValidateName(name, original) is { } validation)
+                        return validation;
+                    var toolbars = new WindowToolbarLayout(toolbar.Placement, toolbar.ToolbarVisible,
+                        sqlEditorBar.Placement, sqlEditorBar.VisibilityOverride, textEditorBar.IsVisible);
+                    try
+                    {
+                        return SaveCollection([.. original, new NamedWindowLayout(name, CaptureDockLayout(), toolbars)]);
+                    }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+                    {
+                        Console.Error.WriteLine(language.Format("LayoutSaveError", error.Message));
+                        return "NamedLayoutWriteError";
+                    }
+                }
+
+                string? SaveCollection(IReadOnlyList<NamedWindowLayout> updated)
+                {
+                    try
+                    {
+                        if (!namedLayouts.TryReplace(original, updated))
+                            return "NamedLayoutConcurrentChange";
+                        menuBar.SetSavedWindowLayouts(updated);
+                        return null;
+                    }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                    {
+                        Console.Error.WriteLine(language.Format("LayoutSaveError", error.Message));
+                        return "NamedLayoutWriteError";
+                    }
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                await new ErrorDialog(language[manage ? "ManageWindowLayouts" : "SaveWindowLayout"],
+                    language["NamedLayoutReadError"], [new OperationError(error.Message)]).ShowDialog(this);
+            }
+        }
+
+        async Task ApplySavedWindowLayoutAsync(string name)
+        {
+            try
+            {
+                var layoutToApply = namedLayouts.Read().FirstOrDefault(
+                    entry => string.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase));
+                if (layoutToApply != null)
+                    await ChangeWindowLayoutAsync(layoutToApply);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException
+                or InvalidDataException or InvalidOperationException)
+            {
+                await new ErrorDialog(language["ApplyWindowLayoutMenu"], language["NamedLayoutApplyError"],
+                    [new OperationError(error.Message)]).ShowDialog(this);
+            }
+        }
+
+        async Task ChangeWindowLayoutAsync(NamedWindowLayout? saved)
+        {
+            if (changingLayout)
                 return;
 
-            resettingLayout = true;
+            changingLayout = true;
             try
             {
                 var confirmed = optionsSettings.Get(SettingsStore.SkipLayoutConfirmation) ||
-                    await ConfirmResetWindowLayoutAsync();
+                    (saved == null ? await ConfirmResetWindowLayoutAsync()
+                        : await ConfirmYesNoAsync("ApplyWindowLayoutDialog", "ApplyWindowLayoutMenu", "NamedLayoutApplyConfirm",
+                            "ResetWindowLayoutYes", "ResetWindowLayoutNo", saved.Name));
                 if (!confirmed)
                     return;
 
-                var workspaceWidth = host.Bounds.Width;
                 var preferredActive = GetActiveDocument();
-                foreach (var tracked in trackedDocumentDocks.ToArray())
-                    tracked.PropertyChanged -= DocumentSelectionChanged;
-                trackedDocumentDocks.Clear();
-                var (nextLayout, nextDocuments) = factory.ResetLayout(layout, workspaceWidth, () => host.Layout = null, preferredActive);
-                layout = nextLayout;
-                documents = nextDocuments;
+                (layout, documents) = saved == null
+                    ? factory.ResetLayout(layout, host.Bounds.Width, DetachLayout, preferredActive)
+                    : factory.ApplySavedLayout(layout, saved.Dock, DetachLayout, preferredActive);
                 SyncTrackedDocumentDocks();
                 host.Layout = layout;
-                toolbar.ResetLayout();
-                sqlEditorBar.ResetLayout();
-                textEditorBar.ResetLayout();
+                if (saved is { Toolbars: { } toolbars })
+                {
+                    toolbar.ApplyLayout(toolbars.StandardPlacement, toolbars.StandardVisible);
+                    sqlEditorBar.ApplyLayout(toolbars.SqlEditorPlacement, toolbars.SqlEditorVisibilityOverride);
+                    textEditorBar.ApplyLayout(toolbars.TextEditorVisible);
+                }
+                else
+                {
+                    toolbar.ResetLayout();
+                    sqlEditorBar.ResetLayout();
+                    textEditorBar.ResetLayout();
+                    store?.Reset();
+                }
                 UpdateTitle();
                 Commands.Refresh();
-                store?.Reset();
                 SaveLayout();
             }
             finally
             {
-                resettingLayout = false;
+                changingLayout = false;
+            }
+
+            void DetachLayout()
+            {
+                foreach (var tracked in trackedDocumentDocks.ToArray())
+                    tracked.PropertyChanged -= DocumentSelectionChanged;
+                trackedDocumentDocks.Clear();
+                host.Layout = null;
             }
         }
 
@@ -4718,12 +4929,14 @@ public sealed class MainWindow : Window
             ConnectionProfile? initialProfile)
         {
             var dialogSettings = settings ?? app?.Settings;
-            var experience = (dialogSettings ?? optionsSettings).Get(SettingsStore.ConnectionExperience);
+            var experience = ConnectionExperienceOverride ?? (dialogSettings ?? optionsSettings).Get(SettingsStore.ConnectionExperience);
             return experience == ConnectionExperienceOption.Modern
                 ? new ModernConnectDialog(language, openConnection, history: history, passwordStore: PasswordStore,
                     settings: dialogSettings ?? optionsSettings, kerberosTicketCache: KerberosTicketCache, initialProfile: initialProfile)
                 : new ConnectDialog(language, openConnection, history: history, passwordStore: PasswordStore,
-                    settings: dialogSettings, kerberosTicketCache: KerberosTicketCache, initialProfile: initialProfile);
+                    settings: dialogSettings, kerberosTicketCache: KerberosTicketCache, initialProfile: initialProfile,
+                    browseDatabases: (profile, password, showDeviceCode, token) =>
+                        SqlConnections.BrowseDatabasesAsync(Opener(profile, password, showDeviceCode), token));
         }
     }
 

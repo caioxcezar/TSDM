@@ -214,9 +214,11 @@ The eleven tinted themes are `should` (S-36).
 
 ### Presenter mode (could)
 View ▸ Presenter Mode ▸ `Toggle Presenter Mode` (Ctrl+Shift+F5, not customizable), `Edit
-Presenter Mode Settings` (opens a small settings file with environment and editor font family and
-size), `Restore Default Font Settings`. Toggling switches all fonts to the presenter values and
-back (documented).
+Presenter Mode Settings` (opens `presenter-settings.json` in the editor), and `Restore Default Font
+Settings`. The file configures the environment and editor font families and sizes in points.
+TSDM defaults to Selawik at 14 pt for the environment and Cascadia Mono at 18 pt for the editor.
+Saving or restoring the presenter values updates active presenter mode immediately. Toggling
+presenter mode off restores the regular fonts and keeps each editor's zoom level.
 
 ## 8. Keyboard shortcuts
 | Action | Shortcut |

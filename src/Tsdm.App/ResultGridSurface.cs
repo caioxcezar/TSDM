@@ -199,6 +199,13 @@ internal sealed class ResultGridSurface : Control
     public ResultGridSelection Selection { get; }
     internal int? PlaceholderRow { get; private set; }
 
+    internal bool CanEditPlaceholder { get; set; }
+
+    private int SelectableRowCount => RowCount + (CanEditPlaceholder && PlaceholderRow.HasValue ? 1 : 0);
+
+    internal event EventHandler? PasteRequested;
+    internal event EventHandler? DeleteRowsRequested;
+
     public FontFamily FontFamily
     {
         get => GetValue(FontFamilyProperty);
@@ -386,7 +393,7 @@ internal sealed class ResultGridSurface : Control
     {
         RowCount = rowCount;
         PlaceholderRow = showPlaceholder ? rowCount : null;
-        Selection.SetDimensions(rowCount, Layout.ColumnCount);
+        Selection.SetDimensions(SelectableRowCount, Layout.ColumnCount, RowCount);
         SetOffsets(_firstRow, _horizontalOffset);
         InvalidateVisual();
         SelectionChanged?.Invoke(this, EventArgs.Empty);
@@ -402,7 +409,7 @@ internal sealed class ResultGridSurface : Control
     /// <summary>Returns the pixel bounds of a visible data cell relative to this surface, or null if scrolled out of view.</summary>
     public Rect? GetCellBounds(int row, int column)
     {
-        if (row < 0 || row >= RowCount || column < 0 || column >= Layout.ColumnCount)
+        if (row < 0 || row >= SelectableRowCount || column < 0 || column >= Layout.ColumnCount)
             return null;
         double top = Layout.RowHeight * (row - _firstRow + 1);
         if (top < Layout.RowHeight || top >= Bounds.Height)
@@ -420,9 +427,9 @@ internal sealed class ResultGridSurface : Control
     /// and scrolls the active cell into view.</summary>
     public void MoveCurrentCell(int row, int column, bool extend = false)
     {
-        if (RowCount == 0 || Layout.ColumnCount == 0)
+        if (SelectableRowCount == 0 || Layout.ColumnCount == 0)
             return;
-        int targetRow = Math.Clamp(row, 0, RowCount - 1);
+        int targetRow = Math.Clamp(row, 0, SelectableRowCount - 1);
         int targetColumn = Math.Clamp(column, 0, Layout.ColumnCount - 1);
         if (InterceptRowChange?.Invoke(targetRow, (surface, rowShift) =>
                 surface.ApplyMoveCurrentCell(targetRow + rowShift, targetColumn, extend)) == true)
@@ -432,9 +439,9 @@ internal sealed class ResultGridSurface : Control
 
     internal void ApplyMoveCurrentCell(int row, int column, bool extend = false)
     {
-        if (RowCount == 0 || Layout.ColumnCount == 0)
+        if (SelectableRowCount == 0 || Layout.ColumnCount == 0)
             return;
-        int targetRow = Math.Clamp(row, 0, RowCount - 1);
+        int targetRow = Math.Clamp(row, 0, SelectableRowCount - 1);
         int targetColumn = Math.Clamp(column, 0, Layout.ColumnCount - 1);
         Selection.MoveTo(targetRow, targetColumn, extend);
         ScrollCellIntoView(Selection.ActiveCell ?? Selection.FocusCell);
@@ -445,7 +452,7 @@ internal sealed class ResultGridSurface : Control
     /// <summary>Moves or extends the selection relative to the active end and scrolls it into view.</summary>
     public void MoveSelectionBy(int rowDelta, int columnDelta, bool extend = false)
     {
-        if (RowCount == 0 || Layout.ColumnCount == 0)
+        if (SelectableRowCount == 0 || Layout.ColumnCount == 0)
             return;
         var origin = Selection.ActiveCell ?? CurrentCell ?? new GridCell(0, 0);
         MoveCurrentCell(origin.Row + rowDelta, origin.Column + columnDelta, extend);
@@ -497,7 +504,7 @@ internal sealed class ResultGridSurface : Control
     /// <summary>Selects the whole row of the current cell (RS-001 §7 Selection 4: Shift+Space).</summary>
     public void SelectCurrentRow()
     {
-        if (RowCount == 0 || Layout.ColumnCount == 0)
+        if (SelectableRowCount == 0 || Layout.ColumnCount == 0)
             return;
         var anchor = Selection.FocusCell ?? new GridCell(0, 0);
         if (_editRows && InterceptRowChange?.Invoke(anchor.Row, (surface, rowShift) =>
@@ -511,7 +518,7 @@ internal sealed class ResultGridSurface : Control
 
     internal void ApplySelectCurrentRow()
     {
-        if (RowCount == 0 || Layout.ColumnCount == 0)
+        if (SelectableRowCount == 0 || Layout.ColumnCount == 0)
             return;
         Selection.SelectCurrentRow();
         InvalidateVisual();
@@ -520,9 +527,9 @@ internal sealed class ResultGridSurface : Control
 
     internal GridCell? ApplySelectCell(int row, int column, bool extend, bool add)
     {
-        if (RowCount == 0 || Layout.ColumnCount == 0)
+        if (SelectableRowCount == 0 || Layout.ColumnCount == 0)
             return null;
-        int targetRow = Math.Clamp(row, 0, RowCount - 1);
+        int targetRow = Math.Clamp(row, 0, SelectableRowCount - 1);
         int targetColumn = Math.Clamp(column, 0, Layout.ColumnCount - 1);
         var cell = new GridCell(targetRow, targetColumn);
         Selection.SelectCell(targetRow, targetColumn, extend: extend, add: add);
@@ -550,9 +557,9 @@ internal sealed class ResultGridSurface : Control
 
     internal void ApplySelectRow(int row, bool extend, bool add)
     {
-        if (RowCount == 0 || Layout.ColumnCount == 0)
+        if (SelectableRowCount == 0 || Layout.ColumnCount == 0)
             return;
-        int targetRow = Math.Clamp(row, 0, RowCount - 1);
+        int targetRow = Math.Clamp(row, 0, SelectableRowCount - 1);
         Selection.SelectRow(targetRow, extend: extend, add: add);
         InvalidateVisual();
         SelectionChanged?.Invoke(this, EventArgs.Empty);
@@ -560,9 +567,9 @@ internal sealed class ResultGridSurface : Control
 
     internal void ApplyDragToCell(int row, int column)
     {
-        if (RowCount == 0 || Layout.ColumnCount == 0)
+        if (SelectableRowCount == 0 || Layout.ColumnCount == 0)
             return;
-        int targetRow = Math.Clamp(row, 0, RowCount - 1);
+        int targetRow = Math.Clamp(row, 0, SelectableRowCount - 1);
         int targetColumn = Math.Clamp(column, 0, Layout.ColumnCount - 1);
         Selection.DragToCell(targetRow, targetColumn);
         ScrollCellIntoView(new GridCell(targetRow, targetColumn));
@@ -572,9 +579,9 @@ internal sealed class ResultGridSurface : Control
 
     internal void ApplyDragToRow(int row)
     {
-        if (RowCount == 0 || Layout.ColumnCount == 0)
+        if (SelectableRowCount == 0 || Layout.ColumnCount == 0)
             return;
-        int targetRow = Math.Clamp(row, 0, RowCount - 1);
+        int targetRow = Math.Clamp(row, 0, SelectableRowCount - 1);
         Selection.DragToRow(targetRow);
         SetOffsets(Layout.ScrollRowIntoView(targetRow, _firstRow, Bounds.Height), _horizontalOffset);
         InvalidateVisual();
@@ -653,7 +660,7 @@ internal sealed class ResultGridSurface : Control
             return;
         }
 
-        var hit = Layout.HitTest(point.X, point.Y, _firstRow, _horizontalOffset, RowCount);
+        var hit = Layout.HitTest(point.X, point.Y, _firstRow, _horizontalOffset, SelectableRowCount);
         if (properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed && hit is { } target)
         {
             bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
@@ -722,6 +729,14 @@ internal sealed class ResultGridSurface : Control
                 }
             }
         }
+        else if (_editRows && properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed
+            && hit is { Row: >= 0, Column: -1 } header)
+        {
+            if (!Selection.IsWholeRowSelected(header.Row) &&
+                InterceptRowChange?.Invoke(header.Row, (surface, shift) =>
+                    surface.ApplySelectRow(header.Row + shift, extend: false, add: false)) != true)
+                ApplySelectRow(header.Row, extend: false, add: false);
+        }
         else if (properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed
             && hit is { Row: >= 0, Column: >= 0 } rightHit && !Selection.IsSelected(rightHit))
         {
@@ -782,7 +797,7 @@ internal sealed class ResultGridSurface : Control
             {
                 case DragMode.Cells:
                     {
-                        int row = Layout.ClampedRowAt(point.Y, _firstRow, RowCount);
+                        int row = Layout.ClampedRowAt(point.Y, _firstRow, SelectableRowCount);
                         int column = Layout.ClampedColumnAt(point.X, _horizontalOffset);
                         if (row >= 0 && column >= 0)
                         {
@@ -816,7 +831,7 @@ internal sealed class ResultGridSurface : Control
                     }
                 case DragMode.Rows:
                     {
-                        int row = Layout.ClampedRowAt(point.Y, _firstRow, RowCount);
+                        int row = Layout.ClampedRowAt(point.Y, _firstRow, SelectableRowCount);
                         if (row >= 0)
                         {
                             if (_editRows && InterceptRowChange?.Invoke(row, (surface, rowShift) =>
@@ -847,7 +862,7 @@ internal sealed class ResultGridSurface : Control
 
         bool linked = DataCellAt(point) is { } hoveredCell && IsLinkCell(hoveredCell);
         Cursor = linked ? s_handCursor ??= new Cursor(StandardCursorType.Hand) : null;
-        var hovered = Layout.HitTest(point.X, point.Y, _firstRow, _horizontalOffset, RowCount);
+        var hovered = Layout.HitTest(point.X, point.Y, _firstRow, _horizontalOffset, SelectableRowCount);
         SetHoveredColumn(hovered is { Row: -1 } header ? header.Column : -1);
     }
 
@@ -909,7 +924,7 @@ internal sealed class ResultGridSurface : Control
         && _readRow(cell.Row)[cell.Column] is { } value && _isLink(cell.Column, value);
 
     private GridCell? DataCellAt(Point point) =>
-        Layout.HitTest(point.X, point.Y, _firstRow, _horizontalOffset, RowCount) is { Row: >= 0, Column: >= 0 } hit
+        Layout.HitTest(point.X, point.Y, _firstRow, _horizontalOffset, SelectableRowCount) is { Row: >= 0, Column: >= 0 } hit
             ? hit
             : null;
 
@@ -942,6 +957,18 @@ internal sealed class ResultGridSurface : Control
         if (_editRows && e.Key == Key.R && e.KeyModifiers == KeyModifiers.Control)
         {
             ReloadRequested?.Invoke(this, EventArgs.Empty);
+            e.Handled = true;
+            return;
+        }
+        if (_editRows && e.Key == Key.V && e.KeyModifiers == KeyModifiers.Control)
+        {
+            PasteRequested?.Invoke(this, EventArgs.Empty);
+            e.Handled = true;
+            return;
+        }
+        if (_editRows && e.Key == Key.Delete && e.KeyModifiers == KeyModifiers.None)
+        {
+            DeleteRowsRequested?.Invoke(this, EventArgs.Empty);
             e.Handled = true;
             return;
         }
@@ -1033,7 +1060,7 @@ internal sealed class ResultGridSurface : Control
             Key.PageUp => (origin.Row - page, origin.Column),
             Key.PageDown => (origin.Row + page, origin.Column),
             Key.Home when control => (0, 0),
-            Key.End when control => (RowCount - 1, Layout.ColumnCount - 1),
+            Key.End when control => (SelectableRowCount - 1, Layout.ColumnCount - 1),
             Key.Home => (origin.Row, 0),
             Key.End => (origin.Row, Layout.ColumnCount - 1),
             _ => null
@@ -1087,7 +1114,7 @@ internal sealed class ResultGridSurface : Control
             for (int i = 0; i < rowCount; i++)
             {
                 int row = firstRow + i;
-                var values = row == PlaceholderRow ? null : _readRow(row);
+                var values = row == PlaceholderRow && !CanEditPlaceholder ? null : _readRow(row);
                 if (values != null)
                     RowsReadLastFrame++;
                 double top = rowHeight * (i + 1);
@@ -1096,7 +1123,7 @@ internal sealed class ResultGridSurface : Control
                     var cell = new GridCell(row, column);
                     var rect = CellRect(column, top);
                     bool selected = Selection.IsSelected(row, column);
-                    bool readOnlyCell = _editRows && row != PlaceholderRow && IsCellReadOnly?.Invoke(row, column) == true;
+                    bool readOnlyCell = _editRows && IsCellReadOnly?.Invoke(row, column) == true;
                     var readOnlyFill = readOnlyCell ? ReadOnlyCellBackground ?? HeaderBackground : null;
                     if (values?[column] is { } text)
                     {
@@ -1250,7 +1277,7 @@ internal sealed class ResultGridSurface : Control
         Point TextOrigin(double height) => new(cell.X + textInset, cell.Y + Math.Max(0, (cell.Height - height) / 2));
     }
 
-    private static string CellText(string text) => text.IndexOfAny(CellControlCharacters) >= 0
+    internal static string CellText(string text) => text.IndexOfAny(CellControlCharacters) >= 0
         ? text.Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ')
         : text;
 

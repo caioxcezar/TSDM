@@ -63,7 +63,8 @@ public sealed record ServerConfigurationSnapshot(
     IReadOnlyList<ServerConfigurationOption> Options,
     ServerDefaultLocations Locations,
     ServerSecuritySettings? Security = null,
-    ServerAdvancedSettings? Advanced = null);
+    ServerAdvancedSettings? Advanced = null,
+    ServerProcessorTopology? Processors = null);
 
 public enum ServerDefaultLocationKind
 {
@@ -79,6 +80,12 @@ public sealed record ServerUserOption(string Name, int Bit);
 public static class ServerConfigurationNames
 {
     public const string ShowAdvancedOptions = "show advanced options";
+
+    public const string MaxWorkerThreads = "max worker threads";
+    public const string AffinityMask = "affinity mask";
+    public const string Affinity64Mask = "affinity64 mask";
+    public const string IoAffinityMask = "affinity I/O mask";
+    public const string IoAffinity64Mask = "affinity64 I/O mask";
 
     public const string MinServerMemory = "min server memory (MB)";
     public const string MaxServerMemory = "max server memory (MB)";
@@ -122,6 +129,9 @@ public static class ServerConfigurationNames
     public const string MaxDegreeOfParallelism = "max degree of parallelism";
     public const string QueryWait = "query wait (s)";
 
+    public static readonly IReadOnlyList<string> ProcessorsPage =
+        [IoAffinityMask, IoAffinity64Mask, MaxWorkerThreads];
+
     public static readonly IReadOnlyList<string> MemoryPage =
         [MinServerMemory, MaxServerMemory, IndexCreateMemory, MinMemoryPerQuery];
 
@@ -144,7 +154,7 @@ public static class ServerConfigurationNames
 
     /// <summary>Script order: the pages' order, then each page's field order.</summary>
     public static readonly IReadOnlyList<string> Editable =
-        [.. MemoryPage, .. SecurityPage, .. ConnectionsPage, .. DatabaseSettingsPage, .. AdvancedPage];
+        [.. MemoryPage, .. ProcessorsPage, .. SecurityPage, .. ConnectionsPage, .. DatabaseSettingsPage, .. AdvancedPage];
 
     /// <summary>Default connection options in the documented order (DLG-003 §5).</summary>
     public static readonly IReadOnlyList<ServerUserOption> DefaultConnectionOptions =
@@ -174,7 +184,7 @@ public static class ServerConfigurationNames
 /// Pending edits for the server configuration pages (DLG-003 §7): validation, and the single
 /// <c>sp_configure</c> + <c>RECONFIGURE</c> batch that Script and OK share (§7.3, §9).
 /// </summary>
-public sealed class ServerConfigurationModel
+public sealed partial class ServerConfigurationModel
 {
     /// <summary>Registry key holding the instance default locations (DLG-003 §9).</summary>
     public const string RegistryKey = @"Software\Microsoft\MSSQLServer\MSSQLServer";
@@ -202,7 +212,7 @@ public sealed class ServerConfigurationModel
 
     public bool HasChanges =>
         _pending.Count > 0 || _pendingLocations.Count > 0 || AuthenticationModeChanged || LoginAuditingChanged ||
-        ProxyChanged || FullTextUpgradeOptionChanged;
+        ProxyChanged || FullTextUpgradeOptionChanged || ProcessorAffinityChanged;
 
     public ServerSecuritySettings Security { get; private set; } = ServerSecuritySettings.Unknown;
 
@@ -219,6 +229,7 @@ public sealed class ServerConfigurationModel
         _locations = snapshot.Locations;
         Security = snapshot.Security ?? ServerSecuritySettings.Unknown;
         Advanced = snapshot.Advanced ?? ServerAdvancedSettings.Empty;
+        LoadProcessorTopology(snapshot.Processors);
         _authenticationMode = Security.AuthenticationMode;
         _loginAuditing = Security.LoginAuditing;
         _proxyEnabled = !string.IsNullOrEmpty(Security.ProxyAccount);
@@ -395,7 +406,8 @@ public sealed class ServerConfigurationModel
             if (value == 0 &&
                 (name.Equals(ServerConfigurationNames.QueryGovernorCostLimit, StringComparison.OrdinalIgnoreCase) ||
                  name.Equals(ServerConfigurationNames.IndexCreateMemory, StringComparison.OrdinalIgnoreCase) ||
-                 name.Equals(ServerConfigurationNames.Locks, StringComparison.OrdinalIgnoreCase)))
+                 name.Equals(ServerConfigurationNames.Locks, StringComparison.OrdinalIgnoreCase) ||
+                 name.Equals(ServerConfigurationNames.MaxWorkerThreads, StringComparison.OrdinalIgnoreCase)))
                 continue;
             if (value < option.Minimum || value > option.Maximum)
             {
@@ -462,6 +474,9 @@ public sealed class ServerConfigurationModel
             if (needsAdvanced)
                 sb.AppendLine(ConfigureStatement(ServerConfigurationNames.ShowAdvancedOptions, 0) + " RECONFIGURE WITH OVERRIDE;");
         }
+
+        if (ProcessorAffinityChanged)
+            sb.AppendLine(BuildProcessorAffinityStatement());
 
         foreach (var (kind, value) in _pendingLocations.OrderBy(pair => pair.Key))
         {

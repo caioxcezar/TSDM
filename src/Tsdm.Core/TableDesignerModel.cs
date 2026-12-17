@@ -180,7 +180,7 @@ public sealed class TableDesignerColumn : INotifyPropertyChanged
 }
 
 /// <summary>UI-independent state and editing logic for the Table Designer document (DLG-008 §4, §5, §7).</summary>
-public sealed class TableDesignerModel : INotifyPropertyChanged
+public sealed partial class TableDesignerModel : INotifyPropertyChanged
 {
     public const int MaxColumnNameLength = 128;
     public const string DefaultSchemaName = "dbo";
@@ -613,6 +613,7 @@ public sealed class TableDesignerModel : INotifyPropertyChanged
     {
         if (ActiveRowIsPrimaryKey)
         {
+            ClearDraftPrimaryKey();
             foreach (var row in DefinedColumns)
                 row.IsPrimaryKey = false;
             IsModified = true;
@@ -624,6 +625,7 @@ public sealed class TableDesignerModel : INotifyPropertyChanged
         if (candidates.Count == 0)
             return false;
 
+        ClearDraftPrimaryKey();
         foreach (var row in DefinedColumns)
         {
             var inKey = candidates.Contains(row);
@@ -652,7 +654,9 @@ public sealed class TableDesignerModel : INotifyPropertyChanged
             TableName = tableName;
         Baseline ??= new TableDesignerBaseline(this);
         Baseline.AcceptChanges(defaultConstraints);
+        AcceptRelationshipChanges();
         IsNewTable = false;
+        AcceptIndexAndCheckChanges();
         IsModified = false;
     }
 

@@ -6,6 +6,46 @@ namespace Tsdm.Core;
 /// <summary>Renders Table Designer columns as T-SQL in the layout of DLG-008 §9.</summary>
 public static partial class TableDesignerScript
 {
+    /// <summary>Formats the planned batches as a transaction for use in the SQL editor.</summary>
+    public static string FormatPreview(string database, IReadOnlyList<string> batches)
+    {
+        if (batches.Count == 0)
+            return string.Empty;
+
+        var script = new StringBuilder();
+        script.Append("USE ").Append(DelimitedIdentifier(database)).AppendLine(";");
+        script.AppendLine("""
+            SET XACT_ABORT ON;
+            SET QUOTED_IDENTIFIER ON;
+            SET ARITHABORT ON;
+            SET NUMERIC_ROUNDABORT OFF;
+            SET CONCAT_NULL_YIELDS_NULL ON;
+            SET ANSI_NULLS ON;
+            SET ANSI_PADDING ON;
+            SET ANSI_WARNINGS ON;
+
+            BEGIN TRY
+                BEGIN TRANSACTION;
+            """);
+        foreach (var batch in batches)
+        {
+            // Trigger creation can require SET options to persist across the planned batches.
+            if (batch.StartsWith("SET ANSI_NULLS ", StringComparison.Ordinal))
+                script.AppendLine(batch.TrimEnd());
+            else
+                script.Append("    EXEC sys.sp_executesql ").Append(UnicodeLiteral(batch.TrimEnd())).AppendLine(";");
+        }
+        script.AppendLine("""
+                COMMIT TRANSACTION;
+            END TRY
+            BEGIN CATCH
+                IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+                THROW;
+            END CATCH;
+            """);
+        return script.ToString();
+    }
+
     /// <summary>Filegroup appended to <c>CREATE TABLE</c> until table properties are editable (DLG-008 §9).</summary>
     public const string DefaultFilegroup = "PRIMARY";
 
@@ -112,14 +152,16 @@ public static partial class TableDesignerScript
     {
         ArgumentNullException.ThrowIfNull(model);
         var batches = new List<string> { CreateTable(model) };
-        if (AddPrimaryKey(model) is { } primaryKey)
+        if (!model.HasEditedPrimaryKey && AddPrimaryKey(model) is { } primaryKey)
             batches.Add(primaryKey);
+        AddEditedIndexesAndChecks(model, batches);
         foreach (var column in model.DefinedColumns)
         {
             if (column.ColumnName.Length > 0 && column.Description.Length > 0)
                 batches.Add(AddColumnDescription(model, column));
         }
 
+        AddRelationshipChanges(model, batches);
         return batches;
     }
 

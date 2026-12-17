@@ -1711,7 +1711,18 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
     }
 
     internal (IRootDock Layout, DocumentDock Documents) ResetLayout(IRootDock current, double workspaceWidth,
-        Action detachHost, Document? preferredActive = null)
+        Action detachHost, Document? preferredActive = null) =>
+        ReplaceLayout(current, CreateLayout(workspaceWidth), [], detachHost, preferredActive);
+
+    internal (IRootDock Layout, DocumentDock Documents) ApplySavedLayout(IRootDock current, string json,
+        Action detachHost, Document? preferredActive)
+    {
+        var saved = DeserializeLayout(json, out var hiddenAutoHide);
+        return ReplaceLayout(current, saved, hiddenAutoHide, detachHost, preferredActive);
+    }
+
+    private (IRootDock Layout, DocumentDock Documents) ReplaceLayout(IRootDock current, IRootDock next,
+        IReadOnlyList<ITool> hiddenAutoHide, Action detachHost, Document? preferredActive)
     {
         var openDocuments = new List<Document>();
         Document? activeDocument = preferredActive;
@@ -1760,8 +1771,9 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         _toolLocations.Clear();
         _pinnedFrom.Clear();
         _hiddenAutoHide.Clear();
+        foreach (var tool in hiddenAutoHide)
+            _hiddenAutoHide.Add(tool);
 
-        var next = CreateLayout(workspaceWidth);
         BindContent(next);
         var documents = (DocumentDock)FindDockable(next, d => d.Id == "documents")!;
         foreach (var document in openDocuments.OrderByDescending(IsDocumentPinned))
@@ -1857,6 +1869,15 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
 
     public RootDock Restore(string json)
     {
+        var root = DeserializeLayout(json, out var hiddenAutoHide);
+        foreach (var tool in hiddenAutoHide)
+            _hiddenAutoHide.Add(tool);
+        return root;
+    }
+
+    private RootDock DeserializeLayout(string json, out List<ITool> hiddenAutoHide)
+    {
+        hiddenAutoHide = [];
         var root = _serializer.Deserialize<RootDock>(json);
         if (root?.VisibleDockables is not { Count: > 0 } || FindDockable(root, d => d.Id == "documents") is not DocumentDock)
             throw new InvalidDataException(_language["DocumentWellMissing"]);
@@ -1874,7 +1895,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
                 continue;
             tool.OriginalOwner = owner;
             if (placement.AutoHide)
-                _hiddenAutoHide.Add(tool);
+                hiddenAutoHide.Add(tool);
         }
         return root;
     }

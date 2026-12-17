@@ -30,7 +30,7 @@ public static partial class TableDesignerScript
         var batches = new List<string>();
 
         foreach (var key in referencing)
-            batches.Add($"ALTER TABLE {TableName(key.ParentSchema, key.ParentTable)} DROP CONSTRAINT {Identifier(key.Name)}\n");
+            batches.Add(DropForeignKey(key));
         foreach (var row in baseline.ColumnOrder)
         {
             if (baseline.Columns[row].DefaultConstraint is { } constraint)
@@ -50,16 +50,22 @@ public static partial class TableDesignerScript
         AddIndexes(model, source, draft, names, recreated, batches);
         foreach (var check in source.CheckConstraints ?? [])
         {
-            batches.Add($"ALTER TABLE {table} WITH {(check.IsNotTrusted ? "NOCHECK" : "CHECK")} ADD CONSTRAINT " +
-                $"{Identifier(check.Name)} CHECK{(check.IsNotForReplication ? " NOT FOR REPLICATION" : "")} " +
-                $"{names.Rewrite(check.Definition)}\n");
-            if (check.IsDisabled)
-                batches.Add($"ALTER TABLE {table} NOCHECK CONSTRAINT {Identifier(check.Name)}\n");
+            if (model.CheckChanges.Any(change => change.Original?.Name == check.Name))
+                continue;
+            AddCheck(model, check with { Definition = names.Rewrite(check.Definition) }, batches, wrapExpression: false);
             recreated.Add(check.Name);
         }
+        foreach (var change in model.CheckChanges)
+        {
+            if (change.Draft is { } check)
+                AddCheck(model, check, batches);
+        }
+        AddEditedIndexAndCheckProperties(model, batches);
 
         foreach (var key in foreignKeys.Except(referencing).Concat(referencing))
         {
+            if (model.RelationshipChanges.Any(change => change.Original is { } original && SameForeignKey(original, key)))
+                continue;
             var parent = IsTable(model, key.ParentSchema, key.ParentTable);
             var referenced = IsTable(model, key.ReferencedSchema, key.ReferencedTable);
             if (parent && !names.ContainsAll(key.Columns) || referenced && !names.ContainsAll(key.ReferencedColumns))
@@ -75,6 +81,7 @@ public static partial class TableDesignerScript
             recreated.Add(key.Name);
         }
 
+        AddRelationshipChanges(model, batches);
         AddTriggers(model, source, recreated, batches);
         foreach (var permission in source.Permissions ?? [])
         {
@@ -88,12 +95,16 @@ public static partial class TableDesignerScript
 
         foreach (var property in source.ExtendedProperties ?? [])
         {
+            if (model.RelationshipChanges.Any(change => change.Original is { } original &&
+                IsForeignKeyProperty(original, property)))
+                continue;
             if (property.Level2Type == "COLUMN")
             {
                 if (names.Contains(property.Level2Name ?? ""))
                     batches.Add(AddExtendedProperty(property with { Level2Name = names.Map(property.Level2Name!) }));
             }
-            else if (property.Level2Type is null || recreated.Contains(property.Level2Name ?? ""))
+            else if (!IsEditedIndexOrCheckProperty(model, property) &&
+                (property.Level2Type is null || recreated.Contains(property.Level2Name ?? "")))
                 batches.Add(AddExtendedProperty(property));
         }
 
@@ -165,16 +176,19 @@ public static partial class TableDesignerScript
     private static void AddIndexes(TableDesignerModel model, TableDesignerRecreationSource source,
         TableDesignerColumn[] draft, ColumnNameMap names, HashSet<string> recreated, List<string> batches)
     {
-        var keyChanged = model.Baseline!.PrimaryKeyChanged;
+        var keyChanged = model.Baseline!.PrimaryKeyChanged || model.HasEditedPrimaryKey;
         var indexes = (source.Indexes ?? [])
-            .Where(index => !(index.IsPrimaryKey && keyChanged) && names.ContainsAll(index.Columns.Select(column => column.Name)))
+            .Where(index => !(index.IsPrimaryKey && keyChanged) &&
+                !model.IndexChanges.Any(change => change.Original?.Name == index.Name) &&
+                names.ContainsAll(index.Columns.Select(column => column.Name)))
             .Select(index => index with
             {
                 Columns = index.Columns.Select(column => column with { Name = names.Map(column.Name) }).ToArray(),
                 Filter = index.Filter is { } filter ? names.Rewrite(filter) : null
             })
             .ToList();
-        if (keyChanged && model.PrimaryKeyColumns.Count > 0)
+        indexes.AddRange(model.IndexChanges.Select(change => change.Draft).OfType<TableDesignerIndexDefinition>());
+        if (keyChanged && !model.HasEditedPrimaryKey && model.PrimaryKeyColumns.Count > 0)
         {
             var clustered = !indexes.Any(index => index.IsClustered);
             indexes.Add(new(PrimaryKeyConstraintName(model.TableName),
@@ -184,9 +198,7 @@ public static partial class TableDesignerScript
 
         foreach (var index in indexes.OrderByDescending(index => index.IsClustered))
         {
-            batches.Add(CreateIndex(model, index));
-            if (index.IsDisabled)
-                batches.Add($"ALTER INDEX {Identifier(index.Name)} ON {QualifiedName(model)} DISABLE\n");
+            AddIndex(model, index, batches);
             recreated.Add(index.Name);
         }
     }
@@ -221,6 +233,8 @@ public static partial class TableDesignerScript
             options.Add(string.Create(CultureInfo.InvariantCulture, $"FILLFACTOR = {index.FillFactor}"));
         if (index.IgnoreDuplicateKeys)
             options.Add("IGNORE_DUP_KEY = ON");
+        if (index.StatisticsNoRecompute)
+            options.Add("STATISTICS_NORECOMPUTE = ON");
         if (!index.AllowRowLocks)
             options.Add("ALLOW_ROW_LOCKS = OFF");
         if (!index.AllowPageLocks)
@@ -288,7 +302,7 @@ public static partial class TableDesignerScript
         return sb.Append('\n').ToString();
     }
 
-    private static bool IsTable(TableDesignerModel model, string schema, string table) =>
+    internal static bool IsTable(TableDesignerModel model, string schema, string table) =>
         schema == model.SchemaName && table == model.TableName;
 
     private static string TableName(string schema, string table) => $"{Identifier(schema)}.{Identifier(table)}";

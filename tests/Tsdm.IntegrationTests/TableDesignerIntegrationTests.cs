@@ -22,6 +22,49 @@ public class TableDesignerIntegrationTests
             TestContext.Current.CancellationToken);
     }
 
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task D32_RelationshipDraftAppliesInTheTableDatabase(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var admin = await explorer.OpenScriptingConnectionAsync(token);
+        var dbName = $"tsdm_d32_{Guid.NewGuid():N}";
+        await Execute(admin, $"CREATE DATABASE [{dbName}];", token);
+        try
+        {
+            await admin.ChangeDatabaseAsync(dbName, token);
+            await Execute(admin, "CREATE TABLE dbo.Accounts (Id int PRIMARY KEY); CREATE TABLE dbo.Customers (Id int NOT NULL);", token);
+            await using var session = await explorer.OpenTableDesignerSessionAsync(dbName, token);
+            var table = Assert.IsType<TableDesignerTable>(await session.LoadTableAsync("dbo", "Customers", token));
+            var tables = await session.LoadRelationshipTablesAsync(token);
+            Assert.Contains(tables, candidate => candidate.Name == "Accounts" && candidate.Columns.SequenceEqual(["Id"]));
+            var model = TableDesignerModel.OpenExisting("srv", dbName, "dbo", "Customers", table);
+            var draft = new TableDesignerForeignKey("FK_Customers_Accounts", "dbo", "Customers", ["Id"],
+                "dbo", "Accounts", ["Id"], DeleteAction: "CASCADE", Description: "Customer's account");
+            model.SetRelationshipChanges([new(null, draft)], []);
+            await session.SaveChangesAsync("dbo", "Customers", TableDesignerScript.PlanChanges(model).Batches, 30, token);
+
+            var source = await session.LoadRecreationSourceAsync("dbo", "Customers", token);
+            var stored = Assert.Single(source!.ForeignKeys!);
+            Assert.Equal("CASCADE", stored.DeleteAction);
+            Assert.Equal(["Id"], stored.Columns);
+            Assert.Equal("Customer's account", Assert.Single(source.ExtendedProperties!, property =>
+                property.Level2Name == stored.Name).Value);
+
+            model.CompleteSave("Customers");
+            model.SetRelationshipChanges([new(stored, null)], source.ExtendedProperties!);
+            await session.SaveChangesAsync("dbo", "Customers", TableDesignerScript.PlanChanges(model).Batches, 30, token);
+            Assert.Empty((await session.LoadRecreationSourceAsync("dbo", "Customers", token))!.ForeignKeys!);
+        }
+        finally
+        {
+            await DropDatabase(admin, dbName);
+        }
+    }
+
     private static TableDesignerModel CustomersModel(string databaseName)
     {
         var model = new TableDesignerModel("srv", databaseName, TableDesignerModel.DefaultNewTableName(1));
@@ -622,6 +665,54 @@ public class TableDesignerIntegrationTests
         command.CommandText = sql;
         var value = await command.ExecuteScalarAsync(token);
         return value is DBNull ? null : value;
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task D33_SavesAndRemovesIndexAndCheckDefinitions(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var admin = await explorer.OpenScriptingConnectionAsync(token);
+        var dbName = $"tsdm_d33_{Guid.NewGuid():N}";
+        await Execute(admin, $"CREATE DATABASE [{dbName}];", token);
+        try
+        {
+            var model = CustomersModel(dbName);
+            var index = new TableDesignerIndexDefinition("IX_Customers_Name",
+                [new("Name", IsDescending: true), new("CustomerId", IsIncluded: true)],
+                Filter: "Name IS NOT NULL", FillFactor: 75, StatisticsNoRecompute: true, Description: "Name search");
+            var check = new TableDesignerCheckConstraint("CK_Customers_Name", "LEN(Name) > 0",
+                IsNotTrusted: true, Description: "Nonempty name");
+            model.SetIndexChanges([new(null, index)], []);
+            model.SetCheckChanges([new(null, check)], []);
+            await using var session = await explorer.OpenTableDesignerSessionAsync(dbName, token);
+            await session.ExecuteInTransactionAsync(TableDesignerScript.NewTableBatches(model), 30, token);
+
+            var source = (await session.LoadRecreationSourceAsync("dbo", "Customers", token))!;
+            var storedIndex = Assert.Single(source.Indexes!, item => item.Name == index.Name);
+            Assert.Equal(index.Columns, storedIndex.Columns);
+            Assert.Equal(75, storedIndex.FillFactor);
+            Assert.True(storedIndex.StatisticsNoRecompute);
+            Assert.Contains("IS NOT NULL", storedIndex.Filter, StringComparison.Ordinal);
+            var storedCheck = Assert.Single(source.CheckConstraints!);
+            Assert.True(storedCheck.IsNotTrusted);
+            Assert.Contains(source.ExtendedProperties!, property => property.Level2Name == index.Name && property.Value == "Name search");
+
+            model.CompleteSave("Customers");
+            model.SetIndexChanges([new(storedIndex, null)], source.ExtendedProperties!);
+            model.SetCheckChanges([new(storedCheck, null)], source.ExtendedProperties!);
+            await session.SaveChangesAsync("dbo", "Customers", TableDesignerScript.PlanChanges(model).Batches, 30, token);
+            var updated = (await session.LoadRecreationSourceAsync("dbo", "Customers", token))!;
+            Assert.DoesNotContain(updated.Indexes!, item => item.Name == index.Name);
+            Assert.Empty(updated.CheckConstraints!);
+        }
+        finally
+        {
+            await DropDatabase(admin, dbName);
+        }
     }
 
     private static async Task DropDatabase(SqlConnection admin, string dbName)

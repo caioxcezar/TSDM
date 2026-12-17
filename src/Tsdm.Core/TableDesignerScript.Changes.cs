@@ -19,9 +19,12 @@ public static partial class TableDesignerScript
 
         var table = QualifiedName(model);
         var batches = new List<string>();
+        batches.AddRange(model.RelationshipChanges.Where(change => change.Original != null)
+            .Select(change => DropForeignKey(change.Original!)));
         if (baseline.PrimaryKeyChanged && baseline.PrimaryKeyName is { } key)
             batches.Add($"ALTER TABLE {table} DROP CONSTRAINT {Identifier(key)}\n");
 
+        DropEditedIndexesAndChecks(model, batches);
         foreach (var row in baseline.ColumnOrder)
         {
             var original = baseline.Columns[row];
@@ -62,10 +65,12 @@ public static partial class TableDesignerScript
         foreach (var row in appended)
             batches.Add($"ALTER TABLE {table} ADD {ColumnDefinitionWithDefault(row, defaultConstraint: null)}\n");
 
-        if (baseline.PrimaryKeyChanged && AddPrimaryKey(model) is { } newKey)
+        if (!model.HasEditedPrimaryKey && baseline.PrimaryKeyChanged && AddPrimaryKey(model) is { } newKey)
             batches.Add(newKey);
 
+        AddEditedIndexesAndChecks(model, batches);
         AddDescriptionChanges(model, draft, baseline, batches);
+        AddRelationshipChanges(model, batches);
         return new(batches);
     }
 

@@ -228,8 +228,8 @@ and set the primary key?` (Yes/No) †. The constraint is named `PK_<table>` and
 9a. **Save Change Script** dialog (T-CHANGESCRIPT): title `Save Change Script`, warning icon,
     question `Do you want to save this change script to a text file?`, read-only scrolling text
     box starting with `/* To prevent any potential data loss issues, you should review this script
-    in detail before r…` (the rest of the line was cut off in the capture) then
-    `BEGIN TRANSACTION` and the session SET options, check box `Automatically generate change
+    in detail before running it. */`, followed by the database context, session SET options and
+    the transaction, check box `Automatically generate change
     script on every save` (off), buttons `Yes` (default) and `No`.
 10. The script runs in a transaction with the options timeout (**Transaction time-out after**,
     default 30 s; **Override connection string time-out value for table designer updates**, on).

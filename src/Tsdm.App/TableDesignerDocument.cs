@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Platform.Storage;
 using Dock.Model.Avalonia.Controls;
 using Tsdm.Core;
 using Tsdm.Data;
@@ -9,7 +10,7 @@ using Tsdm.Data;
 namespace Tsdm.App;
 
 /// <summary>Document controller for a Table Designer tab (DLG-008 §4, §6, §7).</summary>
-internal sealed class TableDesignerDocument
+internal sealed partial class TableDesignerDocument
 {
     private readonly Window _owner;
     private readonly Localizer _language;
@@ -21,6 +22,7 @@ internal sealed class TableDesignerDocument
     private readonly Action<TableDesignerModel>? _onTableCreated;
     private Action _refreshCommands = () => { };
     private bool _closed;
+    private bool _previewing;
     private bool _validationFailed;
 
     internal static readonly AttachedProperty<TableDesignerDocument?> StateProperty =
@@ -65,7 +67,9 @@ internal sealed class TableDesignerDocument
         _model.PropertyChanged += OnModelPropertyChanged;
         _model.ModifiedChanged += OnModifiedChanged;
         _view.ValidationFailed += OnValidationFailed;
+        RegisterRelationshipCommands(commands);
 
+        RegisterDefinitionCommands(commands);
         commands.Register("InsertColumn", () =>
         {
             _view.InsertColumnAtActiveRow();
@@ -77,12 +81,92 @@ internal sealed class TableDesignerDocument
             _refreshCommands();
         }, () => CanEdit && _model.CanDeleteSelectedColumns());
         commands.Register("PrimaryKey", async () => await TogglePrimaryKeyAsync(), () => CanEdit && _model.CanTogglePrimaryKey());
+        commands.Register("GenerateChangeScript", async () => await GenerateChangeScriptAsync(), () => CanGenerateScript);
         commands.Register("SaveDocument", async () => await SaveAsync(), () => CanSave);
     }
 
-    private bool CanEdit => !_closed && !IsSaving && !_model.IsReadOnly;
+    private bool CanEdit => !_closed && !IsSaving && !_previewing && !_model.IsReadOnly;
+
+    private bool CanGenerateScript => CanEdit && _model.IsModified && _model.HasNamedColumns;
 
     internal bool CanSave => CanEdit;
+
+    private async Task GenerateChangeScriptAsync()
+    {
+        _validationFailed = false;
+        _view.CommitFocusedEditor();
+        if (_validationFailed || !CanGenerateScript)
+            return;
+
+        _previewing = true;
+        _view.IsEnabled = false;
+        _refreshCommands();
+        try
+        {
+            IReadOnlyList<string> batches;
+            if (_model.IsNewTable)
+                batches = TableDesignerScript.NewTableBatches(_model);
+            else
+            {
+                var plan = TableDesignerScript.PlanChanges(_model);
+                batches = plan.Batches;
+                if (plan.RequiresRecreation)
+                {
+                    await using var session = await OpenSessionAsync();
+                    batches = await GetRecreationBatchesAsync(session, _model.TableName);
+                }
+            }
+
+            if (!_closed)
+                await ShowChangeScriptAsync(batches);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (!_closed)
+                await new ErrorDialog(_language["TableDesignerChangeScriptTitle"],
+                    _language["TableDesignerChangeScriptFailed"], OperationErrors.Capture(ex)).ShowDialog(_owner);
+        }
+        finally
+        {
+            _previewing = false;
+            _view.IsEnabled = true;
+            _refreshCommands();
+        }
+    }
+
+    private async Task<IReadOnlyList<string>> GetRecreationBatchesAsync(ITableDesignerSession session, string name)
+    {
+        var source = await session.LoadRecreationSourceAsync(_model.SchemaName, name)
+            ?? throw new InvalidOperationException(_language.Format("TableDesignerTableUnavailable", $"{_model.SchemaName}.{name}"));
+        if (source.Blocker != TableDesignerRecreationBlocker.None)
+            throw new InvalidOperationException(_language[RecreationBlockedKey(source.Blocker)]);
+        return TableDesignerScript.PlanRecreation(_model, source);
+    }
+
+    private async Task ShowChangeScriptAsync(IReadOnlyList<string> batches)
+    {
+        var script = $"/* {_language["TableDesignerChangeScriptReview"]} */{Environment.NewLine}" +
+            TableDesignerScript.FormatPreview(_model.DatabaseName, batches);
+        var dialog = new TableDesignerChangeScriptDialog(_language, script, _settings);
+        if (!await dialog.ShowDialog<bool>(_owner))
+            return;
+
+        var picker = (_owner as MainWindow)?.PickSaveFile ?? _owner.StorageProvider.SaveFilePickerAsync;
+        var file = await picker(new FilePickerSaveOptions
+        {
+            Title = _language["TableDesignerChangeScriptTitle"],
+            SuggestedFileName = _model.TableName + ".sql",
+            DefaultExtension = "sql",
+            FileTypeChoices = [new FilePickerFileType(_language["SqlFiles"]) { Patterns = ["*.sql"] }]
+        });
+        if (file == null)
+            return;
+
+        await using var stream = await file.OpenWriteAsync();
+        stream.SetLength(0);
+        await using var writer = new StreamWriter(stream);
+        await writer.WriteAsync(script);
+    }
 
     /// <summary>Set Primary Key / Remove Primary Key (DLG-008 §6 item 1, §7 Save option 6, §11 #5).</summary>
     internal async Task TogglePrimaryKeyAsync()
@@ -101,7 +185,7 @@ internal sealed class TableDesignerDocument
     /// <summary>Applies a new or existing table's design in a single transaction (DLG-008 §7).</summary>
     internal async Task<bool> SaveAsync()
     {
-        if (!CanSave)
+        if (!CanSave || _editingRelationships)
             return false;
 
         _validationFailed = false;
@@ -129,11 +213,38 @@ internal sealed class TableDesignerDocument
         _refreshCommands();
         try
         {
+            if (_model.HasMissingIndexColumns)
+            {
+                await ShowErrorAsync(_language["DesignerIndexMissingColumn"], []);
+                return false;
+            }
+
             if (!_model.HasNamedColumns)
             {
                 await ShowErrorAsync(_language["TableDesignerNoColumns"], []);
                 return false;
             }
+
+            if (_model.HasMissingRelationshipColumns)
+            {
+                await ShowErrorAsync(_language["TableDesignerRelationshipsMissingColumn"], []);
+                return false;
+            }
+
+            var affectedTables = _model.RelationshipChanges.SelectMany(change => new[] { change.Original, change.Draft })
+                .OfType<TableDesignerForeignKey>()
+                .SelectMany(key => new[] { (key.ParentSchema, key.ParentTable), (key.ReferencedSchema, key.ReferencedTable) })
+                .Select(table => (Schema: table.Item1, Table: table.Item2))
+                .Where(table => table != (_model.SchemaName, _model.TableName))
+                .Distinct()
+                .Select(table => $"{table.Schema}.{table.Table}")
+                .ToArray();
+            var warnAffected = _settings?.Get(SettingsStore.DesignerWarnAboutTablesAffected)
+                ?? SettingsStore.DesignerWarnAboutTablesAffected.DefaultValue;
+            if (warnAffected && affectedTables.Length > 0 &&
+                !await ConfirmAsync("TableDesignerRelationshipsAffectedTitle", "TableDesignerRelationshipsAffected",
+                    string.Join(Environment.NewLine, affectedTables)))
+                return false;
 
             if (creating)
             {
@@ -171,6 +282,9 @@ internal sealed class TableDesignerDocument
                     batches = TableDesignerScript.PlanRecreation(_model, source);
                 }
             }
+
+            if (batches.Count > 0 && _settings?.Get(SettingsStore.DesignerAutoGenerateChangeScripts) == true)
+                await ShowChangeScriptAsync(batches);
 
             IReadOnlyDictionary<string, string>? defaultConstraints = null;
             if (batches.Count > 0)
@@ -269,7 +383,8 @@ internal sealed class TableDesignerDocument
     {
         if (e.PropertyName == nameof(TableDesignerModel.Title))
             UpdateTitle();
-        else if (e.PropertyName is nameof(TableDesignerModel.ActiveRowIndex) or nameof(TableDesignerModel.IsNewTable))
+        else if (e.PropertyName is nameof(TableDesignerModel.ActiveRowIndex) or nameof(TableDesignerModel.ActiveRowIsPrimaryKey)
+            or nameof(TableDesignerModel.IsNewTable))
             _refreshCommands();
     }
 
@@ -310,7 +425,7 @@ internal sealed class TableDesignerDocument
         await new ErrorDialog(_language["TableDesignerSaveTitle"], message,
             details.Count > 0 ? details : [new OperationError(message)]).ShowDialog(_owner);
 
-    private async Task<bool> ConfirmAsync(string titleKey, string messageKey)
+    private async Task<bool> ConfirmAsync(string titleKey, string messageKey, string? detail = null)
     {
         var dialog = new Window
         {
@@ -325,7 +440,10 @@ internal sealed class TableDesignerDocument
         };
         dialog.Bind(Window.TitleProperty, LocExtension.Bind(_language, titleKey));
         var message = new TextBlock { Name = "ConfirmMessage", TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-        message.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, messageKey));
+        if (detail is null)
+            message.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, messageKey));
+        else
+            message.Text = _language.Format(messageKey, detail);
         var yes = new Button { Name = "Yes", MinWidth = 80, HorizontalContentAlignment = HorizontalAlignment.Center, IsDefault = true };
         yes.Classes.Add("accent");
         yes.Bind(ContentControl.ContentProperty, LocExtension.Bind(_language, "ResetWindowLayoutYes"));

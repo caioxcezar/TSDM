@@ -79,7 +79,7 @@ public static class SqlEditorToolbarLayout
 /// <summary>Tracks automatic and manual visibility of the SQL Editor toolbar (SH-004 §4, §7.6, SH-001 #8).</summary>
 public sealed class SqlEditorToolbarVisibility
 {
-    private bool? _manualOverride;
+    public bool? ManualOverride { get; private set; }
     private bool _hasActiveDocument;
     private bool _hasActiveQuery;
 
@@ -97,21 +97,23 @@ public sealed class SqlEditorToolbarVisibility
     /// <summary>Toggles manual visibility from View ▸ Toolbars ▸ SQL Editor or the toolbar context menu.</summary>
     public bool ToggleManual()
     {
-        _manualOverride = !IsVisible;
+        ManualOverride = !IsVisible;
         return Update();
     }
 
     /// <summary>Restores automatic visibility (for Reset Window Layout).</summary>
-    public bool Reset()
+    public bool Reset() => Restore(null);
+
+    public bool Restore(bool? manualOverride)
     {
-        _manualOverride = null;
+        ManualOverride = manualOverride;
         IsVisible = false;
         return Update();
     }
 
     private bool Update()
     {
-        IsVisible = _manualOverride switch
+        IsVisible = ManualOverride switch
         {
             true => true,
             false => false,

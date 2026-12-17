@@ -161,6 +161,14 @@ menu when the well has at least two tabs (`could`), as in earlier versions.
    layout for the environment?" Yes/No †. Yes applies the SH-001 default immediately; open
    documents stay open.
 4. A floating window whose saved position is off-screen is moved onto the primary monitor.
+5. **Save Window Layout** saves the current docking and toolbar arrangement under a unique name
+   in `named-window-layouts.json`. Names are trimmed and compared without regard to case.
+6. **Apply Window Layout** lists saved layouts in their managed order, or shows a disabled
+   **No Saved Layouts** row. Applying a layout prompts for confirmation unless the user enabled
+   **Skip confirmation when applying custom window layout**. Open documents and unsaved edits stay
+   open in the primary document well.
+7. **Manage Window Layouts** lets users rename, delete, or reorder entries. Save commits the
+   changes to the list, and Cancel discards them. Reset Window Layout leaves the named list intact.
 
 ### Errors
 A corrupt layout file is renamed to `window-layout.json.bad` and defaults are used.

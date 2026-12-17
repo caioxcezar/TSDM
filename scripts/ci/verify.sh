@@ -10,7 +10,9 @@ run_unit_and_ui() (
   dotnet test --no-build tests/Tsdm.Data.Tests
   dotnet test --no-build tests/Tsdm.Scripting.Tests
   dotnet test --no-build tests/Tsdm.UiTests \
-    --filter "FullyQualifiedName!~SqlEditorTests.F12_LargeDocumentEditsStayWithinLayoutBudget"
+    --filter "FullyQualifiedName!~SqlEditorTests.F12_LargeDocumentEditsStayWithinLayoutBudget&FullyQualifiedName!~QueryDocumentTests.Q28_PdfPaginatesLongEditorTextAndWideGrid"
+  TSDM_USE_SKIA=1 dotnet test --no-build tests/Tsdm.UiTests \
+    --filter "FullyQualifiedName~QueryDocumentTests.Q28_PdfPaginatesLongEditorTextAndWideGrid"
   # The wall-clock latency test runs before any SQL fixtures are started.
   dotnet test --no-build tests/Tsdm.UiTests \
     --filter "FullyQualifiedName~SqlEditorTests.F12_LargeDocumentEditsStayWithinLayoutBudget"

@@ -16,6 +16,10 @@ public interface ITableDesignerSession : IAsyncDisposable
         string tableName,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Reads the tables and columns visible in the designer's database.</summary>
+    Task<IReadOnlyList<TableDesignerRelationshipTable>> LoadRelationshipTablesAsync(
+        CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<TableDesignerRelationshipTable>>([]);
+
     /// <summary>Runs <paramref name="batches"/> in order inside one transaction and commits; on any error the
     /// transaction is rolled back and the error is rethrown. <paramref name="commandTimeoutSeconds"/> overrides the
     /// connection's command time-out when set (Designers ▸ Table Options).</summary>

@@ -79,7 +79,7 @@ Connections`, `Clear Recent Connections`, ---, `Sort By ▸`, ---, `Import...`, 
 ## 7. Behavior
 1. The dialog used is chosen in DLG-010 ▸ Environment ▸ Connection Dialog: `Modern` or
    `Classic` (setting `Connection Experience` on the top-level `Connection Dialog` options page;
-reference default Modern). TSDM default: Classic until this spec is implemented.
+default Modern, as in the reference). Classic opens DLG-001.
 2. Option "Automatically select the most recent connection" (version 22.4, default on) preselects
    the newest history entry.
 3. Connecting follows DLG-001 §7 (validation, progress, errors, certificate prompt).

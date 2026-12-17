@@ -834,6 +834,10 @@ public static class DefaultKeyBindings
         Bind("WordWrap", "Ctrl+E, Ctrl+W", KeyBindingScopes.TextEditor);
         Bind("ExpandSelection", "Shift+Alt+=", KeyBindingScopes.TextEditor);
         Bind("ExpandToLine", "Shift+Alt+E", KeyBindingScopes.TextEditor);
+        Bind("NextCaret", "Shift+Alt+.", KeyBindingScopes.TextEditor);
+        Bind("AllCarets", "Shift+Alt+;", KeyBindingScopes.TextEditor);
+        Bind("RemoveCaret", "Shift+Alt+,", KeyBindingScopes.TextEditor);
+        Bind("MoveCaret", "Shift+Alt+/", KeyBindingScopes.TextEditor);
         Bind("ViewWhitespace", "Ctrl+R, Ctrl+W", KeyBindingScopes.TextEditor);
         Bind("ToggleOvertype", "Insert", KeyBindingScopes.TextEditor);
         Bind("DeleteAllText", "Ctrl+Shift+Del", KeyBindingScopes.TextEditor);

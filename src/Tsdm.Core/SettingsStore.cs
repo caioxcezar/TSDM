@@ -30,6 +30,9 @@ public sealed class SettingsStore
     /// <summary>DLG-010 Environment ▸ General "Items to show in Window menu" (default 10).</summary>
     public static readonly Setting<int> WindowMenuItemsCount = new("environment.general.windowMenuItems", 10);
 
+    public NamedWindowLayouts CreateNamedWindowLayouts() =>
+        new(new SettingsStore(_paths, _reportRecovery, "named-window-layouts.json"));
+
     public static readonly Setting<string[]> RecentFilePaths = new("session.recentFilePaths", []);
 
     /// <summary>DLG-010 Environment ▸ General "Items to show in recently used files list" (default 10).</summary>
@@ -87,7 +90,7 @@ public sealed class SettingsStore
 
     /// <summary>DLG-010 Connection Dialog "Connection Experience" (default Classic until P2-017).</summary>
     public static readonly Setting<ConnectionExperienceOption> ConnectionExperience =
-        new("connectionDialog.experience", ConnectionExperienceOption.Classic);
+        new("connectionDialog.experience", ConnectionExperienceOption.Modern);
 
     /// <summary>DLG-010 Connection Dialog "Layout" (P2-017, default Vertical).</summary>
     public static readonly Setting<ConnectionDialogLayoutOption> ConnectionDialogLayout =
@@ -637,6 +640,8 @@ public sealed class SettingsStore
     /// <summary>Raised after a setting is updated (with the setting key) or after <see cref="Reload"/>
     /// (with null) so open editors and tool windows apply changes immediately.</summary>
     public event EventHandler<string?>? Changed;
+
+    public SettingsStore CreatePresenterStore() => new(_paths, _reportRecovery, "presenter-settings.json");
 
     public void Reload()
     {

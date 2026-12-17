@@ -40,8 +40,9 @@ public sealed partial class SqlTableDesignerSession
         SELECT i.index_id, i.name, i.is_primary_key, i.is_unique_constraint, i.is_unique,
             CONVERT(bit, CASE WHEN i.type = 1 THEN 1 ELSE 0 END), i.filter_definition, CONVERT(int, i.fill_factor),
             i.is_padded, i.ignore_dup_key, i.allow_row_locks, i.allow_page_locks, i.is_disabled,
-            ds.name, p.data_compression_desc
+            ds.name, p.data_compression_desc, COALESCE(st.no_recompute, CONVERT(bit, 0))
         FROM sys.indexes AS i
+        LEFT JOIN sys.stats AS st ON st.object_id = i.object_id AND st.stats_id = i.index_id
         LEFT JOIN sys.data_spaces AS ds ON ds.data_space_id = i.data_space_id
         LEFT JOIN sys.partitions AS p ON p.object_id = i.object_id AND p.index_id = i.index_id AND p.partition_number = 1
         WHERE i.object_id = @tableId AND i.type IN (1, 2) AND i.is_hypothetical = 0
@@ -138,7 +139,7 @@ public sealed partial class SqlTableDesignerSession
             indexes.Add((reader.GetInt32(0), new(reader.GetString(1), [], reader.GetBoolean(2), reader.GetBoolean(3),
                 reader.GetBoolean(4), reader.GetBoolean(5), Optional(reader, 6), reader.GetInt32(7),
                 reader.GetBoolean(8), reader.GetBoolean(9), reader.GetBoolean(10), reader.GetBoolean(11),
-                reader.GetBoolean(12), Optional(reader, 13), Optional(reader, 14) ?? TableDesignerRecreationSource.NoCompression)));
+                reader.GetBoolean(12), Optional(reader, 13), Optional(reader, 14) ?? TableDesignerRecreationSource.NoCompression, reader.GetBoolean(15))));
         }
 
         await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);

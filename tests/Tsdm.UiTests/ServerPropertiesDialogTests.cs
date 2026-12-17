@@ -635,6 +635,74 @@ public class ServerPropertiesDialogTests
         await IdleAsync();
     }
 
+    [AvaloniaFact]
+    public async Task DLG003_10_ProcessorsShowsAffinityAndWorkerThreadsAndNoTapeControls()
+    {
+        using var harness = new MainWindowHarness(canAlter: true);
+        harness.Session.Configuration = ProcessorConfiguration();
+        var dialog = await harness.OpenDialogAsync();
+        await SelectPageAsync(dialog, 2);
+
+        var grid = Find<StackPanel>(dialog, "ServerProcessorAffinityGrid");
+        Assert.Contains(grid.GetVisualDescendants().OfType<TextBlock>(), label => label.Text == "Processor Affinity");
+        Assert.Contains(grid.GetVisualDescendants().OfType<TextBlock>(), label => label.Text == "I/O Affinity");
+        Assert.DoesNotContain(dialog.GetVisualDescendants().OfType<TextBlock>(), label =>
+            label.Text?.Contains("tape", StringComparison.OrdinalIgnoreCase) == true);
+
+        var workerThreads = Find<NumericUpDown>(dialog, "ServerMaxWorkerThreads");
+        Assert.Equal(512, workerThreads.Value);
+        workerThreads.Value = 768;
+        var auto = Find<CheckBox>(dialog, "ServerProcessorAutomatic");
+        Assert.True(auto.IsChecked);
+        auto.IsChecked = false;
+        Find<CheckBox>(dialog, "ServerProcessorAffinity1").IsChecked = false;
+
+        Find<RadioButton>(dialog, "ServerConfigurationRunning").IsChecked = true;
+        Assert.Equal(256, workerThreads.Value);
+        Assert.False(workerThreads.IsEnabled);
+        Find<RadioButton>(dialog, "ServerConfigurationConfigured").IsChecked = true;
+        Assert.Equal(768, workerThreads.Value);
+        Assert.False(Find<CheckBox>(dialog, "ServerProcessorAffinity1").IsChecked);
+
+        Find<Button>(dialog, "TaskOK").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+        var batch = Assert.Single(harness.Session.AppliedBatches);
+        Assert.Contains("max worker threads", batch, StringComparison.Ordinal);
+        Assert.Contains("SET PROCESS AFFINITY CPU = 0;", batch, StringComparison.Ordinal);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task D42_CaptureProcessorPageWhenRequested(bool dark)
+    {
+        var output = Environment.GetEnvironmentVariable("TSDM_CAPTURE_D42_DIR");
+        if (string.IsNullOrWhiteSpace(output))
+            return;
+        Directory.CreateDirectory(output);
+        using var harness = new MainWindowHarness(canAlter: true);
+        harness.Session.Configuration = ProcessorConfiguration();
+        var dialog = await harness.OpenDialogAsync();
+        dialog.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        await SelectPageAsync(dialog, 2);
+        dialog.UpdateLayout();
+        var size = new PixelSize((int)dialog.Bounds.Width, (int)dialog.Bounds.Height);
+        using var bitmap = new RenderTargetBitmap(size, new Vector(96, 96));
+        bitmap.Render(dialog);
+        bitmap.Save(Path.Combine(output, $"D-42-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+        dialog.Close();
+    }
+
+    private static ServerConfigurationSnapshot ProcessorConfiguration()
+    {
+        var sample = SampleConfiguration();
+        return sample with
+        {
+            Options = [.. sample.Options, new(ServerConfigurationNames.MaxWorkerThreads, 512, 256, 128, 65535, true, true)],
+            Processors = new([new(0, 0, true), new(1, 0, true)], IsManual: false, SupportsIoAffinity: false)
+        };
+    }
+
     private sealed class MainWindowHarness : IDisposable
     {
         public MainWindowHarness(bool canAlter, string login = "sa")

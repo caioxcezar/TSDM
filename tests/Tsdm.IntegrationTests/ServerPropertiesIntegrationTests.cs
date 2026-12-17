@@ -25,6 +25,24 @@ public class ServerPropertiesIntegrationTests
     [InlineData(15417)]
     [InlineData(15422)]
     [InlineData(15425)]
+    public async Task D42_LoadsWorkerThreadsAndVisibleProcessorTopologyFromSqlServer(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        var taskSession = await explorer.OpenServerPropertiesSessionAsync(token);
+        await using var session = taskSession.Connection;
+
+        var configuration = await session.LoadConfigurationAsync(token);
+        Assert.Contains(configuration.Options, option => option.Name == ServerConfigurationNames.MaxWorkerThreads && option.Value >= 0);
+        var processors = Assert.IsType<ServerProcessorTopology>(configuration.Processors);
+        Assert.NotEmpty(processors.Processors);
+        Assert.Contains(processors.Processors, processor => processor.IsOnline && processor.Id >= 0);
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
     public async Task DLG003_2_AdminLoadsAllGeneralIdentityFieldsAndCanAlter(int port)
     {
         var token = TestContext.Current.CancellationToken;

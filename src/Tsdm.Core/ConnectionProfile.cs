@@ -15,6 +15,8 @@ public enum ConnectionEncryption { Mandatory, Optional, Strict }
 
 public enum ConnectionNetworkProtocol { Default, TcpIp }
 
+public enum EnclaveAttestationProtocol { HostGuardianService, AzureAttestation, None }
+
 public sealed record ConnectionProfile(string Server, string Login)
 {
     public const int DefaultPacketSize = 4096;
@@ -31,6 +33,10 @@ public sealed record ConnectionProfile(string Server, string Login)
     public bool TrustServerCertificate { get; init; }
     public string HostNameInCertificate { get; init; } = "";
     public string Database { get; init; } = "";
+    public bool AlwaysEncrypted { get; init; }
+    /// <summary>Null disables secure enclaves. None enables enclaves without attestation.</summary>
+    public EnclaveAttestationProtocol? AttestationProtocol { get; init; }
+    public string AttestationUrl { get; init; } = "";
     public ConnectionNetworkProtocol NetworkProtocol { get; init; } = ConnectionNetworkProtocol.Default;
     public int PacketSize { get; init; } = DefaultPacketSize;
     public int ConnectionTimeoutSeconds { get; init; } = DefaultConnectionTimeoutSeconds;

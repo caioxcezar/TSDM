@@ -105,6 +105,20 @@ public sealed class SqlServerPropertiesSession(SqlConnection connection) : IServ
         SELECT langid, COALESCE(NULLIF(alias, N''), name) FROM sys.syslanguages ORDER BY langid;
 
         SELECT CONVERT(int, lcid), name FROM sys.fulltext_languages ORDER BY name;
+
+        IF HAS_PERMS_BY_NAME(NULL, NULL,
+               CASE WHEN CONVERT(int, SERVERPROPERTY('ProductMajorVersion')) >= 16
+               THEN 'VIEW SERVER PERFORMANCE STATE' ELSE 'VIEW SERVER STATE' END) = 1
+        BEGIN
+            SELECT CONVERT(int, s.cpu_id), CONVERT(int, s.parent_node_id), s.is_online,
+                   CONVERT(bit, CASE WHEN i.affinity_type = 1 THEN 1 ELSE 0 END),
+                   CONVERT(bit, CASE WHEN h.host_platform = N'Windows' THEN 1 ELSE 0 END)
+            FROM sys.dm_os_schedulers AS s
+            CROSS JOIN sys.dm_os_sys_info AS i
+            CROSS JOIN sys.dm_os_host_info AS h
+            WHERE s.status IN (N'VISIBLE ONLINE', N'VISIBLE OFFLINE')
+            ORDER BY s.parent_node_id, s.cpu_id;
+        END;
         """;
 
     private readonly SqlConnection _connection = connection ?? throw new ArgumentNullException(nameof(connection));
@@ -241,8 +255,25 @@ public sealed class SqlServerPropertiesSession(SqlConnection connection) : IServ
 
         var languages = await ReadLanguagesAsync(reader, cancellationToken).ConfigureAwait(false);
         var fullTextLanguages = await ReadLanguagesAsync(reader, cancellationToken).ConfigureAwait(false);
+        var processors = await ReadProcessorsAsync(reader, cancellationToken).ConfigureAwait(false);
         return new ServerConfigurationSnapshot(options, locations, security,
-            new ServerAdvancedSettings(shareName, fullTextUpgrade, languages, fullTextLanguages));
+            new ServerAdvancedSettings(shareName, fullTextUpgrade, languages, fullTextLanguages), processors);
+    }
+
+    private static async Task<ServerProcessorTopology?> ReadProcessorsAsync(SqlDataReader reader, CancellationToken token)
+    {
+        if (!await reader.NextResultAsync(token).ConfigureAwait(false))
+            return null;
+        var processors = new List<ServerLogicalProcessor>();
+        var isManual = false;
+        var supportsIoAffinity = false;
+        while (await reader.ReadAsync(token).ConfigureAwait(false))
+        {
+            processors.Add(new(reader.GetInt32(0), reader.GetInt32(1), reader.GetBoolean(2)));
+            isManual = reader.GetBoolean(3);
+            supportsIoAffinity = reader.GetBoolean(4);
+        }
+        return new ServerProcessorTopology(processors, isManual, supportsIoAffinity);
     }
 
     private static async Task<IReadOnlyList<ServerLanguage>> ReadLanguagesAsync(SqlDataReader reader, CancellationToken cancellationToken)
