@@ -92,6 +92,21 @@ public sealed class MainWindow : Window
     /// <summary>Application status bar state text (SH-005 §7).</summary>
     public ShellStatus Status { get; } = new();
 
+    /// <summary>The non-modal "newer release available" bar (S-38).</summary>
+    internal UpdateNoticeBar UpdateNotice { get; }
+
+    /// <summary>S-38 rules 1–2: once per launch, after <paramref name="delay"/>, checks for a newer release
+    /// (the request runs on the thread pool) and shows the notice when there is one.</summary>
+    internal async Task CheckForUpdatesAsync(StartupUpdateCheck check, TimeSpan delay)
+    {
+        if (!check.IsAvailable)
+            return;
+        await Task.Delay(delay);
+        var notice = await check.RunAsync();
+        if (notice != null)
+            UpdateNotice.Show(notice);
+    }
+
     /// <summary>Notifications behind the status bar bell (SH-005 §5).</summary>
     public NotificationCenter Notifications { get; } = new();
 
@@ -495,6 +510,13 @@ public sealed class MainWindow : Window
         StatusBar = statusBar;
         DockPanel.SetDock(statusBar, Avalonia.Controls.Dock.Bottom);
         shell.Children.Add(statusBar);
+
+        // S-38: the update notice sits just above the status bar.
+        UpdateNotice = new UpdateNoticeBar(language,
+            notice => StartupUpdateCheck.Skip(optionsSettings, notice.Version),
+            page => _ = Launcher.LaunchUriAsync(page));
+        DockPanel.SetDock(UpdateNotice, Avalonia.Controls.Dock.Bottom);
+        shell.Children.Add(UpdateNotice);
         void ApplyEnvironmentSettings(string? key)
         {
             if (key is null || key == SettingsStore.AutoRecoverEnabled.Key || key == SettingsStore.AutoRecoverIntervalMinutes.Key)
@@ -1510,6 +1532,8 @@ public sealed class MainWindow : Window
             if (startupComplete || !runStartup)
                 return;
             startupComplete = true;
+            if (app?.UpdateCheck is { } updateCheck)
+                _ = CheckForUpdatesAsync(updateCheck, StartupUpdateCheck.StartupDelay);
             RestoreQueries();
             await RunStartupAsync();
         };

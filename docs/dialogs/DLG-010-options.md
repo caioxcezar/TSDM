@@ -83,6 +83,7 @@ not visible in the captures and belong to OQ-048.
 | Show status bar | check | on |
 | Close button affects active tool window only | check | on |
 | Auto Hide button affects active tool window only | check | off |
+| Check for updates on startup † (TSDM addition, S-38; shown only in the AppImage and the Windows portable build) | check | on |
 
 **Startup** sub-page, caption `On startup, open`, check boxes with descriptions:
 `Open most recent solution` (off; P2-005), `Open Query Window` (off), `Open Object Explorer`

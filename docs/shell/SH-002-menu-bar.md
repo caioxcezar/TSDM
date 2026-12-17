@@ -382,7 +382,12 @@ None.
 ## 10. Linux adaptation
 - If the desktop exports a global menu (for example on some panels), the menu bar is exported to
   it; mnemonics still work.
-- "Check for Updates" is omitted; updates come from the distribution's package manager.
+- There is no Help ▸ Check for Updates item (OQ-049). Distribution and Flatpak packages get
+  updates from their package manager and never check. The AppImage and the Windows portable zip
+  have no package manager, so they check once per launch, about 5 seconds after the main window
+  appears, through the GitHub Releases API, and show a non-modal notice when a newer stable
+  release exists (S-38; SH-005 §7 rule 7). The setting `Check for updates on startup` (DLG-010,
+  Environment ▸ General) turns this off. TSDM never downloads or installs anything itself.
 - `Alt+Break`: see SH-007 for the extra Linux binding.
 
 ## 11. Acceptance criteria

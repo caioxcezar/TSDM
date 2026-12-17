@@ -8,6 +8,13 @@
     <!-- WinExe only changes the Windows PE subsystem: no console window on Windows (F-28). -->
     <OutputType>WinExe</OutputType>
   </PropertyGroup>
+  <!-- S-38: builds without a package manager behind them check for new releases (TsdmPackage). -->
+  <ItemGroup Condition="'$(TsdmAppImage)' == 'true'">
+    <AssemblyMetadata Include="TsdmPackage" Value="AppImage" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TsdmWindowsPortable)' == 'true'">
+    <AssemblyMetadata Include="TsdmPackage" Value="WindowsPortable" />
+  </ItemGroup>
   <ItemGroup Condition="'$(TsdmAppImage)' == 'true'">
     <PackageReference Include="Microsoft.ICU.ICU4C.Runtime" GeneratePathProperty="true" />
     <RuntimeHostConfigurationOption Include="System.Globalization.AppLocalIcu" Value="72.1.0.3" />

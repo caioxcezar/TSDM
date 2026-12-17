@@ -1,6 +1,8 @@
 using System.Globalization;
+using System.Reflection;
 using Avalonia.Media;
 using Avalonia;
+using Avalonia.Threading;
 using Tsdm.Core;
 
 namespace Tsdm.App;
@@ -61,7 +63,14 @@ internal static class Program
                 log.WriteLine(language.Format("SettingsReadError", ex.Message));
             }
             var history = new ConnectionHistory(paths, log.WriteLine);
-            var builder = AppBuilder.Configure(() => new DesktopApp(settings, new WindowLayoutStore(paths, log.WriteLine), language, history, startup)).UsePlatformDetect()
+            // S-38: failures of the update check go only to the -log activity log, written on the UI thread.
+            var activityLog = file;
+            var version = AboutDialog.ProductVersion;
+            using var http = new HttpClient { Timeout = GitHubReleaseSource.Timeout };
+            var updateCheck = new StartupUpdateCheck(DetectPackage(), settings, version, new GitHubReleaseSource(http, version),
+                message => Dispatcher.UIThread.Post(() => activityLog?.WriteLine(message)));
+            var builder = AppBuilder.Configure(() => new DesktopApp(settings, new WindowLayoutStore(paths, log.WriteLine), language, history, startup,
+                    updateCheck)).UsePlatformDetect()
                 .With(new X11PlatformOptions { WmClass = "TSDM" })
                 .With(new FontManagerOptions
                 {
@@ -78,4 +87,11 @@ internal static class Program
             return result;
         }
     }
+
+    /// <summary>S-38 rule 0: the build marker from <c>-p:TsdmAppImage</c> or <c>-p:TsdmWindowsPortable</c>,
+    /// checked against the running environment.</summary>
+    private static TsdmPackageKind DetectPackage() => TsdmPackage.Detect(
+        typeof(Program).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(attribute => attribute.Key == TsdmPackage.MetadataKey)?.Value,
+        OperatingSystem.IsLinux(), OperatingSystem.IsWindows(), Environment.GetEnvironmentVariable, File.Exists);
 }

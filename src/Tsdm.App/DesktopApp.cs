@@ -28,9 +28,10 @@ public sealed class DesktopApp : Application
     private readonly StartupArguments? _startup;
 
     public DesktopApp(SettingsStore? settings, WindowLayoutStore? layoutStore = null, Localizer? language = null,
-        ConnectionHistory? history = null, StartupArguments? startup = null)
+        ConnectionHistory? history = null, StartupArguments? startup = null, StartupUpdateCheck? updateCheck = null)
     {
         Settings = settings;
+        UpdateCheck = updateCheck;
         Language = language ?? new Localizer(CultureInfo.CurrentUICulture, Console.Error.WriteLine, AppStrings);
         _layoutStore = layoutStore;
         _history = history;
@@ -38,6 +39,12 @@ public sealed class DesktopApp : Application
     }
 
     public SettingsStore? Settings { get; }
+
+    /// <summary>The startup check for a newer release (S-38); null in tests and embedded hosts.</summary>
+    public StartupUpdateCheck? UpdateCheck { get; }
+
+    /// <summary>Whether this build shows the update setting in Options (S-38 rule 0).</summary>
+    internal static bool ShowsUpdateSetting => (Current as DesktopApp)?.UpdateCheck?.IsAvailable == true;
     public Localizer Language { get; }
 
     private ResourceDictionary? _localizedControls;

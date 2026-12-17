@@ -12685,4 +12685,28 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>There is no corresponding row in the grid.</value>
     <comment>A paste into existing records extends past the end of the loaded rows.</comment>
   </data>
+  <data name="UpdateNoticeAvailable" xml:space="preserve">
+    <value>TSDM {0} is available.</value>
+    <comment>Update notice above the status bar (S-38). {0} is the new version, for example 1.2.0.</comment>
+  </data>
+  <data name="UpdateNoticeViewRelease" xml:space="preserve">
+    <value>View release</value>
+    <comment>Update notice button (S-38): opens the release page in the browser.</comment>
+  </data>
+  <data name="UpdateNoticeSkipVersion" xml:space="preserve">
+    <value>Skip this version</value>
+    <comment>Update notice button (S-38).</comment>
+  </data>
+  <data name="UpdateNoticeDismiss" xml:space="preserve">
+    <value>Dismiss</value>
+    <comment>Update notice button (S-38): hides the notice until the next launch.</comment>
+  </data>
+  <data name="OptionsSettingCheckForUpdates" xml:space="preserve">
+    <value>Check for updates on startup</value>
+    <comment>Environment -&gt; General setting label (DLG-010, S-38).</comment>
+  </data>
+  <data name="OptionsSettingCheckForUpdatesDescription" xml:space="preserve">
+    <value>Shortly after startup, checks GitHub Releases for a newer TSDM release. TSDM never downloads or installs anything itself.</value>
+    <comment>Environment -&gt; General setting description (DLG-010, S-38).</comment>
+  </data>
 </root>
