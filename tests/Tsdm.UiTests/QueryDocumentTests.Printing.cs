@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 using Avalonia;
@@ -42,7 +43,7 @@ public partial class QueryDocumentTests
         try
         {
             var menus = Assert.Single(window.GetVisualDescendants().OfType<ShellMenu>());
-            var file = Assert.Single(Assert.IsType<Menu>(menus.Child).Items.OfType<MenuItem>(),
+            var file = Assert.Single(menus.GetVisualDescendants().OfType<Menu>().SelectMany(menu => menu.Items.OfType<MenuItem>()),
                 item => item.Name == "FileMenu");
             var filePrint = Assert.Single(file.Items.OfType<MenuItem>(), item => item.Name == "Print");
             var print = window.Commands["Print"];
@@ -113,16 +114,30 @@ public partial class QueryDocumentTests
             SupportsLineNumbers: true);
         var typeface = new Typeface("avares://Tsdm.App/Assets/Fonts/CascadiaMono#Cascadia Mono");
         await QueryPrintPdf.WriteAsync(text, editor, new QueryPageSetup(), typeface, 12, true, () => false);
-        Assert.True(PageCount(text) > 1);
+        var numberedPages = await ExtractPagesAsync(text);
+        Assert.True(numberedPages.Length > 1);
+        Assert.Equal(Enumerable.Range(1, 100), numberedPages
+            .SelectMany(page => Regex.Matches(page, @"(?m)^\s*(\d+) +SELECT"))
+            .Select(match => int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)));
+
+        using var unnumbered = new MemoryStream();
+        await QueryPrintPdf.WriteAsync(unnumbered, editor, new QueryPageSetup(), typeface, 12, false, () => false);
+        var unnumberedPages = await ExtractPagesAsync(unnumbered);
+        Assert.True(unnumberedPages.Length > 1);
+        Assert.Equal(100, unnumberedPages.Sum(page => Regex.Matches(page, @"(?m)^ *SELECT").Count));
+        Assert.All(unnumberedPages, page => Assert.DoesNotMatch(@"(?m)^ *\d+ +SELECT", page));
 
         using var grid = new MemoryStream();
         var data = new PrintGridData(["First header", "Second header"], [400, 400], 200,
             row => [row.ToString(System.Globalization.CultureInfo.InvariantCulture), "second column"]);
         await QueryPrintPdf.WriteAsync(grid, new QueryPrintSource(null, Grid: data), new QueryPageSetup(),
             typeface, 12, false, () => false);
-        int pages = PageCount(grid);
-        Assert.True(pages > 2);
-        Assert.Equal(0, pages % 2);
+        var gridPages = await ExtractPagesAsync(grid);
+        Assert.True(gridPages.Length > 2);
+        Assert.Equal(0, gridPages.Length % 2);
+        int pagesPerBand = gridPages.Length / 2;
+        Assert.All(gridPages[..pagesPerBand], page => Assert.StartsWith("First header", page.TrimStart(), StringComparison.Ordinal));
+        Assert.All(gridPages[pagesPerBand..], page => Assert.StartsWith("Second header", page.TrimStart(), StringComparison.Ordinal));
 
         if (Environment.GetEnvironmentVariable("TSDM_CAPTURE_Q28_PRINT_ARTIFACTS") is { Length: > 0 } directory)
         {
@@ -148,12 +163,31 @@ public partial class QueryDocumentTests
             }
         }
 
-        static int PageCount(MemoryStream pdf)
+        static async Task<string[]> ExtractPagesAsync(MemoryStream pdf)
         {
             var content = Encoding.Latin1.GetString(pdf.ToArray());
             Assert.StartsWith("%PDF-", content, StringComparison.Ordinal);
             Assert.Contains("/Font", content, StringComparison.Ordinal);
-            return Regex.Matches(content, @"/Type /Page\b").Count;
+
+            var ct = TestContext.Current.CancellationToken;
+            using var process = Process.Start(new ProcessStartInfo("pdftotext")
+            {
+                ArgumentList = { "-layout", "-", "-" },
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false
+            })!;
+            var output = process.StandardOutput.ReadToEndAsync(ct);
+            var errors = process.StandardError.ReadToEndAsync(ct);
+            pdf.Position = 0;
+            await pdf.CopyToAsync(process.StandardInput.BaseStream, ct);
+            process.StandardInput.Close();
+            await process.WaitForExitAsync(ct);
+            Assert.True(process.ExitCode == 0, await errors);
+            var pages = (await output).Split('\f', StringSplitOptions.RemoveEmptyEntries);
+            Assert.Equal(Regex.Matches(content, @"/Type /Page\b").Count, pages.Length);
+            return pages;
         }
     }
 
