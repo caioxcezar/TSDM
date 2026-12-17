@@ -274,10 +274,7 @@ internal sealed partial class ShellMenu : Border
             new Separator(),
             Action("Relationships"),
             Action("IndexesKeys"),
-            Action("FulltextIndex"),
-            Action("XmlIndexes"),
             Action("CheckConstraints"),
-            Action("SpatialIndexes"),
             new Separator(),
             Action("GenerateChangeScript"));
         var editorAppearanceMenu = Branch("EditorAppearanceMenu",
@@ -464,6 +461,8 @@ internal sealed partial class ShellMenu : Border
                 _shortcutItems.Add((item, key, fallback));
             if (TryCreateQueryIcon(key) is { } icon)
                 item.Icon = icon;
+            else
+                item.Icon = TableDesignerToolbar.CreateIcon(key);
             return item;
         }
     }
