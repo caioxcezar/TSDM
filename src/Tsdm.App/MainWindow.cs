@@ -283,6 +283,10 @@ public sealed class MainWindow : Window
             optionsSettings = new SettingsStore(ephemeralPaths, _ => { });
         }
 
+        var recovery = new QueryRecoveryStore(optionsSettings.StateDirectory,
+            error => Console.Error.WriteLine(language.Format("AutoRecoverFailed", error.Message)));
+        var recoveryTimer = new DispatcherTimer();
+
         var presenterSettings = optionsSettings.CreatePresenterStore();
         var presenterTypography = app == null ? null : new PresenterTypography(app);
         OutputLog = new OutputLogStore(optionsSettings);
@@ -493,6 +497,8 @@ public sealed class MainWindow : Window
         shell.Children.Add(statusBar);
         void ApplyEnvironmentSettings(string? key)
         {
+            if (key is null || key == SettingsStore.AutoRecoverEnabled.Key || key == SettingsStore.AutoRecoverIntervalMinutes.Key)
+                ConfigureAutoRecover();
             if (key is null || key == SettingsStore.KeyboardBindings.Key)
                 KeyboardOptions.ApplyFromSettings(KeyMap, optionsSettings);
             if (key is null || key == SettingsStore.ShowStatusBar.Key)
@@ -1221,6 +1227,11 @@ public sealed class MainWindow : Window
                 }
             };
             queryDoc.Initialize(number, commands, Commands, ConnectQuery);
+            query.PropertyChanged += (_, args) =>
+            {
+                if (args.Property == Document.IsModifiedProperty && !query.IsModified)
+                    recovery.Forget(queryDoc.RecoveryId);
+            };
             queryDoc.DiagnosticsChanged += (_, _) => RefreshErrorList();
             view.MarginBar.ErrorListRequested += (_, _) => Commands["ErrorList"].Execute(null);
             commands.Register("OpenServerInExplorer", () => _ = OpenServerInExplorerAsync(queryDoc),
@@ -1492,14 +1503,57 @@ public sealed class MainWindow : Window
         if (settings != null)
             TrackPlacement(settings, language);
 
+        recoveryTimer.Tick += (_, _) => BackupQueries();
         var startupComplete = false;
         Opened += async (_, _) =>
         {
             if (startupComplete || !runStartup)
                 return;
             startupComplete = true;
+            RestoreQueries();
             await RunStartupAsync();
         };
+
+        void ConfigureAutoRecover()
+        {
+            recoveryTimer.Stop();
+            if (optionsSettings.Get(SettingsStore.AutoRecoverEnabled))
+            {
+                recoveryTimer.Interval = TimeSpan.FromMinutes(Math.Clamp(optionsSettings.Get(SettingsStore.AutoRecoverIntervalMinutes), 1, 120));
+                if (runStartup)
+                    recoveryTimer.Start();
+            }
+            else
+                recovery.ClearCurrent();
+        }
+
+        void BackupQueries()
+        {
+            if (!optionsSettings.Get(SettingsStore.AutoRecoverEnabled))
+                return;
+
+            var now = DateTimeOffset.UtcNow;
+            foreach (var document in factory.GetOpenDocuments(layout))
+            {
+                if (document.GetValue(QueryDocument.StateProperty) is { } query && query.GetRecoverySnapshot(now) is { } snapshot)
+                    recovery.Write(query.RecoveryId, snapshot);
+            }
+        }
+
+        void RestoreQueries()
+        {
+            if (documents == null || !optionsSettings.Get(SettingsStore.AutoRecoverEnabled))
+                return;
+
+            var now = DateTimeOffset.UtcNow;
+            var lifetime = TimeSpan.FromDays(Math.Clamp(optionsSettings.Get(SettingsStore.AutoRecoverLifetimeDays), 1, 365));
+            recovery.Recover(now, lifetime, snapshot =>
+            {
+                var query = OpenQuery(null, restoredName: snapshot.Name);
+                query.LoadRecovery(snapshot);
+                return recovery.Write(query.RecoveryId, snapshot);
+            });
+        }
 
         bool CanOpenNewTableDesignerFromExplorer()
         {
@@ -3287,6 +3341,8 @@ public sealed class MainWindow : Window
                 lastOptionsCategoryId = closedOptions.SelectedCategoryId;
             if (e.Dockable is Document closedDoc)
             {
+                if (closedDoc.GetValue(QueryDocument.StateProperty) is { } closedQuery)
+                    recovery.Forget(closedQuery.RecoveryId);
                 if (closedDoc.Content is EditRowsDocumentView editRows)
                     editRows.Close();
                 var closed = closedDoc.GetValue(QueryDocument.StateProperty)?.CaptureClosedTab()
@@ -3313,6 +3369,8 @@ public sealed class MainWindow : Window
             Explorer.PropertyChanged -= ExplorerStateChanged;
             Explorer.LoadFailed -= ExplorerLoadFailed;
             Explorer.StopAll();
+            recoveryTimer.Stop();
+            recovery.Dispose();
             var openDocuments = factory.GetOpenDocuments(layout);
             layout.ExitWindows.Execute(null);
             foreach (var document in openDocuments)

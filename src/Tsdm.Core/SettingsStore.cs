@@ -499,6 +499,10 @@ public sealed class SettingsStore
         new("textEditor.fileDefaults.fallbackEncoding", FallbackFileEncodingOption.Windows1252);
 
     /// <summary>DLG-010 Environment ▸ Documents "Detect when file is changed outside the environment" (default on).</summary>
+    public static readonly Setting<bool> AutoRecoverEnabled = new("environment.autoRecover.enabled", true);
+    public static readonly Setting<int> AutoRecoverIntervalMinutes = new("environment.autoRecover.intervalMinutes", 5);
+    public static readonly Setting<int> AutoRecoverLifetimeDays = new("environment.autoRecover.lifetimeDays", 7);
+
     public static readonly Setting<bool> DocumentsDetectExternalChanges =
         new("environment.documents.detectExternalChanges", true);
 
@@ -631,6 +635,7 @@ public sealed class SettingsStore
 
     /// <summary>Full path to the backing settings JSON file.</summary>
     public string FilePath => _file;
+    public string StateDirectory => _paths.State;
 
     /// <summary>Raised after a setting is updated (with the setting key) or after <see cref="Reload"/>
     /// (with null) so open editors and tool windows apply changes immediately.</summary>

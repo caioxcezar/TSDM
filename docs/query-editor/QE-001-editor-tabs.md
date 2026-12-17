@@ -187,6 +187,13 @@ Discard all incoming results, messages and status updates for an execution as so
    on; otherwise a **Save as Unicode** prompt offers Yes (Unicode) / No (save anyway, characters
    replaced) / Cancel.
 
+### AutoRecover
+
+When Environment ▸ AutoRecover is enabled, TSDM periodically backs up modified SQL query tabs
+to the application's XDG state directory. After an interrupted session, the next launch opens
+backups within the configured lifetime as modified, disconnected query tabs. Save As writes the
+recovered text to a path the user chooses. Saving or discarding a tab removes its backup.
+
 ### Closing
 1. Unmodified → closes immediately (after the transaction check below).
 2. Modified → modal prompt (MSG-CLOSE-MODIFIED): no title text, heading `Save changes to the

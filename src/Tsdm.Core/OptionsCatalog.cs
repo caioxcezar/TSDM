@@ -448,7 +448,15 @@ public static partial class OptionsCatalog
                                     SettingsStore.TitleCaseMenuBar,
                                     "OptionsSettingTitleCaseMenuBar")
                             ]),
-                        new OptionsCategory("environment.autoRecover", "OptionsPageAutoRecover"),
+                        new OptionsCategory("environment.autoRecover", "OptionsPageAutoRecover",
+                            settings:
+                            [
+                                OptionsSettingDescriptor.Boolean(SettingsStore.AutoRecoverEnabled, "OptionsAutoRecoverEnabled"),
+                                OptionsSettingDescriptor.Integer(SettingsStore.AutoRecoverIntervalMinutes, "OptionsAutoRecoverInterval",
+                                    1, 120, isIndented: true, isEnabled: store => store.Get(SettingsStore.AutoRecoverEnabled)),
+                                OptionsSettingDescriptor.Integer(SettingsStore.AutoRecoverLifetimeDays, "OptionsAutoRecoverLifetime",
+                                    1, 365, isIndented: true, isEnabled: store => store.Get(SettingsStore.AutoRecoverEnabled))
+                            ]),
                         BuildDocumentsCategory(),
                         new OptionsCategory(
                             EnvironmentFontsAndColorsId,
