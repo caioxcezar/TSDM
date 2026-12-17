@@ -87,7 +87,7 @@ public sealed class SettingsStore
 
     /// <summary>DLG-010 Connection Dialog "Connection Experience" (default Classic until P2-017).</summary>
     public static readonly Setting<ConnectionExperienceOption> ConnectionExperience =
-        new("connectionDialog.experience", ConnectionExperienceOption.Classic);
+        new("connectionDialog.experience", ConnectionExperienceOption.Modern);
 
     /// <summary>DLG-010 Connection Dialog "Layout" (P2-017, default Vertical).</summary>
     public static readonly Setting<ConnectionDialogLayoutOption> ConnectionDialogLayout =

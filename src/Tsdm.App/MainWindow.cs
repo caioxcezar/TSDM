@@ -40,6 +40,14 @@ public sealed class MainWindow : Window
     /// <summary>Initial <see cref="OpenDisconnectedNewQuery"/> for new windows; false in the product.</summary>
     internal static bool OpenDisconnectedNewQueryByDefault { get; set; }
 
+    /// <summary>Test seam: when set, DLG-001 opens this connection experience instead of the
+    /// Connection Dialog setting. UI tests that drive the classic dialog set
+    /// <see cref="ConnectionExperienceOverrideByDefault"/>.</summary>
+    internal ConnectionExperienceOption? ConnectionExperienceOverride { get; set; } = ConnectionExperienceOverrideByDefault;
+
+    /// <summary>Initial <see cref="ConnectionExperienceOverride"/> for new windows; null in the product.</summary>
+    internal static ConnectionExperienceOption? ConnectionExperienceOverrideByDefault { get; set; }
+
     /// <summary>Opens an Object Explorer server session from DLG-001 input. Replaceable so tests
     /// can connect servers without a live SQL Server instance.</summary>
     internal OpenExplorerSessionHandler? OpenExplorerSession { get; set; }
@@ -4660,7 +4668,7 @@ public sealed class MainWindow : Window
             ConnectionProfile? initialProfile)
         {
             var dialogSettings = settings ?? app?.Settings;
-            var experience = (dialogSettings ?? optionsSettings).Get(SettingsStore.ConnectionExperience);
+            var experience = ConnectionExperienceOverride ?? (dialogSettings ?? optionsSettings).Get(SettingsStore.ConnectionExperience);
             return experience == ConnectionExperienceOption.Modern
                 ? new ModernConnectDialog(language, openConnection, history: history, passwordStore: PasswordStore,
                     settings: dialogSettings ?? optionsSettings, kerberosTicketCache: KerberosTicketCache, initialProfile: initialProfile)

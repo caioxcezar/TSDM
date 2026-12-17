@@ -26,7 +26,9 @@ by the dialog actions. The banner places **TSDM** and the subtitle "Database Eng
 Version 22 of the reference app ships two dialogs, selectable in its settings (Environment ▸
 Connection Dialog): the modern dialog, which is its default, and the classic dialog specified
 here. Decision (16 Nov 2026): TSDM Phase 1 implements the **classic** dialog; the modern dialog is
-specified separately as P2-017. Every field below is documented for the classic dialog.
+specified separately as P2-017. Since 17 Dec 2026 the modern dialog is TSDM's default as well, and
+this dialog opens when Connection Experience is set to Classic. Every field below is documented
+for the classic dialog.
 
 ### Login tab (expanded state; from the reference screenshot)
 ```

@@ -123,7 +123,7 @@ Opening files 6–9 and Saving 6.
 ### Connection Dialog (top-level node in version 22)
 | Setting | Type | Default |
 | --- | --- | --- |
-| Connection Experience | drop-down: Classic, Modern | reference: Modern. TSDM: Classic until P2-017 (project decision) |
+| Connection Experience | drop-down: Classic, Modern | Modern, as in the reference (project decision, 2026-12-17) |
 | Layout | drop-down: Vertical, Horizontal | Vertical (P2-017) |
 | Automatically select the most recent connection | check | on |
 
