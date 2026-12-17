@@ -1828,15 +1828,19 @@
   </data>
   <data name="FeatureSearchButton" xml:space="preserve">
     <value>Search ▾</value>
+    <comment>Menu-bar button that opens feature search.</comment>
   </data>
   <data name="FeatureSearchLabel" xml:space="preserve">
     <value>Search commands and settings</value>
+    <comment>Accessible name and prompt for the feature search input.</comment>
   </data>
   <data name="FeatureSearchResults" xml:space="preserve">
     <value>Feature search results</value>
+    <comment>Accessible name of the feature search results list.</comment>
   </data>
   <data name="FeatureSearchEmpty" xml:space="preserve">
     <value>No matching commands or settings.</value>
+    <comment>Message shown when feature search finds no commands or settings.</comment>
   </data>
   <data name="PresenterMode" xml:space="preserve">
     <value>Toggle Presenter Mode</value>
