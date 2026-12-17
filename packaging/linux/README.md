@@ -43,8 +43,9 @@ Builds made with `-p:TsdmAppImage=true` (as `build-appimage.sh` does) check GitH
 for a newer stable TSDM release about 5 seconds after startup, but only while they run from
 an AppImage (`APPIMAGE` points to it). The Windows portable zip does the same when it is
 published with `-p:TsdmWindowsPortable=true`. Other builds, such as `dotnet run` and
-distribution packages, never make the request. Users can turn the check off in Tools ▸
-Options ▸ Environment ▸ General.
+distribution packages, never make the request. Packages that report the fallback version
+`0.0.0-dev.0` (with or without a commit count) also skip the request. Users can turn the
+check off in Tools ▸ Options ▸ Environment ▸ General.
 
 ## Desktop integration
 

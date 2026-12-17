@@ -387,7 +387,9 @@ None.
   have no package manager, so they check once per launch, about 5 seconds after the main window
   appears, through the GitHub Releases API, and show a non-modal notice when a newer stable
   release exists (S-38; SH-005 §7 rule 7). The setting `Check for updates on startup` (DLG-010,
-  Environment ▸ General) turns this off. TSDM never downloads or installs anything itself.
+  Environment ▸ General) turns this off. Packages built without a release tag skip the request
+  when the running version is the MinVer fallback (`0.0.0-dev.0`, optionally with a commit count).
+  The reason is written only to the `-log` activity log. TSDM never downloads or installs anything itself.
 - `Alt+Break`: see SH-007 for the extra Linux binding.
 
 ## 11. Acceptance criteria

@@ -26,6 +26,10 @@ public sealed class ReleaseVersion : IComparable<ReleaseVersion>, IEquatable<Rel
 
     public bool IsPreRelease => _preRelease.Length > 0;
 
+    /// <summary>MinVer's fallback without a release tag, optionally followed by the commit count.</summary>
+    internal bool IsUnversionedBuild => Major == 0 && Minor == 0 && Patch == 0 &&
+        (_preRelease is ["dev", "0"] || _preRelease is ["dev", "0", var height] && height.All(char.IsAsciiDigit));
+
     public static bool TryParse(string? text, out ReleaseVersion version)
     {
         version = null!;

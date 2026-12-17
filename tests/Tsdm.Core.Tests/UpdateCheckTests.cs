@@ -127,11 +127,28 @@ public sealed class UpdateCheckTests : IDisposable
         Assert.Null(request.Headers.Authorization);
     }
 
-    [Fact]
-    public async Task S38_DevBuildOfTheNextPatchSeesThatRelease()
+    [Theory]
+    [InlineData(TsdmPackageKind.AppImage)]
+    [InlineData(TsdmPackageKind.WindowsPortable)]
+    public async Task S38_DevBuildOfTheNextPatchSeesThatRelease(TsdmPackageKind package)
     {
-        var notice = await CreateCheck(new FakeHandler(HttpStatusCode.OK, Release), "1.2.0-dev.0.3").RunAsync(TestContext.Current.CancellationToken);
+        var notice = await CreateCheck(new FakeHandler(HttpStatusCode.OK, Release), "1.2.0-dev.0.3", package: package)
+            .RunAsync(TestContext.Current.CancellationToken);
         Assert.Equal("1.2.0", notice?.Version.ToString());
+    }
+
+    [Theory]
+    [InlineData(TsdmPackageKind.AppImage, "0.0.0-dev.0")]
+    [InlineData(TsdmPackageKind.AppImage, "0.0.0-dev.0.2")]
+    [InlineData(TsdmPackageKind.WindowsPortable, "0.0.0-dev.0.2+abcdef")]
+    public async Task S38_PackageWithoutReleaseVersionMakesNoRequest(TsdmPackageKind package, string running)
+    {
+        var handler = new FakeHandler(HttpStatusCode.OK, Release);
+        var check = CreateCheck(handler, running, package: package);
+
+        Assert.Null(await check.RunAsync(TestContext.Current.CancellationToken));
+        Assert.Empty(handler.Requests);
+        Assert.Contains(running, Assert.Single(_log), StringComparison.Ordinal);
     }
 
     [Theory]

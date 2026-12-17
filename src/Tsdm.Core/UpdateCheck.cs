@@ -138,13 +138,18 @@ public sealed class StartupUpdateCheck
     {
         if (!IsAvailable || !_settings.Get(SettingsStore.CheckForUpdatesOnStartup))
             return null;
-        var skippedSetting = _settings.Get(SettingsStore.SkippedUpdateVersion);
         if (!ReleaseVersion.TryParse(_runningVersion, out var running))
         {
             _log(Localizer.CoreText("UpdateCheckUnreadableVersion", _runningVersion));
             return null;
         }
+        if (running.IsUnversionedBuild)
+        {
+            _log(Localizer.CoreText("UpdateCheckUnversionedBuild", _runningVersion));
+            return null;
+        }
 
+        var skippedSetting = _settings.Get(SettingsStore.SkippedUpdateVersion);
         LatestRelease latest;
         try
         {
