@@ -314,9 +314,9 @@ TSDM keeps:
 | --- | | | | |
 | 9 | Pin Tab | | a document is active | SH-006. |
 | --- | | | | |
-| 10 | Save Window Layout | | always | `could`: named layouts. |
+| 10 | Save Window Layout | | always | Saves the current docking and toolbar arrangement under a name (SH-006). |
 | 11 | Apply Window Layout ▸ | | always | Saved layouts; disabled row `No Saved Layouts` when none. |
-| 12 | Manage Window Layouts | | always | `could`. |
+| 12 | Manage Window Layouts | | always | Renames, deletes, and reorders saved layouts (SH-006). |
 | 13 | Reset Window Layout | | always | Confirmation, then the default layout of SH-001. |
 | --- | | | | |
 | 14 | Auto Hide All | | any docked tool window | SH-006. |

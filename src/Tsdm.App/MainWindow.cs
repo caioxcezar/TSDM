@@ -2,6 +2,7 @@ using Avalonia;
 using System.Runtime.InteropServices;
 using System.Globalization;
 using System.Data.Common;
+using System.Text.Json;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Data.Converters;
@@ -574,8 +575,8 @@ public sealed class MainWindow : Window
 
         var documents = factory.FindPrimaryDocumentDock(layout);
         var trackedDocumentDocks = new HashSet<DocumentDock>();
-        var resettingLayout = false;
-        Commands.Global.Register("ResetWindowLayout", async () => await ResetWindowLayoutAsync());
+        var changingLayout = false;
+        var namedLayouts = optionsSettings.CreateNamedWindowLayouts();
         var queryNumber = 0;
         var tableDesignerNumber = 0;
         var errorLogNumber = 0;
@@ -589,6 +590,23 @@ public sealed class MainWindow : Window
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents", "TSDM");
         var lastOptionsCategoryId = OptionsCatalog.EnvironmentGeneralId;
         Document? previousDocument = null;
+
+        Commands.Global.Register("ResetWindowLayout", async () => await ChangeWindowLayoutAsync(null));
+        Commands.Global.Register("SaveWindowLayout", async () => await ShowNamedLayoutDialogAsync(manage: false));
+        Commands.Global.Register("ManageWindowLayouts", async () => await ShowNamedLayoutDialogAsync(manage: true));
+        Commands.Global.RegisterParameterized("ApplySavedWindowLayout", async parameter =>
+        {
+            if (parameter is string name)
+                await ApplySavedWindowLayoutAsync(name);
+        }, parameter => parameter is string);
+        try
+        {
+            menuBar.SetSavedWindowLayouts(namedLayouts.Read());
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine(language.Format("LayoutReadError", error.Message));
+        }
 
         DocumentDock? GetTargetDocumentDock()
         {
@@ -3436,13 +3454,7 @@ public sealed class MainWindow : Window
                 return;
             try
             {
-                factory.HidePreviewingDockables(layout);
-                if (layout.Windows != null)
-                {
-                    foreach (var floating in layout.Windows)
-                        floating.Save();
-                }
-                store.Save(factory.Serialize(layout));
+                store.Save(CaptureDockLayout());
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -3450,40 +3462,131 @@ public sealed class MainWindow : Window
             }
         }
 
-        async Task ResetWindowLayoutAsync()
+        string CaptureDockLayout()
         {
-            if (resettingLayout)
+            factory.HidePreviewingDockables(layout);
+            foreach (var floating in layout.Windows ?? [])
+                floating.Save();
+            return factory.Serialize(layout);
+        }
+
+        async Task ShowNamedLayoutDialogAsync(bool manage)
+        {
+            try
+            {
+                var original = namedLayouts.Read();
+                var dialog = manage
+                    ? NamedLayoutDialogs.CreateManage(language, original, SaveCollection)
+                    : NamedLayoutDialogs.CreateSave(language, SaveCurrentLayout);
+                dialog.RequestedThemeVariant = ActualThemeVariant;
+                await dialog.ShowDialog(this);
+
+                string? SaveCurrentLayout(string name)
+                {
+                    if (NamedWindowLayouts.ValidateName(name, original) is { } validation)
+                        return validation;
+                    var toolbars = new WindowToolbarLayout(toolbar.Placement, toolbar.ToolbarVisible,
+                        sqlEditorBar.Placement, sqlEditorBar.VisibilityOverride, textEditorBar.IsVisible);
+                    try
+                    {
+                        return SaveCollection([.. original, new NamedWindowLayout(name, CaptureDockLayout(), toolbars)]);
+                    }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+                    {
+                        Console.Error.WriteLine(language.Format("LayoutSaveError", error.Message));
+                        return "NamedLayoutWriteError";
+                    }
+                }
+
+                string? SaveCollection(IReadOnlyList<NamedWindowLayout> updated)
+                {
+                    try
+                    {
+                        if (!namedLayouts.TryReplace(original, updated))
+                            return "NamedLayoutConcurrentChange";
+                        menuBar.SetSavedWindowLayouts(updated);
+                        return null;
+                    }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                    {
+                        Console.Error.WriteLine(language.Format("LayoutSaveError", error.Message));
+                        return "NamedLayoutWriteError";
+                    }
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                await new ErrorDialog(language[manage ? "ManageWindowLayouts" : "SaveWindowLayout"],
+                    language["NamedLayoutReadError"], [new OperationError(error.Message)]).ShowDialog(this);
+            }
+        }
+
+        async Task ApplySavedWindowLayoutAsync(string name)
+        {
+            try
+            {
+                var layoutToApply = namedLayouts.Read().FirstOrDefault(
+                    entry => string.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase));
+                if (layoutToApply != null)
+                    await ChangeWindowLayoutAsync(layoutToApply);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException
+                or InvalidDataException or InvalidOperationException)
+            {
+                await new ErrorDialog(language["ApplyWindowLayoutMenu"], language["NamedLayoutApplyError"],
+                    [new OperationError(error.Message)]).ShowDialog(this);
+            }
+        }
+
+        async Task ChangeWindowLayoutAsync(NamedWindowLayout? saved)
+        {
+            if (changingLayout)
                 return;
 
-            resettingLayout = true;
+            changingLayout = true;
             try
             {
                 var confirmed = optionsSettings.Get(SettingsStore.SkipLayoutConfirmation) ||
-                    await ConfirmResetWindowLayoutAsync();
+                    (saved == null ? await ConfirmResetWindowLayoutAsync()
+                        : await ConfirmYesNoAsync("ApplyWindowLayoutDialog", "ApplyWindowLayoutMenu", "NamedLayoutApplyConfirm",
+                            "ResetWindowLayoutYes", "ResetWindowLayoutNo", saved.Name));
                 if (!confirmed)
                     return;
 
-                var workspaceWidth = host.Bounds.Width;
                 var preferredActive = GetActiveDocument();
-                foreach (var tracked in trackedDocumentDocks.ToArray())
-                    tracked.PropertyChanged -= DocumentSelectionChanged;
-                trackedDocumentDocks.Clear();
-                var (nextLayout, nextDocuments) = factory.ResetLayout(layout, workspaceWidth, () => host.Layout = null, preferredActive);
-                layout = nextLayout;
-                documents = nextDocuments;
+                (layout, documents) = saved == null
+                    ? factory.ResetLayout(layout, host.Bounds.Width, DetachLayout, preferredActive)
+                    : factory.ApplySavedLayout(layout, saved.Dock, DetachLayout, preferredActive);
                 SyncTrackedDocumentDocks();
                 host.Layout = layout;
-                toolbar.ResetLayout();
-                sqlEditorBar.ResetLayout();
-                textEditorBar.ResetLayout();
+                if (saved is { Toolbars: { } toolbars })
+                {
+                    toolbar.ApplyLayout(toolbars.StandardPlacement, toolbars.StandardVisible);
+                    sqlEditorBar.ApplyLayout(toolbars.SqlEditorPlacement, toolbars.SqlEditorVisibilityOverride);
+                    textEditorBar.ApplyLayout(toolbars.TextEditorVisible);
+                }
+                else
+                {
+                    toolbar.ResetLayout();
+                    sqlEditorBar.ResetLayout();
+                    textEditorBar.ResetLayout();
+                    store?.Reset();
+                }
                 UpdateTitle();
                 Commands.Refresh();
-                store?.Reset();
                 SaveLayout();
             }
             finally
             {
-                resettingLayout = false;
+                changingLayout = false;
+            }
+
+            void DetachLayout()
+            {
+                foreach (var tracked in trackedDocumentDocks.ToArray())
+                    tracked.PropertyChanged -= DocumentSelectionChanged;
+                trackedDocumentDocks.Clear();
+                host.Layout = null;
             }
         }
 

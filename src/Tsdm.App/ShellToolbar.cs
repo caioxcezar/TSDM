@@ -340,14 +340,20 @@ internal sealed class ShellToolbar : Border
     }
 
     /// <summary>Restores the default SH-001 toolbar visibility and position.</summary>
-    internal void ResetLayout()
+    internal void ResetLayout() => ApplyLayout(null, true);
+
+    internal ToolbarPlacement Placement => new(_secondRow, _offset);
+
+    internal bool ToolbarVisible => _strip.IsVisible;
+
+    internal void ApplyLayout(ToolbarPlacement? placement, bool visible)
     {
-        _secondRow = false;
-        _offset = 0;
-        SetVisible(true);
+        _secondRow = placement?.SecondRow ?? false;
+        _offset = placement?.Offset is { } offset && double.IsFinite(offset) ? Math.Max(0, offset) : 0;
+        SetVisible(visible);
         ApplyPlacement();
-        Save(SettingsStore.ShowStandardToolbar, true);
-        Save(SettingsStore.StandardToolbarPlacement, null);
+        Save(SettingsStore.ShowStandardToolbar, visible);
+        Save(SettingsStore.StandardToolbarPlacement, placement);
     }
 
     private void ResetToolbar()

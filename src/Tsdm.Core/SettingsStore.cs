@@ -30,6 +30,9 @@ public sealed class SettingsStore
     /// <summary>DLG-010 Environment ▸ General "Items to show in Window menu" (default 10).</summary>
     public static readonly Setting<int> WindowMenuItemsCount = new("environment.general.windowMenuItems", 10);
 
+    public NamedWindowLayouts CreateNamedWindowLayouts() =>
+        new(new SettingsStore(_paths, _reportRecovery, "named-window-layouts.json"));
+
     public static readonly Setting<string[]> RecentFilePaths = new("session.recentFilePaths", []);
 
     /// <summary>DLG-010 Environment ▸ General "Items to show in recently used files list" (default 10).</summary>

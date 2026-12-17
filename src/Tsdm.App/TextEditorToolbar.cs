@@ -124,10 +124,12 @@ internal sealed class TextEditorToolbar : Border
         };
     }
 
-    internal void ResetLayout()
+    internal void ResetLayout() => ApplyLayout(false);
+
+    internal void ApplyLayout(bool visible)
     {
-        SetVisible(false);
-        SaveVisibility(false);
+        SetVisible(visible);
+        SaveVisibility(visible);
     }
 
     private void SetVisible(bool visible)

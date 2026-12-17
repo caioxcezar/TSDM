@@ -50,6 +50,8 @@ internal sealed partial class ShellMenu : Border
     private readonly Separator _recentSeparator;
     private readonly MenuItem _editorAppearanceMenu;
     private readonly MenuItem _windowMenu;
+    private readonly MenuItem _applyWindowLayout;
+    private readonly MenuItem _noSavedLayouts;
     private readonly Control[] _windowPaneItems;
     private readonly MenuItem _restoreClosedTab;
     private readonly MenuItem _pinTab;
@@ -302,6 +304,8 @@ internal sealed partial class ShellMenu : Border
         foreach (var item in _windowPaneItems)
             item.IsVisible = false;
         _restoreClosedTab = new MenuItem { Name = "RestoreClosedTab", Command = commands["RestoreClosedTab"] };
+        _noSavedLayouts = Action("NoSavedLayouts");
+        _applyWindowLayout = Branch("ApplyWindowLayoutMenu", _noSavedLayouts);
         var windowMenu = Branch("WindowMenu",
             nextPane,
             previousPane,
@@ -317,8 +321,7 @@ internal sealed partial class ShellMenu : Border
             pinTab,
             new Separator(),
             Action("SaveWindowLayout"),
-            Branch("ApplyWindowLayoutMenu",
-                Action("NoSavedLayouts")),
+            _applyWindowLayout,
             Action("ManageWindowLayouts"),
             Action("ResetWindowLayout"),
             new Separator(),
@@ -624,6 +627,22 @@ internal sealed partial class ShellMenu : Border
             ? _language["SaveDocumentAs"] : _language.Format("SaveDocumentAsNamed", EscapeAccessKey(documentName));
         SyncQueryState();
         SyncWindowDocuments();
+    }
+
+    internal void SetSavedWindowLayouts(IEnumerable<NamedWindowLayout> layouts)
+    {
+        _applyWindowLayout.Items.Clear();
+        foreach (var layout in layouts)
+        {
+            _applyWindowLayout.Items.Add(new MenuItem
+            {
+                Header = EscapeAccessKey(layout.Name),
+                Command = _commands["ApplySavedWindowLayout"],
+                CommandParameter = layout.Name
+            });
+        }
+        if (_applyWindowLayout.Items.Count == 0)
+            _applyWindowLayout.Items.Add(_noSavedLayouts);
     }
 
     /// <summary>Open documents listed above Window ▸ Windows... (SH-002 §6).</summary>
