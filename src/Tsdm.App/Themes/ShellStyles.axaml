@@ -241,6 +241,10 @@
   <Style Selector="Border.titleBar Border.menuBar">
     <Setter Property="BorderThickness" Value="0" />
   </Style>
+  <!-- The drag area needs a background to receive pointer presses. -->
+  <Style Selector="Border.titleBar Panel.titleDragArea">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
   <Style Selector="Border.titleBar TextBlock.titleBarText">
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     <Setter Property="FontSize" Value="{DynamicResource UiFontSize}" />

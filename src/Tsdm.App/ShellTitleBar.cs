@@ -71,7 +71,8 @@ internal sealed class ShellTitleBar : Border
         title.Bind(TextBlock.TextProperty, new Binding(nameof(Window.Title)) { Source = window });
 
         // The free space around the title is the drag area.
-        DragArea = new Panel { Name = "PART_TitleDragArea", Background = Brushes.Transparent, Children = { title } };
+        DragArea = new Panel { Name = "PART_TitleDragArea", Children = { title } };
+        DragArea.Classes.Add("titleDragArea");
         DragArea.PointerPressed += OnDragAreaPressed;
         DragArea.ContextMenu = CreateWindowMenu();
 
