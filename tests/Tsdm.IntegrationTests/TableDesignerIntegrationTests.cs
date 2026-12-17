@@ -22,6 +22,49 @@ public class TableDesignerIntegrationTests
             TestContext.Current.CancellationToken);
     }
 
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task D32_RelationshipDraftAppliesInTheTableDatabase(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var admin = await explorer.OpenScriptingConnectionAsync(token);
+        var dbName = $"tsdm_d32_{Guid.NewGuid():N}";
+        await Execute(admin, $"CREATE DATABASE [{dbName}];", token);
+        try
+        {
+            await admin.ChangeDatabaseAsync(dbName, token);
+            await Execute(admin, "CREATE TABLE dbo.Accounts (Id int PRIMARY KEY); CREATE TABLE dbo.Customers (Id int NOT NULL);", token);
+            await using var session = await explorer.OpenTableDesignerSessionAsync(dbName, token);
+            var table = Assert.IsType<TableDesignerTable>(await session.LoadTableAsync("dbo", "Customers", token));
+            var tables = await session.LoadRelationshipTablesAsync(token);
+            Assert.Contains(tables, candidate => candidate.Name == "Accounts" && candidate.Columns.SequenceEqual(["Id"]));
+            var model = TableDesignerModel.OpenExisting("srv", dbName, "dbo", "Customers", table);
+            var draft = new TableDesignerForeignKey("FK_Customers_Accounts", "dbo", "Customers", ["Id"],
+                "dbo", "Accounts", ["Id"], DeleteAction: "CASCADE", Description: "Customer's account");
+            model.SetRelationshipChanges([new(null, draft)], []);
+            await session.SaveChangesAsync("dbo", "Customers", TableDesignerScript.PlanChanges(model).Batches, 30, token);
+
+            var source = await session.LoadRecreationSourceAsync("dbo", "Customers", token);
+            var stored = Assert.Single(source!.ForeignKeys!);
+            Assert.Equal("CASCADE", stored.DeleteAction);
+            Assert.Equal(["Id"], stored.Columns);
+            Assert.Equal("Customer's account", Assert.Single(source.ExtendedProperties!, property =>
+                property.Level2Name == stored.Name).Value);
+
+            model.CompleteSave("Customers");
+            model.SetRelationshipChanges([new(stored, null)], source.ExtendedProperties!);
+            await session.SaveChangesAsync("dbo", "Customers", TableDesignerScript.PlanChanges(model).Batches, 30, token);
+            Assert.Empty((await session.LoadRecreationSourceAsync("dbo", "Customers", token))!.ForeignKeys!);
+        }
+        finally
+        {
+            await DropDatabase(admin, dbName);
+        }
+    }
+
     private static TableDesignerModel CustomersModel(string databaseName)
     {
         var model = new TableDesignerModel("srv", databaseName, TableDesignerModel.DefaultNewTableName(1));

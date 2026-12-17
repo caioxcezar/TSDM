@@ -344,6 +344,11 @@ public partial class TableDesignerTests
 
         public TableDesignerRecreationSource Source { get; init; } = new(Indexes:
             [new("PK_Customers", [new("CustomerId")], IsPrimaryKey: true, IsUnique: true, IsClustered: true)]);
+        public IReadOnlyList<TableDesignerRelationshipTable> RelationshipTables { get; init; } = [];
+
+        public Task<IReadOnlyList<TableDesignerRelationshipTable>> LoadRelationshipTablesAsync(
+            CancellationToken cancellationToken = default) => Task.FromResult(RelationshipTables);
+
         public bool RecreationSourceLoaded { get; private set; }
 
         public Task<TableDesignerRecreationSource?> LoadRecreationSourceAsync(string schemaName, string tableName,

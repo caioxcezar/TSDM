@@ -10,7 +10,7 @@ using Tsdm.Data;
 namespace Tsdm.App;
 
 /// <summary>Document controller for a Table Designer tab (DLG-008 §4, §6, §7).</summary>
-internal sealed class TableDesignerDocument
+internal sealed partial class TableDesignerDocument
 {
     private readonly Window _owner;
     private readonly Localizer _language;
@@ -67,6 +67,7 @@ internal sealed class TableDesignerDocument
         _model.PropertyChanged += OnModelPropertyChanged;
         _model.ModifiedChanged += OnModifiedChanged;
         _view.ValidationFailed += OnValidationFailed;
+        RegisterRelationshipCommands(commands);
 
         commands.Register("InsertColumn", () =>
         {
@@ -183,7 +184,7 @@ internal sealed class TableDesignerDocument
     /// <summary>Applies a new or existing table's design in a single transaction (DLG-008 §7).</summary>
     internal async Task<bool> SaveAsync()
     {
-        if (!CanSave)
+        if (!CanSave || _editingRelationships)
             return false;
 
         _validationFailed = false;
@@ -216,6 +217,27 @@ internal sealed class TableDesignerDocument
                 await ShowErrorAsync(_language["TableDesignerNoColumns"], []);
                 return false;
             }
+
+            if (_model.HasMissingRelationshipColumns)
+            {
+                await ShowErrorAsync(_language["TableDesignerRelationshipsMissingColumn"], []);
+                return false;
+            }
+
+            var affectedTables = _model.RelationshipChanges.SelectMany(change => new[] { change.Original, change.Draft })
+                .OfType<TableDesignerForeignKey>()
+                .SelectMany(key => new[] { (key.ParentSchema, key.ParentTable), (key.ReferencedSchema, key.ReferencedTable) })
+                .Select(table => (Schema: table.Item1, Table: table.Item2))
+                .Where(table => table != (_model.SchemaName, _model.TableName))
+                .Distinct()
+                .Select(table => $"{table.Schema}.{table.Table}")
+                .ToArray();
+            var warnAffected = _settings?.Get(SettingsStore.DesignerWarnAboutTablesAffected)
+                ?? SettingsStore.DesignerWarnAboutTablesAffected.DefaultValue;
+            if (warnAffected && affectedTables.Length > 0 &&
+                !await ConfirmAsync("TableDesignerRelationshipsAffectedTitle", "TableDesignerRelationshipsAffected",
+                    string.Join(Environment.NewLine, affectedTables)))
+                return false;
 
             if (creating)
             {
@@ -396,7 +418,7 @@ internal sealed class TableDesignerDocument
         await new ErrorDialog(_language["TableDesignerSaveTitle"], message,
             details.Count > 0 ? details : [new OperationError(message)]).ShowDialog(_owner);
 
-    private async Task<bool> ConfirmAsync(string titleKey, string messageKey)
+    private async Task<bool> ConfirmAsync(string titleKey, string messageKey, string? detail = null)
     {
         var dialog = new Window
         {
@@ -411,7 +433,10 @@ internal sealed class TableDesignerDocument
         };
         dialog.Bind(Window.TitleProperty, LocExtension.Bind(_language, titleKey));
         var message = new TextBlock { Name = "ConfirmMessage", TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-        message.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, messageKey));
+        if (detail is null)
+            message.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, messageKey));
+        else
+            message.Text = _language.Format(messageKey, detail);
         var yes = new Button { Name = "Yes", MinWidth = 80, HorizontalContentAlignment = HorizontalAlignment.Center, IsDefault = true };
         yes.Classes.Add("accent");
         yes.Bind(ContentControl.ContentProperty, LocExtension.Bind(_language, "ResetWindowLayoutYes"));

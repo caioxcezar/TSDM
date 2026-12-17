@@ -722,6 +722,9 @@ public sealed class MainWindow : Window
                 ObjectExplorerContextMenuBuilder.DesignTableCommandName,
                 async () => await OpenExistingTableDesignerAsync(),
                 CanOpenExistingTableDesigner);
+            Commands.Global.Register(ObjectExplorerContextMenuBuilder.NewForeignKeyCommandName,
+                async () => await OpenExistingTableDesignerAsync(document => document.OpenRelationshipsAsync(addNew: true)),
+                CanOpenExistingTableDesigner);
             Commands.Global.Register("ViewErrorLog", () => _ = ViewSelectedErrorLogAsync(), CanViewSelectedErrorLog);
             Commands.Global.Register("DisconnectAllQueries", async () => await DisconnectAllQueriesAsync(),
                 HasDisconnectableQueryEditor);
@@ -1553,7 +1556,7 @@ public sealed class MainWindow : Window
             SelectedDesignTable() is { ServerRoot.Connection: { } connection } &&
             (connection is IServerSession || OpenTableDesignerSession != null);
 
-        async Task OpenExistingTableDesignerAsync()
+        async Task OpenExistingTableDesignerAsync(Func<TableDesignerDocument, Task>? onOpened = null)
         {
             if (SelectedDesignTable() is not
                 {
@@ -1562,11 +1565,11 @@ public sealed class MainWindow : Window
                 })
                 return;
 
-            await OpenExistingTableDesignerForAsync(serverRoot, connection, databaseName, schemaName, tableName);
+            await OpenExistingTableDesignerForAsync(serverRoot, connection, databaseName, schemaName, tableName, onOpened);
         }
 
         async Task<bool> OpenExistingTableDesignerForAsync(ObjectExplorerNode serverRoot, IObjectExplorerConnection connection,
-            string databaseName, string schemaName, string tableName)
+            string databaseName, string schemaName, string tableName, Func<TableDesignerDocument, Task>? onOpened = null)
         {
             var name = ObjectExplorerTablesAndViews.FormatSchemaQualifiedName(schemaName, tableName);
             var serverName = !string.IsNullOrWhiteSpace(connection.Facts.Server)
@@ -1599,6 +1602,8 @@ public sealed class MainWindow : Window
 
                 tabContent.Child = InitializeTableDesigner(designer, serverRoot, connection,
                     TableDesignerModel.OpenExisting(serverName, databaseName, schemaName, tableName, table));
+                if (onOpened != null && designer.GetValue(TableDesignerDocument.StateProperty) is { } document)
+                    await onOpened(document);
                 return true;
             }
             catch (OperationCanceledException) when (loading.IsCancellationRequested)

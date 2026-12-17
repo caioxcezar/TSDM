@@ -30,7 +30,7 @@ public static partial class TableDesignerScript
         var batches = new List<string>();
 
         foreach (var key in referencing)
-            batches.Add($"ALTER TABLE {TableName(key.ParentSchema, key.ParentTable)} DROP CONSTRAINT {Identifier(key.Name)}\n");
+            batches.Add(DropForeignKey(key));
         foreach (var row in baseline.ColumnOrder)
         {
             if (baseline.Columns[row].DefaultConstraint is { } constraint)
@@ -60,6 +60,8 @@ public static partial class TableDesignerScript
 
         foreach (var key in foreignKeys.Except(referencing).Concat(referencing))
         {
+            if (model.RelationshipChanges.Any(change => change.Original is { } original && SameForeignKey(original, key)))
+                continue;
             var parent = IsTable(model, key.ParentSchema, key.ParentTable);
             var referenced = IsTable(model, key.ReferencedSchema, key.ReferencedTable);
             if (parent && !names.ContainsAll(key.Columns) || referenced && !names.ContainsAll(key.ReferencedColumns))
@@ -75,6 +77,7 @@ public static partial class TableDesignerScript
             recreated.Add(key.Name);
         }
 
+        AddRelationshipChanges(model, batches);
         AddTriggers(model, source, recreated, batches);
         foreach (var permission in source.Permissions ?? [])
         {
@@ -88,6 +91,9 @@ public static partial class TableDesignerScript
 
         foreach (var property in source.ExtendedProperties ?? [])
         {
+            if (model.RelationshipChanges.Any(change => change.Original is { } original &&
+                IsForeignKeyProperty(original, property)))
+                continue;
             if (property.Level2Type == "COLUMN")
             {
                 if (names.Contains(property.Level2Name ?? ""))
@@ -288,7 +294,7 @@ public static partial class TableDesignerScript
         return sb.Append('\n').ToString();
     }
 
-    private static bool IsTable(TableDesignerModel model, string schema, string table) =>
+    internal static bool IsTable(TableDesignerModel model, string schema, string table) =>
         schema == model.SchemaName && table == model.TableName;
 
     private static string TableName(string schema, string table) => $"{Identifier(schema)}.{Identifier(table)}";

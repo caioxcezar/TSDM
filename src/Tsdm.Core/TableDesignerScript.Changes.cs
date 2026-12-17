@@ -19,6 +19,8 @@ public static partial class TableDesignerScript
 
         var table = QualifiedName(model);
         var batches = new List<string>();
+        batches.AddRange(model.RelationshipChanges.Where(change => change.Original != null)
+            .Select(change => DropForeignKey(change.Original!)));
         if (baseline.PrimaryKeyChanged && baseline.PrimaryKeyName is { } key)
             batches.Add($"ALTER TABLE {table} DROP CONSTRAINT {Identifier(key)}\n");
 
@@ -66,6 +68,7 @@ public static partial class TableDesignerScript
             batches.Add(newKey);
 
         AddDescriptionChanges(model, draft, baseline, batches);
+        AddRelationshipChanges(model, batches);
         return new(batches);
     }
 
