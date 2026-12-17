@@ -78,7 +78,15 @@ internal static class Program
                 });
             if (Environment.GetEnvironmentVariable("TSDM_NATIVE_WAYLAND") == "1")
             {
-                builder.UseWayland().With(new WaylandPlatformOptions { AppId = "org.tsdm.TSDM" });
+                // S-39: skip server-side decorations so the compositor does not draw a title bar over TSDM's.
+                // Avalonia marks the option experimental; native Wayland is itself opt-in pending F-16.
+#pragma warning disable AVALONIA_WAYLAND_FORCE_CSD
+                builder.UseWayland().With(new WaylandPlatformOptions
+                {
+                    AppId = "org.tsdm.TSDM",
+                    ForceDrawnDecorations = !ShellTitleBar.NativeTitleBarRequested(Environment.GetEnvironmentVariable)
+                });
+#pragma warning restore AVALONIA_WAYLAND_FORCE_CSD
                 _ = NativeWaylandKeyRepeat.Install();
             }
 

@@ -261,6 +261,15 @@
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Background" Value="Transparent" />
   </Style>
+  <!-- Dialog title rows are taller (heading); caption buttons keep the main window's height at the top. -->
+  <Style Selector="Border.dialogTitleBar">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Border.dialogTitleBar Button.captionButton">
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="Height" Value="{DynamicResource MenuRowHeight}" />
+  </Style>
   <Style Selector="Button.captionButton Path.captionGlyph">
     <Setter Property="Stroke" Value="{DynamicResource TextBrush}" />
     <Setter Property="StrokeThickness" Value="1" />

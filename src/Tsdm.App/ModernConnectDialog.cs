@@ -23,6 +23,9 @@ namespace Tsdm.App;
 /// favorites, filtering, select-to-fill, and double-click-to-connect (P2-017 §4, §6, §7).</summary>
 internal sealed class ModernConnectDialog : Window
 {
+    /// <summary>The drawn heading row with Maximize and Close (S-39).</summary>
+    internal ShellTitleBar TitleBar { get; }
+
     private const double HorizontalWidth = 840;
     private const double HorizontalHeight = 590;
     private const double VerticalWidth = 520;
@@ -595,15 +598,20 @@ internal sealed class ModernConnectDialog : Window
         _bodyGrid.Children.Add(_splitDivider);
         _bodyGrid.Children.Add(_formPane);
 
+        // S-39: the heading row is the title bar, with Maximize and Close (D-CONNECT-HISTORY).
+        TitleBar = new ShellTitleBar(this, heading,
+            ShellTitleBar.NativeTitleBarRequested(Environment.GetEnvironmentVariable), showIconAndTitle: false);
         var root = new DockPanel();
-        DockPanel.SetDock(heading, DockSide.Top);
+        DockPanel.SetDock(TitleBar, DockSide.Top);
         DockPanel.SetDock(footer, DockSide.Bottom);
         DockPanel.SetDock(footerDivider, DockSide.Bottom);
-        root.Children.Add(heading);
+        root.Children.Add(TitleBar);
         root.Children.Add(footer);
         root.Children.Add(footerDivider);
         root.Children.Add(_bodyGrid);
         Content = root;
+        if (!TitleBar.IsNative)
+            ShellTitleBar.ApplyDecorations(this, root);
 
         AddHandler(KeyDownEvent, OnDialogKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
 

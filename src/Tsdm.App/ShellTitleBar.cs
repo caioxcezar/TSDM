@@ -11,9 +11,10 @@ using Avalonia.Media;
 namespace Tsdm.App;
 
 /// <summary>
-/// The main window's title row (SH-001 §4, S-39): TSDM mark, menu bar, window title and the
-/// Minimize, Maximize/Restore and Close caption buttons. With the native title bar
-/// (<see cref="NativeTitleBarVariable"/>) only the menu bar is shown.
+/// A drawn title row (SH-001 §4, S-39). The main window shows the TSDM icon, the menu bar, the
+/// window title and Minimize, Maximize/Restore and Close; a dialog shows its heading and the
+/// buttons its window allows (<see cref="Window.CanMinimize"/>, <see cref="Window.CanMaximize"/>).
+/// With the native title bar (<see cref="NativeTitleBarVariable"/>) only the leading content is shown.
 /// </summary>
 internal sealed class ShellTitleBar : Border
 {
@@ -33,7 +34,10 @@ internal sealed class ShellTitleBar : Border
     private readonly LocExtension _restoreTip = new("TitleBarRestore");
     private bool? _maximizedShown;
 
-    internal ShellTitleBar(Window window, Control menuBar, bool nativeTitleBar, Action? requestClose = null)
+    /// <param name="leading">The menu bar (main window) or the heading (dialog).</param>
+    /// <param name="showIconAndTitle">Show the TSDM icon and the window title (main window only).</param>
+    internal ShellTitleBar(Window window, Control leading, bool nativeTitleBar, Action? requestClose = null,
+        bool showIconAndTitle = true)
     {
         _window = window;
         // A programmatic Window.Close skips the save prompts, so the owner passes its close request.
@@ -42,9 +46,11 @@ internal sealed class ShellTitleBar : Border
         IsNative = nativeTitleBar;
         if (nativeTitleBar)
         {
-            Child = menuBar;
+            Child = leading;
             return;
         }
+        if (!showIconAndTitle)
+            Classes.Add("dialogTitleBar");
 
         var mark = new Image
         {
@@ -71,24 +77,29 @@ internal sealed class ShellTitleBar : Border
         title.Bind(TextBlock.TextProperty, new Binding(nameof(Window.Title)) { Source = window });
 
         // The free space around the title is the drag area.
-        DragArea = new Panel { Name = "PART_TitleDragArea", Children = { title } };
+        DragArea = new Panel { Name = "PART_TitleDragArea" };
+        if (showIconAndTitle)
+            DragArea.Children.Add(title);
         DragArea.Classes.Add("titleDragArea");
         DragArea.PointerPressed += OnDragAreaPressed;
         DragArea.ContextMenu = CreateWindowMenu();
 
         MinimizeButton = CaptionButton("PART_MinimizeButton", "TitleBarMinimize", MinimizeGeometry);
         MinimizeButton.Click += (_, _) => _window.WindowState = WindowState.Minimized;
+        MinimizeButton.Bind(IsVisibleProperty, new Binding(nameof(Window.CanMinimize)) { Source = window });
         _maximizeGlyph = Glyph(MaximizeGeometry);
         MaximizeButton = CaptionButton("PART_MaximizeButton", null, _maximizeGlyph);
         MaximizeButton.Click += (_, _) => ToggleMaximized();
+        MaximizeButton.Bind(IsVisibleProperty, new Binding(nameof(Window.CanMaximize)) { Source = window });
         CloseButton = CaptionButton("PART_CloseButton", "TitleBarClose", CloseGeometry);
         CloseButton.Classes.Add("close");
         CloseButton.Click += (_, _) => _requestClose();
 
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto,Auto,Auto") };
-        grid.Children.Add(mark);
-        Grid.SetColumn(menuBar, 1);
-        grid.Children.Add(menuBar);
+        if (showIconAndTitle)
+            grid.Children.Add(mark);
+        Grid.SetColumn(leading, 1);
+        grid.Children.Add(leading);
         Grid.SetColumn(DragArea, 2);
         grid.Children.Add(DragArea);
         Grid.SetColumn(MinimizeButton, 3);
@@ -129,8 +140,11 @@ internal sealed class ShellTitleBar : Border
         };
     }
 
-    internal void ToggleMaximized() =>
-        _window.WindowState = _window.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    internal void ToggleMaximized()
+    {
+        if (_window.CanMaximize || _window.WindowState == WindowState.Maximized)
+            _window.WindowState = _window.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    }
 
     private void OnDragAreaPressed(object? sender, PointerPressedEventArgs e)
     {
@@ -157,6 +171,8 @@ internal sealed class ShellTitleBar : Border
         menu.Opening += (_, _) =>
         {
             var state = _window.WindowState;
+            minimize.IsVisible = _window.CanMinimize;
+            restore.IsVisible = maximize.IsVisible = _window.CanMaximize;
             restore.IsEnabled = state != WindowState.Normal;
             maximize.IsEnabled = state != WindowState.Maximized;
         };
