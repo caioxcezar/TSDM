@@ -87,7 +87,7 @@ The QE-005 Ctrl+U shortcut and inline database completion behavior were establis
 | OQ-018 | Results grid captured: NULL styling, column widths, value formats per type (including locale-dependent money/float), selection model, context menu, clipboard text, multiple and empty result sets (G-* captures); RS-001, RS-002. | 2026-11-17 |
 | OQ-045 | Properties dialog frame captured: Select a page / Connection / Progress panels, Script menu, sizes, wizard frame (D-FRAME, D-GENSCRIPTS); DLG-002. | 2026-11-17 |
 | OQ-001 | Match version 22 where documented, else version 21 (project decision). | 2026-11-16 |
-| OQ-007 | Phase 1 uses the classic Connect dialog; the modern dialog is P2-017 (project decision). | 2026-11-16 |
+| OQ-007 | Phase 1 uses the classic Connect dialog; the modern dialog is P2-017 (project decision). Once P2-017 shipped, Modern became the default Connection Experience and Classic stays selectable (project decision, 2026-12-17). | 2026-11-16 |
 | OQ-008 | Integrated authentication = Kerberos with the user's `kinit` ticket (project decision; DLG-001 §10). | 2026-11-16 |
 | OQ-009 | Phase 1 Entra support = interactive (MFA) only; other Entra methods are Phase 2 (project decision). | 2026-11-16 |
 | OQ-014 | Scripts must be equivalent, not byte-identical; equivalence rule in OE-006 §9 (project decision). | 2026-11-16 |

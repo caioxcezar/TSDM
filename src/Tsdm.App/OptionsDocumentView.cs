@@ -260,6 +260,14 @@ internal sealed class OptionsDocumentView : UserControl
 
     internal string SelectedCategoryId => _selectedCategoryId;
 
+    internal void SearchForSetting(string label)
+    {
+        _filterCombo.SelectedIndex = 0;
+        _selectedCategoryId = OptionsCatalog.AllSettingsId;
+        _searchBox.Text = label;
+        RebuildTreeAndPage();
+    }
+
     internal TextBox SearchBox => _searchBox;
 
     internal TreeView CategoryTree => _categoryTree;

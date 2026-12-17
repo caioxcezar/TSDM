@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -41,6 +42,7 @@ internal sealed class EditRowsDocumentView : DockPanel
     private readonly Button _previous;
     private readonly Button _next;
     private readonly Button _last;
+    private readonly Button _newRow;
     private readonly Button _stop;
 
     private readonly record struct InlineCellOrigin(GridCell Cell, bool WasModified, bool WasNull, string? DisplayText);
@@ -90,6 +92,12 @@ internal sealed class EditRowsDocumentView : DockPanel
         _navigation.Children.Add(_count);
         _next = AddButton("EditRowsNext", "M2 1 L9 6 L2 11 Z", () => MoveTo(CurrentRow + 1));
         _last = AddButton("EditRowsLast", "M1 1 L8 6 L1 11 Z M9 1 H11 V11 H9 Z", () => MoveTo(_rowCount - 1));
+        _newRow = AddButton("EditRowsNewRow", "M1 1 L7 6 L1 11 Z M9 3 H10 V5 H12 V6 H10 V8 H9 V6 H7 V5 H9 Z",
+            () =>
+            {
+                if (Rows?.Surface.PlaceholderRow is int row && Rows.Surface.CanEditPlaceholder && _state is { } state)
+                    MoveTo(row, Enumerable.Range(0, state.Metadata.Columns.Count).FirstOrDefault(column => !state.IsCellReadOnly(row, column)));
+            });
         _stop = AddButton("EditRowsStop", "M1 1 H11 V11 H1 Z", Stop);
         _navigation.Children.Add(_status);
         SetDock(_navigation, Avalonia.Controls.Dock.Bottom);
@@ -297,24 +305,24 @@ internal sealed class EditRowsDocumentView : DockPanel
     internal async Task<bool> CommitPendingEditAsync()
     {
         CommitInlineEditorToState();
-        if (_state == null || _session == null || !_state.HasPendingRowEdit)
-            return true;
         if (_isCommitting)
             return false;
+        if (_state == null || _session == null || !_state.HasPendingRowEdit)
+            return true;
 
         int rowIndex = _state.EditingRowIndex!.Value;
-        if (!_state.TryBuildPendingUpdates(out var updates, out var validationError))
-        {
-            Rows?.Surface.InvalidateVisual();
-            await ShowErrorAsync(_language["EditRowsCommitErrorHeading"], [], validationError);
-            FocusRowCell(rowIndex, Rows?.Surface.CurrentCell?.Column ?? 0);
-            return false;
-        }
-
         _isCommitting = true;
         bool reloadAfterCommit = false;
         try
         {
+            if (!_state.TryBuildPendingUpdates(out var updates, out var validationError))
+            {
+                Rows?.Surface.InvalidateVisual();
+                await ShowErrorAsync(_language["EditRowsCommitErrorHeading"], [], validationError);
+                FocusRowCell(rowIndex, Rows?.Surface.CurrentCell?.Column ?? 0);
+                return false;
+            }
+
             bool overwrite = false;
             var binaryText = _language["EditRowsBinary"];
             var unableToReadText = _language["EditRowsUnableToRead"];
@@ -324,12 +332,9 @@ internal sealed class EditRowsDocumentView : DockPanel
                 EditRowCommitResult result;
                 try
                 {
-                    result = await _session.UpdateRowAsync(
-                        _state.Metadata,
-                        _state.GetRow(rowIndex),
-                        updates,
-                        overwrite,
-                        CancellationToken.None);
+                    result = rowIndex == _state.RowCount
+                        ? await _session.InsertRowAsync(_state.Metadata, updates)
+                        : await _session.UpdateRowAsync(_state.Metadata, _state.GetRow(rowIndex), updates, overwrite);
                 }
                 catch (Exception ex) when (ex is DbException or IOException or InvalidOperationException)
                 {
@@ -347,6 +352,7 @@ internal sealed class EditRowsDocumentView : DockPanel
                                 _state.DiscardPendingRowEdit();
                         }
                         _editorDirty = false;
+                        RefreshRows(showPlaceholder: true);
                         SetStatus("EditRowsRowCommitted");
                         SyncModified();
                         Rows?.Surface.InvalidateVisual();
@@ -443,6 +449,7 @@ internal sealed class EditRowsDocumentView : DockPanel
         finally
         {
             _isCommitting = false;
+            UpdateNavigation();
             SyncModified();
             if (reloadAfterCommit && !_closed && _server != null && _database != null && _fallbackSql != null)
             {
@@ -573,6 +580,7 @@ internal sealed class EditRowsDocumentView : DockPanel
             WireEditGridEvents(Rows);
             Children.Add(Rows);
         }
+        Rows.Surface.CanEditPlaceholder = rows.State?.CanInsert == true;
         // Use the same count for the grid and strip even if another row arrives during refresh.
         Rows.Refresh(showPlaceholder);
         _rowCount = Rows.RowCount;
@@ -609,6 +617,8 @@ internal sealed class EditRowsDocumentView : DockPanel
         grid.Surface.TabNavigationRequested += (_, args) => HandleTabNavigation(args.Cell, args.Backward);
         grid.Surface.CommitRowKeyRequested += (_, cell) => HandleEnterCommit(cell);
         grid.Surface.ReloadRequested += (_, _) => _ = ReloadAsync();
+        grid.Surface.PasteRequested += (_, _) => _ = PasteAsync();
+        grid.Surface.DeleteRowsRequested += (_, _) => _ = DeleteRowsAsync();
         grid.Surface.OffsetsChanged += (_, _) => PositionInlineEditor();
         grid.Surface.SizeChanged += (_, _) => PositionInlineEditor();
         grid.RegisterEditRowsActions(
@@ -621,8 +631,254 @@ internal sealed class EditRowsDocumentView : DockPanel
             canSetNull: () =>
                 _state != null && _loading == null && !_isCommitting &&
                 grid.Surface.CurrentCell is { } current &&
-                _state.CanSetCellNull(current.Row, current.Column));
+                _state.CanSetCellNull(current.Row, current.Column),
+            onPaste: () => _ = PasteAsync(),
+            canPaste: () => CanPaste(grid),
+            onDelete: () => _ = DeleteRowsAsync(),
+            canDelete: () => CanMutate && grid.Selection.SelectedWholeRows().Any());
     }
+
+    private bool CanMutate => !_closed && _state != null && _session != null &&
+        _loading == null && !_isCommitting && !_isPopupOpen;
+
+    private bool CanPaste(ResultGrid grid) =>
+        CanMutate && grid.Surface.CurrentCell is { } cell &&
+        (grid.Selection.IsWholeRowSelected(cell.Row) || _state?.IsCellReadOnly(cell.Row, cell.Column) == false);
+
+    private async Task DeleteRowsAsync()
+    {
+        if (!CanMutate || Rows is not { } grid || _state is not { } state ||
+            _session is not { } session || TopLevel.GetTopLevel(this) is not Window owner)
+            return;
+
+        int rowCount = state.RowCount;
+        int[] selected = [.. grid.Selection.SelectedWholeRows()];
+        if (selected.Length == 0)
+            return;
+        if (HasPendingRowEdit && !await CommitPendingEditAsync())
+            return;
+        if (!CanMutate || !ReferenceEquals(state, _state) || state.RowCount != rowCount ||
+            !selected.SequenceEqual(grid.Selection.SelectedWholeRows()))
+            return;
+
+        _isCommitting = true;
+        bool reload = false;
+        try
+        {
+            if (!await new EditRowsDeleteDialog(_language, selected.Length).ShowDialog<bool>(owner))
+                return;
+
+            var snapshots = selected.Select(state.GetRow).ToArray();
+            var overwrite = new HashSet<int>();
+            while (true)
+            {
+                EditRowsDeleteResult deletion;
+                try
+                {
+                    deletion = await session.DeleteRowsAsync(state.Metadata, snapshots, overwriteRowIndices: overwrite);
+                }
+                catch (Exception ex) when (ex is DbException or IOException or InvalidOperationException)
+                {
+                    deletion = new(EditRowCommitResult.ServerError(ex.Message, OperationErrors.Capture(ex)));
+                }
+                if (deletion.Result.Outcome == EditRowCommitOutcome.Committed)
+                    break;
+
+                if (deletion.Result.Outcome == EditRowCommitOutcome.ConcurrencyConflict &&
+                    deletion.FailedRowIndex is int conflictingIndex)
+                {
+                    int row = selected[conflictingIndex];
+                    var choice = await ShowMutationConflictAsync(state.Metadata, deletion.Result, row + 1);
+                    if (choice == EditRowConflictChoice.Overwrite)
+                    {
+                        overwrite.Add(conflictingIndex);
+                        continue;
+                    }
+                    if (choice == EditRowConflictChoice.Refresh)
+                    {
+                        reload = !TryApplyMutationSnapshot(state, row, deletion.Result.RefreshedRow);
+                        if (!reload)
+                            grid.Surface.InvalidateVisual();
+                    }
+                    return;
+                }
+
+                string error = MutationError(deletion.Result);
+                if (deletion.FailedRowIndex is int failure)
+                    error = _language.Format("EditRowsRowFailure", selected[failure] + 1, error);
+                await ShowErrorAsync(_language["EditRowsDeleteFailed"], [], error);
+                return;
+            }
+
+            lock (_stateSync)
+            {
+                foreach (int row in selected.Reverse())
+                    state.RemoveRow(row);
+            }
+            RefreshRows(showPlaceholder: true);
+            FocusRowCell(Math.Min(selected[0], Math.Max(0, state.RowCount - 1)), 0);
+        }
+        finally
+        {
+            _isCommitting = false;
+            UpdateNavigation();
+            if (reload)
+                await ReloadAsync();
+            else
+                Rows?.Surface.Focus();
+        }
+    }
+
+    private async Task PasteAsync()
+    {
+        if (Rows is not { } grid || !CanPaste(grid) || grid.Surface.CurrentCell is not { } cell ||
+            _state is not { } previousState ||
+            TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
+            return;
+
+        bool wholeRow = grid.Selection.IsWholeRowSelected(cell.Row);
+        bool insert = cell.Row == grid.Surface.PlaceholderRow;
+        int[] selected = wholeRow && !insert ? [.. grid.Selection.SelectedWholeRows()] : [];
+        int previousRowCount = previousState.RowCount;
+        if (HasPendingRowEdit && !await CommitPendingEditAsync())
+            return;
+        if (!CanMutate || Rows is not { } currentGrid || _state is not { } state || _session is not { } session)
+            return;
+
+        _isCommitting = true;
+        bool reload = false;
+        try
+        {
+            // The placeholder is a logical destination and can be rebound after draft readback reloads the grid.
+            // Existing selections are positional and cannot be reused after an unordered reload.
+            if (insert ? currentGrid.Surface.PlaceholderRow == null || !currentGrid.Surface.CanEditPlaceholder :
+                !ReferenceEquals(previousState, state) || state.RowCount != previousRowCount)
+            {
+                await ShowErrorAsync(_language["EditRowsPasteFailed"], [], _language["EditRowsPasteTargetChanged"]);
+                return;
+            }
+
+            string? text = await clipboard.TryGetTextAsync();
+            if (string.IsNullOrEmpty(text))
+                return;
+
+            // A single plain-text cell may start with a literal quote.
+            var clipboardRows = !wholeRow && text.AsSpan().IndexOfAny('\t', '\r', '\n') < 0
+                ? new IReadOnlyList<string>[] { new[] { text } }
+                : EditRowsClipboard.ReadRows(text);
+            var failures = new List<string>();
+            int inputRow = 0;
+            foreach (var fields in clipboardRows)
+            {
+                inputRow++;
+                if (fields == null)
+                {
+                    failures.Add(_language.Format("EditRowsRowFailure", inputRow, _language["EditRowsPasteMalformed"]));
+                    continue;
+                }
+
+                int row = state.RowCount;
+                if (!insert && selected.Length <= 1)
+                    row = cell.Row + inputRow - 1;
+                else if (!insert && inputRow <= selected.Length)
+                    row = selected[inputRow - 1];
+                string? error;
+                if (!insert && row >= state.RowCount)
+                    error = _language["EditRowsPasteOutsideGrid"];
+                else if (state.TryBuildPastedUpdates(row, wholeRow ? 0 : cell.Column, fields, wholeRow,
+                    out var values, out error))
+                {
+                    if (insert || values.Count > 0)
+                    {
+                        var result = await CommitPastedRowAsync(session, state, row, insert, values);
+                        while (!insert && result.Outcome == EditRowCommitOutcome.ConcurrencyConflict)
+                        {
+                            var choice = await ShowMutationConflictAsync(state.Metadata, result, inputRow, paste: true);
+                            if (choice == EditRowConflictChoice.Overwrite)
+                            {
+                                result = await CommitPastedRowAsync(session, state, row, insert, values, overwrite: true);
+                                continue;
+                            }
+                            if (choice == EditRowConflictChoice.Refresh)
+                                reload |= !TryApplyMutationSnapshot(state, row, result.RefreshedRow);
+                            break;
+                        }
+                        if (result.Outcome == EditRowCommitOutcome.Committed)
+                            reload |= !TryApplyMutationSnapshot(state, row, result.RefreshedRow);
+                        else
+                            error = MutationError(result);
+                    }
+                }
+
+                if (error != null)
+                    failures.Add(_language.Format("EditRowsRowFailure", inputRow, error));
+            }
+
+            RefreshRows(showPlaceholder: true);
+            currentGrid.Surface.InvalidateVisual();
+            if (failures.Count > 0)
+                await ShowErrorAsync(_language["EditRowsPasteFailed"], [], string.Join(Environment.NewLine, failures));
+        }
+        finally
+        {
+            _isCommitting = false;
+            UpdateNavigation();
+            if (reload)
+                await ReloadAsync();
+            else
+                Rows?.Surface.Focus();
+        }
+    }
+
+    private static async Task<EditRowCommitResult> CommitPastedRowAsync(
+        IEditRowsSession session, EditRowsState state, int row, bool insert, IReadOnlyList<EditRowCellUpdate> values,
+        bool overwrite = false)
+    {
+        try
+        {
+            return insert
+                ? await session.InsertRowAsync(state.Metadata, values)
+                : await session.UpdateRowAsync(state.Metadata, state.GetRow(row), values, overwrite);
+        }
+        catch (Exception ex) when (ex is DbException or IOException or InvalidOperationException)
+        {
+            return EditRowCommitResult.ServerError(ex.Message, OperationErrors.Capture(ex));
+        }
+    }
+
+    private bool TryApplyMutationSnapshot(EditRowsState state, int row, EditRowSnapshot? snapshot)
+    {
+        if (snapshot == null)
+            return false;
+        try
+        {
+            var localized = LocalizeSnapshot(state.Metadata, snapshot, _language["EditRowsBinary"],
+                _language["EditRowsUnableToRead"]);
+            lock (_stateSync)
+                state.ApplyCommittedRow(row, localized);
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+
+    private async Task<EditRowConflictChoice> ShowMutationConflictAsync(
+        EditRowsTableMetadata metadata, EditRowCommitResult result, int rowNumber, bool paste = false)
+    {
+        string message = _language.Format(
+            paste ? "EditRowsPasteConflictMessage" : "EditRowsDeleteConflictMessage", rowNumber);
+        return await ShowConflictDialogAsync(canOverwrite: metadata.HasKey && result.RefreshedRow != null,
+            canRefresh: true, rowDeleted: result.RowDeletedOnServer, message);
+    }
+
+    private string MutationError(EditRowCommitResult result) => result.Outcome switch
+    {
+        EditRowCommitOutcome.MultipleRowsMatched => _language["EditRowsMultipleRowsError"],
+        EditRowCommitOutcome.ConcurrencyConflict => _language["EditRowsStaleRow"],
+        _ => result.ErrorMessage ?? _language["EditRowsCommitErrorHeading"]
+    };
 
     private bool InterceptRowChange(int targetRow, Action<ResultGridSurface, int> replay)
     {
@@ -658,7 +914,7 @@ internal sealed class EditRowsDocumentView : DockPanel
             ? previousState.GetRow(targetRow)
             : null;
 
-        if (!await CommitPendingEditAsync() || _closed || Rows is not { } grid || _rowCount == 0)
+        if (!await CommitPendingEditAsync() || _closed || Rows is not { } grid || grid.Selection.RowCount == 0)
             return null;
         if (!ReferenceEquals(grid, previousGrid))
             grid.UpdateLayout();
@@ -907,7 +1163,7 @@ internal sealed class EditRowsDocumentView : DockPanel
         if ((e.Key == Key.Up || e.Key == Key.Down) && !control && !shift)
         {
             CloseInlineEditor(commitToState: true);
-            int targetRow = Math.Clamp(cell.Row + (e.Key == Key.Down ? 1 : -1), 0, Math.Max(0, _rowCount - 1));
+            int targetRow = Math.Clamp(cell.Row + (e.Key == Key.Down ? 1 : -1), 0, Math.Max(0, (Rows?.Selection.RowCount ?? 0) - 1));
             if (targetRow != cell.Row)
                 Rows?.Surface.MoveCurrentCell(targetRow, cell.Column);
             Rows?.Surface.Focus();
@@ -1019,7 +1275,7 @@ internal sealed class EditRowsDocumentView : DockPanel
 
     private void HandleTabNavigation(GridCell cell, bool backward)
     {
-        if (Rows is not { } grid || grid.Columns.Count == 0 || _rowCount == 0)
+        if (Rows is not { } grid || grid.Columns.Count == 0 || grid.Selection.RowCount == 0)
             return;
 
         int nextColumn = cell.Column + (backward ? -1 : 1);
@@ -1027,7 +1283,7 @@ internal sealed class EditRowsDocumentView : DockPanel
         if (nextColumn >= grid.Columns.Count)
         {
             nextColumn = 0;
-            nextRow = Math.Min(_rowCount - 1, cell.Row + 1);
+            nextRow = Math.Min(grid.Selection.RowCount - 1, cell.Row + 1);
         }
         else if (nextColumn < 0)
         {
@@ -1042,9 +1298,9 @@ internal sealed class EditRowsDocumentView : DockPanel
 
     private void HandleEnterCommit(GridCell cell)
     {
-        if (Rows is not { } grid || _rowCount == 0 || _loading != null || _isCommitting)
+        if (Rows is not { } grid || grid.Selection.RowCount == 0 || _loading != null || _isCommitting)
             return;
-        if (cell.Row + 1 < _rowCount)
+        if (cell.Row + 1 < grid.Selection.RowCount)
             grid.Surface.MoveCurrentCell(cell.Row + 1, cell.Column);
         else if (_state?.HasPendingRowEdit == true)
             _ = CommitPendingEditAsync();
@@ -1052,9 +1308,9 @@ internal sealed class EditRowsDocumentView : DockPanel
 
     private void FocusRowCell(int row, int column)
     {
-        if (Rows is not { } grid || _rowCount == 0)
+        if (Rows is not { } grid || grid.Selection.RowCount == 0)
             return;
-        grid.Surface.ApplyMoveCurrentCell(Math.Clamp(row, 0, _rowCount - 1),
+        grid.Surface.ApplyMoveCurrentCell(row,
             Math.Clamp(column, 0, Math.Max(0, grid.Columns.Count - 1)));
         grid.Surface.Focus();
     }
@@ -1069,11 +1325,12 @@ internal sealed class EditRowsDocumentView : DockPanel
         await dialog.ShowDialog(owner);
     }
 
-    private async Task<EditRowConflictChoice> ShowConflictDialogAsync(bool canOverwrite, bool canRefresh, bool rowDeleted)
+    private async Task<EditRowConflictChoice> ShowConflictDialogAsync(
+        bool canOverwrite, bool canRefresh, bool rowDeleted, string? message = null)
     {
         if (TopLevel.GetTopLevel(this) is not Window owner)
             return EditRowConflictChoice.KeepEditing;
-        var dialog = new EditRowConflictDialog(_language, canOverwrite, canRefresh, rowDeleted);
+        var dialog = new EditRowConflictDialog(_language, canOverwrite, canRefresh, rowDeleted, message);
         return await dialog.ShowDialog<EditRowConflictChoice>(owner);
     }
 
@@ -1134,11 +1391,11 @@ internal sealed class EditRowsDocumentView : DockPanel
         return new EditRowSnapshot(localized, snapshot.OriginalValues, snapshot.UnreadableColumns);
     }
 
-    private void MoveTo(int row)
+    private void MoveTo(int row, int? column = null)
     {
-        if (_rowCount == 0 || Rows is not { } grid)
+        if (Rows is not { } grid || grid.Selection.RowCount == 0)
             return;
-        grid.Surface.MoveCurrentCell(Math.Clamp(row, 0, _rowCount - 1), grid.Surface.CurrentCell?.Column ?? 0);
+        grid.Surface.MoveCurrentCell(row, column ?? grid.Surface.CurrentCell?.Column ?? 0);
         grid.Surface.Focus();
     }
 
@@ -1151,6 +1408,7 @@ internal sealed class EditRowsDocumentView : DockPanel
         if (!_position.IsFocused)
             UpdatePosition();
         _count.Text = _language.Format("EditRowsCount", _rowCount);
+        _newRow.IsEnabled = CanMutate && Rows?.Surface.CanEditPlaceholder == true;
         _stop.IsEnabled = !_closed && _loading is { IsCancellationRequested: false };
     }
 

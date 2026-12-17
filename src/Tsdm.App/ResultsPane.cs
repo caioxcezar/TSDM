@@ -39,6 +39,9 @@ internal sealed class ResultsPane : DockPanel
     private readonly StringBuilder _pendingText = new();
     private readonly List<(int FirstLine, int LineCount, int? EditorLine)> _pendingMessageErrors = [];
     private readonly TextScrollFollowState _textScrollFollow = new();
+    private Func<Func<QueryPrintSource>, Task>? _print;
+    private Func<Task>? _pageSetup;
+    private Func<bool>? _canPrint;
     private ScrollViewer? _textScrollViewer;
     private ResultGrid? _lastFocusedGrid;
     private GridCell? _reportedGridCell;
@@ -259,6 +262,55 @@ internal sealed class ResultsPane : DockPanel
         TextView.TextArea.SelectionChanged += (_, _) => refresh();
     }
 
+    internal void RegisterPrinting(Func<Func<QueryPrintSource>, Task> print, Func<Task> setup, Func<bool> canPrint)
+    {
+        _print = print;
+        _pageSetup = setup;
+        _canPrint = canPrint;
+        var scope = new CommandScope();
+        SetValue(MainWindow.CommandScopeProperty, scope);
+        scope.Register("Print", async () => await print(() => ActivePrintSource()!), () => canPrint() && HasActivePrintSource());
+        var messageMenu = new ContextMenu { Name = "QueryMessagesContextMenu" };
+        var copy = ContextItem("Copy", () => { Messages.Copy(); return Task.CompletedTask; });
+        var selectAll = ContextItem("SelectAll", () => { Messages.SelectAll(); return Task.CompletedTask; });
+        var pageSetup = ContextItem("PageSetup", setup);
+        var printItem = ContextItem("Print", () => print(() => new QueryPrintSource(MessagesText)));
+        messageMenu.Items.Add(copy);
+        messageMenu.Items.Add(selectAll);
+        messageMenu.Items.Add(new Separator());
+        messageMenu.Items.Add(pageSetup);
+        messageMenu.Items.Add(printItem);
+        messageMenu.Opening += (_, _) =>
+        {
+            copy.IsEnabled = Messages.CanCopy;
+            selectAll.IsEnabled = Messages.CanSelectAll;
+            pageSetup.IsEnabled = printItem.IsEnabled = canPrint();
+        };
+        Messages.ContextMenu = messageMenu;
+    }
+
+    private bool HasActivePrintSource() => Tabs.SelectedItem == MessagesTab ||
+        (Tabs.SelectedItem == ResultsTab && (Destination == ResultDestination.Text || _gridList.Count > 0));
+
+    private QueryPrintSource? ActivePrintSource()
+    {
+        if (Tabs.SelectedItem == MessagesTab)
+            return new QueryPrintSource(MessagesText);
+        if (Tabs.SelectedItem != ResultsTab)
+            return null;
+        if (Destination == ResultDestination.Text)
+            return new QueryPrintSource(ResultsText);
+        return (_lastFocusedGrid ?? _gridList.FirstOrDefault())?.CreatePrintSource();
+    }
+
+    private MenuItem ContextItem(string key, Func<Task> action)
+    {
+        var item = new MenuItem { Name = key };
+        item.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, key));
+        item.Click += async (_, _) => await action();
+        return item;
+    }
+
     /// <summary>Clears the previous run's output and prepares the Results tab for
     /// <paramref name="destination"/> (QE-006 §7 Clearing). Grid stores are deleted.</summary>
     public void Clear(ResultDestination destination)
@@ -291,6 +343,8 @@ internal sealed class ResultsPane : DockPanel
             _settings, _gridZoomPercent);
         if (ExportGrid is { } export && CanExportGrid is { } canExport)
             grid.RegisterExport(export, canExport);
+        if (_print is { } print && _pageSetup is { } setup && _canPrint is { } canPrint)
+            grid.RegisterPrinting(print, setup, canPrint);
         grid.LinkActivated += (_, request) => LinkActivated?.Invoke(this, request);
         grid.SelectionChanged += (_, _) =>
         {
@@ -606,7 +660,11 @@ internal sealed class ResultsPane : DockPanel
         find.IsEnabled = false;
 
         var print = CreateItem("Print", "Print");
-        print.IsEnabled = false;
+        print.Click += async (_, _) =>
+        {
+            if (_print is { } show)
+                await show(() => new QueryPrintSource(ResultsText));
+        };
 
         var menu = new ContextMenu
         {
@@ -628,6 +686,7 @@ internal sealed class ResultsPane : DockPanel
             copy.IsEnabled = TextView.CanCopy;
             selectAll.IsEnabled = TextView.CanSelectAll;
             saveResultsAs.IsEnabled = ResultsText.Length > 0;
+            print.IsEnabled = _canPrint?.Invoke() == true;
         }
 
         menu.Opening += (_, _) => SyncEnabled();

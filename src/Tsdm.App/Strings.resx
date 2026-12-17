@@ -618,6 +618,22 @@
     <value>Connection Security</value>
     <comment>Group heading above encryption and certificate controls on the Login tab.</comment>
   </data>
+  <data name="ConnectionBrowseServer" xml:space="preserve">
+    <value>&lt;Browse server...&gt;</value>
+    <comment>Special entry in the editable Connect to database drop-down.</comment>
+  </data>
+  <data name="ConnectionBrowseDatabaseTitle" xml:space="preserve">
+    <value>Browse Server for Database</value>
+    <comment>Title of the database browsing confirmation and picker.</comment>
+  </data>
+  <data name="ConnectionBrowseDatabaseConfirm" xml:space="preserve">
+    <value>Connect to {0} to browse its databases?</value>
+    <comment>Confirmation shown before opening the temporary connection. {0} is the server name.</comment>
+  </data>
+  <data name="ConnectionBrowseDatabaseEmpty" xml:space="preserve">
+    <value>No databases are visible to this login.</value>
+    <comment>Shown in the database picker when the server catalog returned no rows.</comment>
+  </data>
   <data name="ConnectionDatabasePrompt" xml:space="preserve">
     <value>Type or select the name of the database for the connection.</value>
     <comment>Prompt above the Connect to database field on the Connection Properties tab.</comment>
@@ -717,6 +733,10 @@
   <data name="ConnectionEnableSecureEnclaves" xml:space="preserve">
     <value>Enable secure enclaves</value>
     <comment>Check box enabling secure enclaves on the Always Encrypted tab.</comment>
+  </data>
+  <data name="ConnectionAlwaysEncryptedLearnMore" xml:space="preserve">
+    <value>Learn More</value>
+    <comment>Opens the driver documentation for Always Encrypted and secure enclaves.</comment>
   </data>
   <data name="ConnectionGroupEnclaveAttestation" xml:space="preserve">
     <value>Enclave attestation</value>
@@ -1826,6 +1846,22 @@
     <value>Presenter Mode</value>
     <comment>Main menu label.</comment>
   </data>
+  <data name="FeatureSearchButton" xml:space="preserve">
+    <value>Search ▾</value>
+    <comment>Menu-bar button that opens feature search.</comment>
+  </data>
+  <data name="FeatureSearchLabel" xml:space="preserve">
+    <value>Search commands and settings</value>
+    <comment>Accessible name and prompt for the feature search input.</comment>
+  </data>
+  <data name="FeatureSearchResults" xml:space="preserve">
+    <value>Feature search results</value>
+    <comment>Accessible name of the feature search results list.</comment>
+  </data>
+  <data name="FeatureSearchEmpty" xml:space="preserve">
+    <value>No matching commands or settings.</value>
+    <comment>Message shown when feature search finds no commands or settings.</comment>
+  </data>
   <data name="PresenterMode" xml:space="preserve">
     <value>Toggle Presenter Mode</value>
     <comment>Main menu label.</comment>
@@ -1833,6 +1869,10 @@
   <data name="PresenterSettings" xml:space="preserve">
     <value>Edit Presenter Mode Settings</value>
     <comment>Main menu label.</comment>
+  </data>
+  <data name="PresenterSettingsFileError" xml:space="preserve">
+    <value>TSDM could not read or write the presenter mode settings file.</value>
+    <comment>Error dialog summary when the presenter mode settings file cannot be read or saved.</comment>
   </data>
   <data name="ResetPresenterFonts" xml:space="preserve">
     <value>Restore Default Font Settings</value>
@@ -2205,6 +2245,54 @@
   <data name="ManageWindowLayouts" xml:space="preserve">
     <value>Manage Window Layouts</value>
     <comment>Main menu label.</comment>
+  </data>
+  <data name="WindowLayoutName" xml:space="preserve">
+    <value>Layout name</value>
+    <comment>Label for the name field when saving or renaming a window layout.</comment>
+  </data>
+  <data name="WindowLayoutNameRequired" xml:space="preserve">
+    <value>Enter a layout name.</value>
+    <comment>Validation message when the window layout name is blank.</comment>
+  </data>
+  <data name="WindowLayoutNameDuplicate" xml:space="preserve">
+    <value>A layout with that name already exists.</value>
+    <comment>Validation message when a saved layout already uses the name.</comment>
+  </data>
+  <data name="NamedLayoutSave" xml:space="preserve">
+    <value>Save</value>
+    <comment>Button that saves the named window layout.</comment>
+  </data>
+  <data name="NamedLayoutRename" xml:space="preserve">
+    <value>Rename</value>
+    <comment>Button that renames the selected window layout.</comment>
+  </data>
+  <data name="NamedLayoutMoveUp" xml:space="preserve">
+    <value>Move Up</value>
+    <comment>Button that moves the selected layout earlier in the Apply Window Layout menu.</comment>
+  </data>
+  <data name="NamedLayoutMoveDown" xml:space="preserve">
+    <value>Move Down</value>
+    <comment>Button that moves the selected layout later in the Apply Window Layout menu.</comment>
+  </data>
+  <data name="NamedLayoutReadError" xml:space="preserve">
+    <value>TSDM could not read the saved window layouts.</value>
+    <comment>Error shown when the saved window layouts cannot be loaded.</comment>
+  </data>
+  <data name="NamedLayoutWriteError" xml:space="preserve">
+    <value>TSDM could not save the window layouts.</value>
+    <comment>Error shown when changes to saved window layouts cannot be written.</comment>
+  </data>
+  <data name="NamedLayoutConcurrentChange" xml:space="preserve">
+    <value>The saved layouts changed. Reopen this dialog and try again.</value>
+    <comment>Error shown when layouts change on disk while the manager is open.</comment>
+  </data>
+  <data name="NamedLayoutApplyError" xml:space="preserve">
+    <value>TSDM could not apply the selected window layout.</value>
+    <comment>Error shown when restoring the selected window layout fails.</comment>
+  </data>
+  <data name="NamedLayoutApplyConfirm" xml:space="preserve">
+    <value>Apply the “{0}” window layout?</value>
+    <comment>Confirmation before applying a saved window layout. {0} is the user-supplied layout name.</comment>
   </data>
   <data name="ResetWindowLayout" xml:space="preserve">
     <value>Reset Window Layout</value>
@@ -12056,5 +12144,121 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
   <data name="TableDesignerChangeScriptAuto" xml:space="preserve">
     <value>Automatically generate change script on every save</value>
     <comment>Check box in the Table Designer script preview.</comment>
+  </data>
+  <data name="GridPageSetupMenuAction" xml:space="preserve">
+    <value>Page Set_up...</value>
+    <comment>Grid context-menu access key.</comment>
+  </data>
+  <data name="GridPrintMenuAction" xml:space="preserve">
+    <value>_Print...</value>
+    <comment>Grid context-menu access key.</comment>
+  </data>
+  <data name="PrintPageSetupTitle" xml:space="preserve">
+    <value>Page Setup</value>
+    <comment>Title of the query page setup dialog.</comment>
+  </data>
+  <data name="PrintTitle" xml:space="preserve">
+    <value>Print</value>
+    <comment>Title of the query print dialog.</comment>
+  </data>
+  <data name="PrintA4" xml:space="preserve">
+    <value>A4</value>
+    <comment>ISO A4 paper size.</comment>
+  </data>
+  <data name="PrintLetter" xml:space="preserve">
+    <value>Letter</value>
+    <comment>US Letter paper size.</comment>
+  </data>
+  <data name="PrintPortrait" xml:space="preserve">
+    <value>Portrait</value>
+    <comment>Vertical paper orientation.</comment>
+  </data>
+  <data name="PrintLandscape" xml:space="preserve">
+    <value>Landscape</value>
+    <comment>Horizontal paper orientation.</comment>
+  </data>
+  <data name="PrintSavePdf" xml:space="preserve">
+    <value>Save as PDF</value>
+    <comment>Print destination and title of the PDF save picker.</comment>
+  </data>
+  <data name="PrintPdfFileType" xml:space="preserve">
+    <value>PDF document</value>
+    <comment>Type of file created by print to PDF.</comment>
+  </data>
+  <data name="PrintIncludeLineNumbers" xml:space="preserve">
+    <value>Include line numbers</value>
+    <comment>Print option for a SQL editor.</comment>
+  </data>
+  <data name="PrintContinue" xml:space="preserve">
+    <value>Continue</value>
+    <comment>Button confirming print options and destination.</comment>
+  </data>
+  <data name="PrintDestination" xml:space="preserve">
+    <value>Destination</value>
+    <comment>Label for the PDF or printer destination field.</comment>
+  </data>
+  <data name="PrintPaper" xml:space="preserve">
+    <value>Paper size</value>
+    <comment>Label for the print paper size field.</comment>
+  </data>
+  <data name="PrintOrientation" xml:space="preserve">
+    <value>Orientation</value>
+    <comment>Label for the print orientation field.</comment>
+  </data>
+  <data name="PrintMargin" xml:space="preserve">
+    <value>Margins (pt)</value>
+    <comment>Label for the page margins in typographic points.</comment>
+  </data>
+  <data name="PrintFailed" xml:space="preserve">
+    <value>The document could not be printed.</value>
+    <comment>Shown before technical details when printing fails.</comment>
+  </data>
+  <data name="EditRowsNewRow" xml:space="preserve">
+    <value>Go to new row</value>
+    <comment>Accessible name of the new-row grid navigation button.</comment>
+  </data>
+  <data name="EditRowsDeleteTitle" xml:space="preserve">
+    <value>Delete Rows</value>
+    <comment>Title of the edit grid row deletion confirmation.</comment>
+  </data>
+  <data name="EditRowsDeleteConfirm" xml:space="preserve">
+    <value>Permanently delete the selected rows ({0})?</value>
+    <comment>Delete confirmation. {0} is the number of selected rows.</comment>
+  </data>
+  <data name="EditRowsDeleteFailed" xml:space="preserve">
+    <value>No rows were deleted.</value>
+    <comment>Heading for a failed transaction deleting selected grid rows.</comment>
+  </data>
+  <data name="EditRowsRowFailure" xml:space="preserve">
+    <value>Row {0}: {1}</value>
+    <comment>Failure detail. {0} is the displayed or pasted row number and {1} is the error.</comment>
+  </data>
+  <data name="EditRowsStaleRow" xml:space="preserve">
+    <value>The clipboard row was skipped because the server row changed or was deleted.</value>
+    <comment>Paste summary detail for an unresolved row conflict.</comment>
+  </data>
+  <data name="EditRowsPasteConflictMessage" xml:space="preserve">
+    <value>The server row for clipboard row {0} changed or was deleted. Overwrite retries this row. Refresh shows the current server data. Keep Editing skips this clipboard row.</value>
+    <comment>Conflict prompt for a paste. {0} is the one-based clipboard row number.</comment>
+  </data>
+  <data name="EditRowsDeleteConflictMessage" xml:space="preserve">
+    <value>Grid row {0} changed or was deleted on the server. Overwrite retries the entire selection, including the changed row. Refresh shows the current server data. Keep Editing cancels the deletion.</value>
+    <comment>Conflict prompt for a delete. {0} is the one-based grid row number.</comment>
+  </data>
+  <data name="EditRowsPasteTargetChanged" xml:space="preserve">
+    <value>The paste destination changed after saving your edit. Select the destination and paste again.</value>
+    <comment>Shown when the grid changed while the pending edit was being committed.</comment>
+  </data>
+  <data name="EditRowsPasteFailed" xml:space="preserve">
+    <value>Some clipboard rows could not be saved.</value>
+    <comment>Heading for the list of clipboard rows that failed to commit.</comment>
+  </data>
+  <data name="EditRowsPasteMalformed" xml:space="preserve">
+    <value>Invalid quoted clipboard data.</value>
+    <comment>A spreadsheet row has invalid field quoting.</comment>
+  </data>
+  <data name="EditRowsPasteOutsideGrid" xml:space="preserve">
+    <value>There is no corresponding row in the grid.</value>
+    <comment>A paste into existing records extends past the end of the loaded rows.</comment>
   </data>
 </root>

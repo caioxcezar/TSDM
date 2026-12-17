@@ -187,7 +187,7 @@ public sealed class OptionsCatalogTests : IDisposable
                 SettingsStore.AutoSelectMostRecentConnection.Key
             ],
             connection.Settings.Select(s => s.Key).ToArray());
-        Assert.Equal(ConnectionExperienceOption.Classic, store.Get(SettingsStore.ConnectionExperience));
+        Assert.Equal(ConnectionExperienceOption.Modern, store.Get(SettingsStore.ConnectionExperience));
         Assert.Equal(ConnectionDialogLayoutOption.Vertical, store.Get(SettingsStore.ConnectionDialogLayout));
         Assert.True(store.Get(SettingsStore.AutoSelectMostRecentConnection));
 
@@ -232,6 +232,9 @@ public sealed class OptionsCatalogTests : IDisposable
         var connection = OptionsCatalog.FindCategory(root, OptionsCatalog.ConnectionDialogId)!;
         Assert.NotNull(connection);
         var layout = connection.Settings.Single(s => s.Key == SettingsStore.ConnectionDialogLayout.Key);
+        Assert.True(layout.IsEnabled(store));
+
+        store.Set(SettingsStore.ConnectionExperience, ConnectionExperienceOption.Classic);
         Assert.False(layout.IsEnabled(store));
 
         store.Set(SettingsStore.ConnectionExperience, ConnectionExperienceOption.Modern);

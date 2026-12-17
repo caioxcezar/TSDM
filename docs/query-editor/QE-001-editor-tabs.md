@@ -209,7 +209,10 @@ results.
 
 ### Printing
 Ctrl+P prints the editor text when the editor has focus, or the active results tab when the
-results pane has focus (documented). Uses the Printer font settings.
+results pane has focus (documented). Uses the Printer font settings. The Print dialog includes
+an unchecked `Include line numbers` option for editor text. On Linux, the dialog lists CUPS
+queues when the CUPS client tools are available and also offers Save as PDF. Page Setup
+controls paper size, orientation and margins for the current window.
 
 ## 8. Keyboard shortcuts
 Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+F4, Ctrl+P, Ctrl+R (toggle results pane), F6 /

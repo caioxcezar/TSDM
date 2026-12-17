@@ -853,7 +853,7 @@ public sealed class ResultGridTests : IDisposable
 
             var menu = Assert.IsType<ContextMenu>(surface.ContextMenu);
             var names = menu.Items.OfType<MenuItem>().Select(item => item.Name ?? string.Empty).ToArray();
-            Assert.Equal(["GridCopy", "GridCopyWithHeaders", "GridSelectAll", "GridSaveResultsAs"], names);
+            Assert.Equal(["GridCopy", "GridCopyWithHeaders", "GridSelectAll", "GridSaveResultsAs", "GridPageSetup", "GridPrint"], names);
 
             if (Environment.GetEnvironmentVariable("TSDM_CAPTURE_R06_SCREENSHOTS") is { Length: > 0 } directory)
             {

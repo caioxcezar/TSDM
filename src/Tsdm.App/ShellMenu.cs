@@ -50,6 +50,8 @@ internal sealed partial class ShellMenu : Border
     private readonly Separator _recentSeparator;
     private readonly MenuItem _editorAppearanceMenu;
     private readonly MenuItem _windowMenu;
+    private readonly MenuItem _applyWindowLayout;
+    private readonly MenuItem _noSavedLayouts;
     private readonly Control[] _windowPaneItems;
     private readonly MenuItem _restoreClosedTab;
     private readonly MenuItem _pinTab;
@@ -199,10 +201,10 @@ internal sealed partial class ShellMenu : Border
                 Action("SurroundWith"),
                 Action("InsertSnippet")),
             Branch("MultipleCaretsMenu",
-                Action("NextCaret"),
-                Action("AllCarets"),
-                Action("RemoveCaret"),
-                Action("MoveCaret"),
+                Action("NextCaret", "Shift+Alt+OemPeriod"),
+                Action("AllCarets", "Shift+Alt+OemSemicolon"),
+                Action("RemoveCaret", "Shift+Alt+OemComma"),
+                Action("MoveCaret", "Shift+Alt+OemQuestion"),
                 Action("RotateCaretDown"),
                 Action("RotateCaretUp")));
         var viewMenu = Branch("ViewMenu",
@@ -299,6 +301,8 @@ internal sealed partial class ShellMenu : Border
         foreach (var item in _windowPaneItems)
             item.IsVisible = false;
         _restoreClosedTab = new MenuItem { Name = "RestoreClosedTab", Command = commands["RestoreClosedTab"] };
+        _noSavedLayouts = Action("NoSavedLayouts");
+        _applyWindowLayout = Branch("ApplyWindowLayoutMenu", _noSavedLayouts);
         var windowMenu = Branch("WindowMenu",
             nextPane,
             previousPane,
@@ -314,8 +318,7 @@ internal sealed partial class ShellMenu : Border
             pinTab,
             new Separator(),
             Action("SaveWindowLayout"),
-            Branch("ApplyWindowLayoutMenu",
-                Action("NoSavedLayouts")),
+            _applyWindowLayout,
             Action("ManageWindowLayouts"),
             Action("ResetWindowLayout"),
             new Separator(),
@@ -373,11 +376,18 @@ internal sealed partial class ShellMenu : Border
             if (e.PropertyName == "Item[]")
                 ApplyMenuBarCasing();
         };
-        Child = new Menu
+        var menu = new Menu
         {
             Classes = { "shell" },
             Items = { fileMenu, editMenu, viewMenu, queryMenu, tableDesignerMenu, toolsMenu, windowMenu, helpMenu }
         };
+        var search = new FeatureSearch(language, SearchEntries)
+        {
+            Margin = new Thickness(8, 0),
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
+        };
+        DockPanel.SetDock(menu, Avalonia.Controls.Dock.Left);
+        Child = new DockPanel { LastChildFill = false, Children = { menu, search } };
         SetRecentFiles([]);
         SyncShortcuts();
         if (_keyMap != null)
@@ -446,12 +456,69 @@ internal sealed partial class ShellMenu : Border
                 item.Bind(MenuItem.HeaderProperty, LocExtension.Bind(language, key));
             var fallback = gesture == null ? null : KeyGesture.Parse(gesture);
             item.InputGesture = fallback;
-            _shortcutItems.Add((item, key, fallback));
+            // SH-002 keeps Ctrl+P active without displaying it in the File menu.
+            if (key != "Print")
+                _shortcutItems.Add((item, key, fallback));
             if (TryCreateQueryIcon(key) is { } icon)
                 item.Icon = icon;
             else
                 item.Icon = TableDesignerToolbar.CreateIcon(key);
             return item;
+        }
+    }
+
+    internal Action RestoreSearchFocus { get; set; } = () => { };
+    internal Action<string> OpenSetting { get; set; } = _ => { };
+
+    private IEnumerable<FeatureSearchEntry> SearchEntries()
+    {
+        foreach (var (item, _) in _topLevelMenus)
+        {
+            foreach (var entry in MenuEntries(item, string.Empty))
+                yield return entry;
+        }
+
+        foreach (var entry in SettingsEntries(OptionsCatalog.BuildDefault(), _language["Options"].TrimEnd('.')))
+            yield return entry;
+    }
+
+    private IEnumerable<FeatureSearchEntry> MenuEntries(MenuItem item, string path)
+    {
+        if (!item.IsVisible || item.Header is not string header)
+            yield break;
+        var label = header.Replace("__", "\0", StringComparison.Ordinal)
+            .Replace("_", "", StringComparison.Ordinal).Replace('\0', '_');
+        if (item.Command is { } command && item.IsEnabled && command.CanExecute(item.CommandParameter))
+        {
+            yield return new FeatureSearchEntry(label, path, () =>
+            {
+                RestoreSearchFocus();
+                if (command.CanExecute(item.CommandParameter))
+                    command.Execute(item.CommandParameter);
+            });
+        }
+
+        var childPath = string.IsNullOrEmpty(path) ? label : $"{path} ▸ {label}";
+        foreach (var child in item.Items.OfType<MenuItem>())
+        {
+            foreach (var entry in MenuEntries(child, childPath))
+                yield return entry;
+        }
+    }
+
+    private IEnumerable<FeatureSearchEntry> SettingsEntries(OptionsCategory category, string path)
+    {
+        var categoryPath = category.Id == OptionsCatalog.AllSettingsId
+            ? path : $"{path} ▸ {_language[category.TitleKey]}";
+        foreach (var setting in category.Settings)
+        {
+            var label = _language[setting.LabelKey];
+            yield return new FeatureSearchEntry(label, categoryPath, () => OpenSetting(label));
+        }
+        foreach (var child in category.Children)
+        {
+            foreach (var entry in SettingsEntries(child, categoryPath))
+                yield return entry;
         }
     }
 
@@ -561,6 +628,22 @@ internal sealed partial class ShellMenu : Border
             ? _language["SaveDocumentAs"] : _language.Format("SaveDocumentAsNamed", EscapeAccessKey(documentName));
         SyncQueryState();
         SyncWindowDocuments();
+    }
+
+    internal void SetSavedWindowLayouts(IEnumerable<NamedWindowLayout> layouts)
+    {
+        _applyWindowLayout.Items.Clear();
+        foreach (var layout in layouts)
+        {
+            _applyWindowLayout.Items.Add(new MenuItem
+            {
+                Header = EscapeAccessKey(layout.Name),
+                Command = _commands["ApplySavedWindowLayout"],
+                CommandParameter = layout.Name
+            });
+        }
+        if (_applyWindowLayout.Items.Count == 0)
+            _applyWindowLayout.Items.Add(_noSavedLayouts);
     }
 
     /// <summary>Open documents listed above Window ▸ Windows... (SH-002 §6).</summary>

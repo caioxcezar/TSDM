@@ -715,14 +715,15 @@ public class ModernConnectDialogTests
     }
 
     [AvaloniaFact]
-    public async Task P2017_01_ModernSettingOpensModernDialogForEveryConnectCommand()
+    public async Task P2017_01_DefaultSettingOpensModernDialogForEveryConnectCommand()
     {
         using var temp = new TemporaryState();
         var settings = temp.OpenSettings();
-        settings.Set(SettingsStore.ConnectionExperience, ConnectionExperienceOption.Modern);
+        Assert.Equal(ConnectionExperienceOption.Modern, settings.Get(SettingsStore.ConnectionExperience));
         var window = new MainWindow(settings: settings, history: temp.OpenHistory())
         {
-            OpenDisconnectedNewQuery = false
+            OpenDisconnectedNewQuery = false,
+            ConnectionExperienceOverride = null
         };
         window.Show();
         try

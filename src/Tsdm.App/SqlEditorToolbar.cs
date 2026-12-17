@@ -203,13 +203,19 @@ internal sealed class SqlEditorToolbar : Border
     }
 
     /// <summary>Restores automatic visibility and default placement (Window ▸ Reset Window Layout).</summary>
-    internal void ResetLayout()
+    internal void ResetLayout() => ApplyLayout(null, null);
+
+    internal ToolbarPlacement Placement => new(_secondRow, _offset);
+
+    internal bool? VisibilityOverride => _visibility.ManualOverride;
+
+    internal void ApplyLayout(ToolbarPlacement? placement, bool? visibilityOverride)
     {
-        _secondRow = false;
-        _offset = 0;
-        ApplyVisibility(_visibility.Reset());
+        _secondRow = placement?.SecondRow ?? false;
+        _offset = placement?.Offset is { } offset && double.IsFinite(offset) ? Math.Max(0, offset) : 0;
+        ApplyVisibility(_visibility.Restore(visibilityOverride));
         ApplyPlacement();
-        Save(SettingsStore.SqlEditorToolbarPlacement, null);
+        Save(SettingsStore.SqlEditorToolbarPlacement, placement);
     }
 
     private void OnDocumentStateChanged(object? sender, EventArgs e)
