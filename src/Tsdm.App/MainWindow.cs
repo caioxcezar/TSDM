@@ -279,6 +279,7 @@ public sealed class MainWindow : Window
         var title = OperatingSystem.IsLinux() && GetEffectiveUserId() == 0 ? "AdministratorTitle" : "ProductName";
         Title = language[title];
         Classes.Add("mainShell");
+        Icon = AppIcon.CreateWindowIcon();
 
         AvaloniaObject? activeDocument = null;
         QueryDocument? activeQuery = null;

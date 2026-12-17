@@ -34,7 +34,9 @@ public partial class QueryDocumentTests
             Assert.True(window.ExtendClientAreaToDecorationsHint);
             Assert.Equal(WindowDecorations.BorderOnly, window.WindowDecorations);
             Assert.Single(titleBar.GetVisualDescendants().OfType<ShellMenu>());
-            Assert.Single(titleBar.GetVisualDescendants().OfType<Path>(), path => path.Classes.Contains("titleBarMark"));
+            var icon = Assert.Single(titleBar.GetVisualDescendants().OfType<Image>(), image => image.Name == "PART_TitleBarIcon");
+            Assert.NotNull(icon.Source);
+            Assert.NotNull(window.Icon);
 
             var buttons = new[] { titleBar.MinimizeButton!, titleBar.MaximizeButton!, titleBar.CloseButton! };
             Assert.Equal(["Minimize", "Maximize", "Close"], buttons.Select(AutomationProperties.GetName));

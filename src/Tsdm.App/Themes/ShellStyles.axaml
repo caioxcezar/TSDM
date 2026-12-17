@@ -241,12 +241,6 @@
   <Style Selector="Border.titleBar Border.menuBar">
     <Setter Property="BorderThickness" Value="0" />
   </Style>
-  <Style Selector="Border.titleBar Path.titleBarMark">
-    <Setter Property="Stroke" Value="{DynamicResource AccentBrush}" />
-    <Setter Property="StrokeThickness" Value="1.3" />
-    <Setter Property="StrokeLineCap" Value="Round" />
-    <Setter Property="StrokeJoin" Value="Round" />
-  </Style>
   <Style Selector="Border.titleBar TextBlock.titleBarText">
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     <Setter Property="FontSize" Value="{DynamicResource UiFontSize}" />

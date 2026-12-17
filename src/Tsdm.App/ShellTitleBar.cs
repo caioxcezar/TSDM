@@ -25,9 +25,6 @@ internal sealed class ShellTitleBar : Border
     private static readonly Geometry MaximizeGeometry = Geometry.Parse("M0.5,0.5 H9.5 V9.5 H0.5 Z");
     private static readonly Geometry RestoreGeometry = Geometry.Parse("M0.5,2.5 H7.5 V9.5 H0.5 Z M2.5,2.5 V0.5 H9.5 V7.5 H7.5");
     private static readonly Geometry CloseGeometry = Geometry.Parse("M0,0 L10,10 M10,0 L0,10");
-    // TSDM mark: a database cylinder with a prompt chevron.
-    private static readonly Geometry MarkGeometry = Geometry.Parse(
-        "M2,3.5 C2,1.5 14,1.5 14,3.5 C14,5.5 2,5.5 2,3.5 Z M2,3.5 V12.5 C2,14.5 14,14.5 14,12.5 V3.5 M5,8 L7.5,10 L5,12 M8.5,12 H11");
 
     private readonly Window _window;
     private readonly Action _requestClose;
@@ -49,16 +46,17 @@ internal sealed class ShellTitleBar : Border
             return;
         }
 
-        var mark = new Path
+        var mark = new Image
         {
-            Data = MarkGeometry,
+            Name = "PART_TitleBarIcon",
+            Source = AppIcon.Load(32),
             Width = 16,
             Height = 16,
-            Stretch = Stretch.None,
             Margin = new Thickness(8, 0, 4, 0),
-            VerticalAlignment = VerticalAlignment.Center
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false
         };
-        mark.Classes.Add("titleBarMark");
+        RenderOptions.SetBitmapInterpolationMode(mark, Avalonia.Media.Imaging.BitmapInterpolationMode.HighQuality);
 
         var title = new TextBlock
         {

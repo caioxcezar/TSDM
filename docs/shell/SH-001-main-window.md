@@ -42,7 +42,8 @@ Layout below follows version 22 screenshots (`research/screenshots/ssms.png`,
 
 Regions, top to bottom:
 
-1. **Title bar.** TSDM draws it (S-39): one row with the TSDM mark, the menu bar (SH-002), the
+1. **Title bar.** TSDM draws it (S-39): one row with the TSDM icon (a database with a run
+   arrow, also the window icon), the menu bar (SH-002), the
    window title centered in the remaining space (trimmed with an ellipsis) and the Minimize,
    Maximize/Restore Down and Close caption buttons at the right edge, 46 px wide each. The free
    space around the title moves the window when dragged, and a double-click toggles maximized.
