@@ -152,8 +152,9 @@ public static partial class TableDesignerScript
     {
         ArgumentNullException.ThrowIfNull(model);
         var batches = new List<string> { CreateTable(model) };
-        if (AddPrimaryKey(model) is { } primaryKey)
+        if (!model.HasEditedPrimaryKey && AddPrimaryKey(model) is { } primaryKey)
             batches.Add(primaryKey);
+        AddEditedIndexesAndChecks(model, batches);
         foreach (var column in model.DefinedColumns)
         {
             if (column.ColumnName.Length > 0 && column.Description.Length > 0)

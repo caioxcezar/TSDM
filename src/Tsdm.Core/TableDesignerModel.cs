@@ -613,6 +613,7 @@ public sealed partial class TableDesignerModel : INotifyPropertyChanged
     {
         if (ActiveRowIsPrimaryKey)
         {
+            ClearDraftPrimaryKey();
             foreach (var row in DefinedColumns)
                 row.IsPrimaryKey = false;
             IsModified = true;
@@ -624,6 +625,7 @@ public sealed partial class TableDesignerModel : INotifyPropertyChanged
         if (candidates.Count == 0)
             return false;
 
+        ClearDraftPrimaryKey();
         foreach (var row in DefinedColumns)
         {
             var inKey = candidates.Contains(row);
@@ -654,6 +656,7 @@ public sealed partial class TableDesignerModel : INotifyPropertyChanged
         Baseline.AcceptChanges(defaultConstraints);
         AcceptRelationshipChanges();
         IsNewTable = false;
+        AcceptIndexAndCheckChanges();
         IsModified = false;
     }
 

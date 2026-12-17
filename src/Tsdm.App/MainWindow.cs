@@ -714,6 +714,9 @@ public sealed class MainWindow : Window
                 ObjectExplorerContextMenuBuilder.NewQueryCommandName,
                 () => _ = OpenNewQueryFromExplorerAsync(),
                 () => Explorer.SelectedServer != null);
+            Commands.Global.Register(ObjectExplorerContextMenuBuilder.NewConstraintCommandName,
+                async () => await OpenExistingTableDesignerAsync(document => document.OpenDefinitionsAsync(openIndexes: false, addNewCheck: true)),
+                CanOpenExistingTableDesigner);
             Commands.Global.Register(
                 ObjectExplorerContextMenuBuilder.NewTableCommandName,
                 OpenNewTableDesignerFromExplorer,

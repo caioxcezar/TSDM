@@ -69,6 +69,7 @@ internal sealed partial class TableDesignerDocument
         _view.ValidationFailed += OnValidationFailed;
         RegisterRelationshipCommands(commands);
 
+        RegisterDefinitionCommands(commands);
         commands.Register("InsertColumn", () =>
         {
             _view.InsertColumnAtActiveRow();
@@ -212,6 +213,12 @@ internal sealed partial class TableDesignerDocument
         _refreshCommands();
         try
         {
+            if (_model.HasMissingIndexColumns)
+            {
+                await ShowErrorAsync(_language["DesignerIndexMissingColumn"], []);
+                return false;
+            }
+
             if (!_model.HasNamedColumns)
             {
                 await ShowErrorAsync(_language["TableDesignerNoColumns"], []);
