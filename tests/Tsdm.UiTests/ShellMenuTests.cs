@@ -537,6 +537,44 @@ public class ShellMenuTests
         Assert.Equal(Version.Parse(release).ToString(3), app.GetName().Version!.ToString(3));
     }
 
+    [AvaloniaFact]
+    public async Task F31_CaptureAboutScreenshotsWhenRequested()
+    {
+        var outputDir = Environment.GetEnvironmentVariable("TSDM_SCREENSHOT_DIR");
+        if (string.IsNullOrWhiteSpace(outputDir))
+            return;
+
+        Directory.CreateDirectory(outputDir);
+        var app = Avalonia.Application.Current!;
+        var originalTheme = app.RequestedThemeVariant;
+        try
+        {
+            foreach (var (variant, suffix) in new[] { (Avalonia.Styling.ThemeVariant.Light, "light"), (Avalonia.Styling.ThemeVariant.Dark, "dark") })
+            {
+                app.RequestedThemeVariant = variant;
+                var window = new MainWindow();
+                window.Show();
+                var menu = Assert.Single(window.GetVisualDescendants().OfType<Menu>());
+                Find(menu, "About").Command!.Execute(null);
+                var dialog = Assert.Single(window.OwnedWindows.OfType<AboutDialog>());
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                dialog.Measure(new Avalonia.Size(dialog.Width, double.PositiveInfinity));
+                var width = (int)Math.Ceiling(dialog.Width);
+                var height = (int)Math.Ceiling(dialog.DesiredSize.Height);
+                dialog.Arrange(new Avalonia.Rect(0, 0, width, height));
+                using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new Avalonia.PixelSize(width, height), new Avalonia.Vector(96, 96));
+                bitmap.Render(dialog);
+                bitmap.Save(Path.Combine(outputDir, $"F-31-about-{suffix}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+                dialog.Close();
+                window.Close();
+            }
+        }
+        finally
+        {
+            app.RequestedThemeVariant = originalTheme;
+        }
+    }
+
     private static string InformationalVersionOf(Assembly assembly) =>
         assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
 

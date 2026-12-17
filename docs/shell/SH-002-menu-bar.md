@@ -347,7 +347,7 @@ About... TSDM keeps:
 | 5 | Close Idle SQL Connections | | Closes every idle pooled connection of this TSDM process. Query editor connections are never pooled and are not affected. |
 | 6 | Clear Entra ID Token Cache | | Deletes cached Entra tokens. The reference keeps it enabled even with no cached token. |
 | --- | | | |
-| 7 | About TSDM... | | About box (D-ABOUT): product name, version, grid `Component Name | Version` with TSDM component versions, SQL client driver version, .NET runtime, operating system, and kernel release, caption `To copy component name and version information, click Copy Info.`, `Copy Info` button, `OK`. No vendor branding. |
+| 7 | About TSDM... | | About box (D-ABOUT): product name, version, grid `Component Name | Version` with the TSDM version (one row; TSDM's own projects share it, taken from the `vX.Y.Z` release tag), SQL client driver version, .NET runtime, operating system, and kernel release, caption `To copy component name and version information, click Copy Info.`, `Copy Info` button, `OK`. No vendor branding. |
 
 Dropped: What's New?, Send Feedback, Check for Updates, Roadmap, Check Service Status, Privacy.
 
