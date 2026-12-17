@@ -5,6 +5,8 @@ using Avalonia.Platform;
 namespace Tsdm.App;
 
 /// <summary>The TSDM application icon (S-39): window icon and title bar mark.</summary>
+/// <remarks>The PNGs are rendered from packaging/linux/org.tsdm.TSDM.svg, the launcher icon:
+/// <c>rsvg-convert -w N -h N org.tsdm.TSDM.svg -o tsdm-N.png</c>.</remarks>
 internal static class AppIcon
 {
     internal static readonly int[] Sizes = [16, 32, 48, 64, 128, 256];

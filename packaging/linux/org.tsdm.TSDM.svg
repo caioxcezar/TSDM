@@ -1,5 +1,74 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <rect x="8" y="8" width="112" height="112" rx="24" fill="#16324c"/>
-  <path d="m33 42 21 22-21 22m31 1h30" fill="none" stroke="#8fe8ce"
-        stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="30.5 32.5 196 196" width="256" height="256" role="img" aria-label="TSDM application icon">
+  <defs>
+    <linearGradient id="topCapGrad" x1="43" y1="57" x2="195" y2="95" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#58DAFC" />
+      <stop offset="100%" stop-color="#27BFF2" />
+    </linearGradient>
+    <linearGradient id="topSlabGrad" x1="43" y1="0" x2="195" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0E98E6" />
+      <stop offset="50%" stop-color="#0D84D6" />
+      <stop offset="100%" stop-color="#0B6FBE" />
+    </linearGradient>
+    <linearGradient id="midSlabGrad" x1="43" y1="0" x2="195" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1573D1" />
+      <stop offset="50%" stop-color="#1562C2" />
+      <stop offset="100%" stop-color="#114EA3" />
+    </linearGradient>
+    <linearGradient id="bottomSlabGrad" x1="43" y1="0" x2="195" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1B55BF" />
+      <stop offset="50%" stop-color="#1D44B0" />
+      <stop offset="100%" stop-color="#183696" />
+    </linearGradient>
+    <linearGradient id="groove1Grad" x1="43" y1="0" x2="195" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1154A6" />
+      <stop offset="100%" stop-color="#0C3F82" />
+    </linearGradient>
+    <linearGradient id="groove2Grad" x1="43" y1="0" x2="195" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#144091" />
+      <stop offset="100%" stop-color="#0F3070" />
+    </linearGradient>
+
+    <clipPath id="cylinderClip">
+      <path d="M 43 76 A 76 19 0 0 1 195 76 L 195 178 A 76 19 0 0 1 43 178 Z" />
+    </clipPath>
+    <clipPath id="midSlabClip">
+      <path d="M 43 114 A 76 19 0 0 0 195 114 L 195 140 A 76 19 0 0 1 43 140 Z" />
+    </clipPath>
+    <clipPath id="bottomSlabClip">
+      <path d="M 43 152 A 76 19 0 0 0 195 152 L 195 178 A 76 19 0 0 1 43 178 Z" />
+    </clipPath>
+    <clipPath id="playClip">
+      <path d="M 170.49 149.67 L 210.49 172.67 A 5 5 0 0 1 210.49 181.33 L 170.49 204.33 A 5 5 0 0 1 163 200 L 163 154 A 5 5 0 0 1 170.49 149.67 Z" />
+    </clipPath>
+  </defs>
+
+  
+  <path d="M 43 76 A 76 19 0 0 1 195 76 L 195 178 A 76 19 0 0 1 43 178 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="16" stroke-linejoin="round" />
+
+  
+  <g clip-path="url(#cylinderClip)">
+    
+    <rect x="42" y="138" width="154" height="36" fill="url(#groove2Grad)" />
+    <path d="M 43 152 A 76 19 0 0 0 195 152 L 195 178 A 76 19 0 0 1 43 178 Z" fill="url(#bottomSlabGrad)" />
+    <path d="M 43 152 A 76 19 0 0 0 195 152" fill="none" stroke="#52A8F2" stroke-width="6.5" clip-path="url(#bottomSlabClip)" />
+
+    
+    <rect x="42" y="100" width="154" height="36" fill="url(#groove1Grad)" />
+    <path d="M 43 114 A 76 19 0 0 0 195 114 L 195 140 A 76 19 0 0 1 43 140 Z" fill="url(#midSlabGrad)" />
+    <path d="M 43 114 A 76 19 0 0 0 195 114" fill="none" stroke="#52BDF8" stroke-width="6.5" clip-path="url(#midSlabClip)" />
+
+    
+    <path d="M 43 76 L 43 102 A 76 19 0 0 0 195 102 L 195 76 Z" fill="url(#topSlabGrad)" />
+    <path d="M 43 76 A 76 19 0 0 0 195 76" fill="none" stroke="#FFFFFF" stroke-width="8" />
+    <ellipse cx="119" cy="76" rx="76" ry="19" fill="url(#topCapGrad)" />
+  </g>
+
+  
+  <path d="M 170.49 149.67 L 210.49 172.67 A 5 5 0 0 1 210.49 181.33 L 170.49 204.33 A 5 5 0 0 1 163 200 L 163 154 A 5 5 0 0 1 170.49 149.67 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="16" stroke-linejoin="round" />
+
+  
+  <g clip-path="url(#playClip)">
+    <rect x="160" y="146" width="56" height="31.3" fill="#FBB93A" />
+    <rect x="160" y="177" width="56" height="31" fill="#E68424" />
+  </g>
 </svg>
