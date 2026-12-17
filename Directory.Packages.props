@@ -3,6 +3,8 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
+    <!-- F-31: product version from the release tag; see Directory.Build.props. -->
+    <GlobalPackageReference Include="MinVer" Version="8.0.0" />
     <PackageVersion Include="Dock.Avalonia" Version="12.1.5" />
     <PackageVersion Include="Dock.Model.Avalonia" Version="12.1.5" />
     <PackageVersion Include="Dock.Avalonia.Themes.Fluent" Version="12.1.5" />

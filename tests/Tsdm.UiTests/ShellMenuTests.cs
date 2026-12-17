@@ -177,20 +177,19 @@ public class ShellMenuTests
                 var copied = await dialog.Clipboard!.TryGetTextAsync();
                 Assert.NotNull(copied);
                 var rows = copied.Split(Environment.NewLine);
-                Assert.Equal(["TSDM", "TSDM Core", "TSDM Data", "SQL client driver", ".NET runtime", "Operating System", "Kernel"],
+                Assert.Equal(["TSDM", "SQL client driver", ".NET runtime", "Operating System", "Kernel"],
                     rows.Select(row => row.Split('\t')[0]));
-                foreach (var row in rows.Take(3))
-                    Assert.True(Version.TryParse(row.Split('\t')[1], out _));
+                Assert.Equal($"TSDM\t{InformationalVersionOf(typeof(MainWindow).Assembly)}", rows[0]);
+                Assert.Contains(InformationalVersionOf(typeof(MainWindow).Assembly), text);
 
                 var driver = typeof(Microsoft.Data.SqlClient.SqlConnection).Assembly;
-                var driverVersion = driver.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
-                Assert.Equal($"SQL client driver\t{driverVersion}", rows[3]);
-                Assert.Equal($".NET runtime\t{RuntimeInformation.FrameworkDescription}", rows[4]);
-                Assert.Equal($"Operating System\t{RuntimeInformation.OSDescription}", rows[5]);
+                Assert.Equal($"SQL client driver\t{InformationalVersionOf(driver)}", rows[1]);
+                Assert.Equal($".NET runtime\t{RuntimeInformation.FrameworkDescription}", rows[2]);
+                Assert.Equal($"Operating System\t{RuntimeInformation.OSDescription}", rows[3]);
                 var kernel = OperatingSystem.IsLinux() && File.Exists("/proc/sys/kernel/osrelease")
                     ? File.ReadAllText("/proc/sys/kernel/osrelease").Trim()
                     : Environment.OSVersion.Version.ToString();
-                Assert.Equal($"Kernel\t{kernel}", rows[6]);
+                Assert.Equal($"Kernel\t{kernel}", rows[4]);
                 foreach (var row in rows)
                 {
                     var cells = row.Split('\t');
@@ -521,6 +520,25 @@ public class ShellMenuTests
         factory.AddDockable(dock, document);
         factory.SetActiveDockable(document);
     }
+
+    [Fact]
+    public void F31_AboutProductVersionIsTheSharedTsdmReleaseVersion()
+    {
+        var app = typeof(MainWindow).Assembly;
+        Assert.Equal(InformationalVersionOf(app), AboutDialog.ProductVersion);
+
+        Assembly[] tsdm = [app, typeof(ConnectionProfile).Assembly, typeof(SqlConnections).Assembly,
+            typeof(Tsdm.Scripting.GenerateScriptsPlanner).Assembly];
+        Assert.All(tsdm, assembly => Assert.Equal(InformationalVersionOf(app), InformationalVersionOf(assembly)));
+        Assert.All(tsdm, assembly => Assert.Equal(app.GetName().Version, assembly.GetName().Version));
+
+        // AssemblyVersion carries the full X.Y.Z, not the SDK default 1.0.0 or MinVer's X.0.0.
+        var release = AboutDialog.ProductVersion.Split('-')[0];
+        Assert.Equal(Version.Parse(release).ToString(3), app.GetName().Version!.ToString(3));
+    }
+
+    private static string InformationalVersionOf(Assembly assembly) =>
+        assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
 
     private static MenuItem Find(ItemsControl menu, string name) =>
         Assert.Single(Items(menu), item => item.Name == name);

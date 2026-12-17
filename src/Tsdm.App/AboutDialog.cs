@@ -7,7 +7,6 @@ using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Microsoft.Data.SqlClient;
 using Tsdm.Core;
-using Tsdm.Data;
 
 namespace Tsdm.App;
 
@@ -26,9 +25,8 @@ internal sealed class AboutDialog : Window
 
         var components = new (string Name, string Version)[]
         {
-            (language["ProductName"], VersionOf(typeof(AboutDialog).Assembly)),
-            (language["AboutCore"], VersionOf(typeof(ConnectionProfile).Assembly)),
-            (language["AboutData"], VersionOf(typeof(SqlConnections).Assembly)),
+            // F-31: Tsdm.App, Tsdm.Core, Tsdm.Data and Tsdm.Scripting share one product version.
+            (language["ProductName"], ProductVersion),
             (language["AboutSqlClient"], PackageVersionOf(typeof(SqlConnection).Assembly)),
             (language["AboutDotNet"], RuntimeInformation.FrameworkDescription),
             (language["AboutOperatingSystem"], RuntimeInformation.OSDescription),
@@ -122,6 +120,9 @@ internal sealed class AboutDialog : Window
 
         return Environment.OSVersion.Version.ToString();
     }
+
+    /// <summary>The TSDM release version (from the vX.Y.Z tag), without the commit after '+'.</summary>
+    internal static string ProductVersion => PackageVersionOf(typeof(AboutDialog).Assembly);
 
     private static string PackageVersionOf(Assembly assembly) =>
         assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]

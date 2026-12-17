@@ -2534,14 +2534,6 @@
     <value>About TSDM</value>
     <comment>About dialog window title.</comment>
   </data>
-  <data name="AboutCore" xml:space="preserve">
-    <value>TSDM Core</value>
-    <comment>Name of the TSDM core component.</comment>
-  </data>
-  <data name="AboutData" xml:space="preserve">
-    <value>TSDM Data</value>
-    <comment>Name of the TSDM data component.</comment>
-  </data>
   <data name="AboutSqlClient" xml:space="preserve">
     <value>SQL client driver</value>
     <comment>Label for the installed SQL client driver version.</comment>
