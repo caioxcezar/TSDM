@@ -5,6 +5,7 @@ using Avalonia.Controls.Shapes;
 using Path = Avalonia.Controls.Shapes.Path;
 using Avalonia.Data;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 
@@ -94,6 +95,8 @@ internal sealed class ShellTitleBar : Border
         CloseButton = CaptionButton("PART_CloseButton", "TitleBarClose", CloseGeometry);
         CloseButton.Classes.Add("close");
         CloseButton.Click += (_, _) => _requestClose();
+        foreach (var button in new[] { MinimizeButton, MaximizeButton, CloseButton })
+            KeepFocusOnPointerClick(button);
 
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto,Auto,Auto") };
         if (showIconAndTitle)
@@ -160,6 +163,23 @@ internal sealed class ShellTitleBar : Border
             _window.BeginMoveDrag(e);
     }
 
+    /// <summary>A mouse click on a caption button hands focus back to the control that had it
+    /// (for example the editor); keyboard activation keeps focus on the button.</summary>
+    private static void KeepFocusOnPointerClick(Button button)
+    {
+        IInputElement? focusBeforePointer = null;
+        button.AddHandler(PointerPressedEvent, (_, _) =>
+            focusBeforePointer = TopLevel.GetTopLevel(button)?.FocusManager?.GetFocusedElement(),
+            RoutingStrategies.Tunnel);
+        button.Click += (_, _) =>
+        {
+            var previous = focusBeforePointer;
+            focusBeforePointer = null;
+            if (previous is InputElement { IsEffectivelyVisible: true } element && !ReferenceEquals(previous, button))
+                element.Focus();
+        };
+    }
+
     private ContextMenu CreateWindowMenu()
     {
         var restore = MenuItem("TitleBarMenuRestore", () => _window.WindowState = WindowState.Normal);
@@ -218,7 +238,8 @@ internal sealed class ShellTitleBar : Border
 
     private static Button CaptionButton(string name, string? tipKey, Path glyph)
     {
-        var button = new Button { Name = name, Content = glyph, Focusable = false };
+        // Focusable so keyboard users can Tab to the caption buttons and press Enter or Space.
+        var button = new Button { Name = name, Content = glyph };
         button.Classes.Add("captionButton");
         if (tipKey != null)
         {

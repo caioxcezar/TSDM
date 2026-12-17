@@ -992,7 +992,8 @@ public class ModernConnectDialogTests
         try
         {
             var dialog = new ModernConnectDialog(((DesktopApp)Application.Current!).Language,
-                (_, _, _, _) => Task.FromResult(false), history: temp.OpenHistory(), settings: temp.OpenSettings())
+                (_, _, _, _) => Task.FromResult(false), history: temp.OpenHistory(), settings: temp.OpenSettings(),
+                nativeTitleBar: false)
             {
                 RequestedThemeVariant = owner.RequestedThemeVariant
             };

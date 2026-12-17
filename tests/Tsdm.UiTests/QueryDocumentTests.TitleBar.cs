@@ -3,7 +3,9 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Path = Avalonia.Controls.Shapes.Path;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
@@ -137,6 +139,65 @@ public partial class QueryDocumentTests
             Assert.Equal(WindowState.Maximized, window.WindowState);
             items[0].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Assert.Equal(WindowState.Normal, window.WindowState);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void S39_CaptionButtonsAreKeyboardFocusableAndActivateWithEnterOrSpace()
+    {
+        var window = new MainWindow(nativeTitleBar: false);
+        window.Show();
+        try
+        {
+            Update(window);
+            var titleBar = window.TitleBar;
+            foreach (var button in new[] { titleBar.MinimizeButton!, titleBar.MaximizeButton!, titleBar.CloseButton! })
+                Assert.True(button.Focusable && button.IsTabStop, button.Name);
+
+            var maximize = titleBar.MaximizeButton!;
+            Assert.True(maximize.Focus(NavigationMethod.Tab));
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Update(window);
+            Assert.Equal(WindowState.Maximized, window.WindowState);
+            Assert.True(maximize.IsFocused);
+
+            window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            Update(window);
+            Assert.Equal(WindowState.Normal, window.WindowState);
+
+            Assert.True(titleBar.MinimizeButton!.Focus(NavigationMethod.Tab));
+            window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            Update(window);
+            Assert.Equal(WindowState.Minimized, window.WindowState);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void S39_MouseClickOnACaptionButtonKeepsTheEditorFocused()
+    {
+        var window = new MainWindow(nativeTitleBar: false) { OpenDisconnectedNewQuery = true };
+        window.Show();
+        try
+        {
+            OpenQuery(window, FindDock(window));
+            var editor = Assert.Single(window.GetVisualDescendants().OfType<SqlEditor>());
+            editor.TextArea.Focus();
+            Update(window);
+            Assert.True(editor.TextArea.IsKeyboardFocusWithin);
+
+            var maximize = window.TitleBar.MaximizeButton!;
+            var center = maximize.TranslatePoint(new Point(maximize.Bounds.Width / 2, maximize.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(center, MouseButton.Left);
+            window.MouseUp(center, MouseButton.Left);
+            Update(window);
+
+            Assert.Equal(WindowState.Maximized, window.WindowState);
+            Assert.True(editor.TextArea.IsKeyboardFocusWithin);
         }
         finally { window.Close(); }
     }

@@ -137,7 +137,8 @@ internal sealed class ModernConnectDialog : Window
         SettingsStore? settings = null,
         IKerberosTicketCache? kerberosTicketCache = null,
         ConnectionProfile? initialProfile = null,
-        Func<ConnectionProfile, string, string, CancellationToken, Task>? changePassword = null)
+        Func<ConnectionProfile, string, string, CancellationToken, Task>? changePassword = null,
+        bool? nativeTitleBar = null)
     {
         _language = language;
         _openConnection = openConnection;
@@ -600,7 +601,8 @@ internal sealed class ModernConnectDialog : Window
 
         // S-39: the heading row is the title bar, with Maximize and Close (D-CONNECT-HISTORY).
         TitleBar = new ShellTitleBar(this, heading,
-            ShellTitleBar.NativeTitleBarRequested(Environment.GetEnvironmentVariable), showIconAndTitle: false);
+            nativeTitleBar ?? ShellTitleBar.NativeTitleBarRequested(Environment.GetEnvironmentVariable),
+            showIconAndTitle: false);
         var root = new DockPanel();
         DockPanel.SetDock(TitleBar, DockSide.Top);
         DockPanel.SetDock(footer, DockSide.Bottom);
