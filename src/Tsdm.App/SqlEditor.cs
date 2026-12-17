@@ -144,6 +144,12 @@ internal sealed class SqlEditor : TextEditor
 
         ApplyOptions(EditorOptions.FromSettings(_settings));
         RefreshTypography();
+        AttachedToVisualTree += (_, _) => RefreshTypography();
+        ResourcesChanged += (_, _) =>
+        {
+            if (_presenterFont != PresenterTypography.EditorFont)
+                RefreshTypography();
+        };
         if (_settings != null)
             SubscribeToSettings(_settings, this);
         TextArea.TextEntering += BeginTyping;
@@ -690,10 +696,18 @@ internal sealed class SqlEditor : TextEditor
         }
     }
 
+    private PresenterFont? _presenterFont;
+
     internal void RefreshTypography()
     {
+        _presenterFont = PresenterTypography.EditorFont;
         var baseFontSize = EditorZoom.DefaultFontSizeDip;
-        if (_settings != null)
+        if (_presenterFont is { } presenting)
+        {
+            FontFamily = presenting.Family;
+            baseFontSize = presenting.Size;
+        }
+        else if (_settings != null)
         {
             var configuredPoints = FontsAndColorsCatalog.GetEffectiveFontSize(_settings, FontsAndColorsCatalog.TextEditor);
             baseFontSize = FontsAndColorsCatalog.PointsToDips(configuredPoints);
@@ -702,10 +716,12 @@ internal sealed class SqlEditor : TextEditor
             else
                 ClearValue(FontFamilyProperty);
         }
-        else if (Application.Current?.TryGetResource("EditorFontSize", ActualThemeVariant, out var resource) == true &&
-            resource is double configured && configured > 0)
+        else
         {
-            baseFontSize = configured;
+            ClearValue(FontFamilyProperty);
+            if (Application.Current?.TryGetResource("EditorFontSize", ActualThemeVariant, out var resource) == true &&
+                resource is double configured && configured > 0)
+                baseFontSize = configured;
         }
         FontSize = EditorZoom.ScaleFontSize(baseFontSize, ZoomPercent);
     }
