@@ -64,6 +64,11 @@ The script writes to `$XDG_DATA_HOME` (default `~/.local/share`) and refreshes
 the MIME and desktop databases. Choose TSDM as the default application in the
 file manager's Open With dialog.
 
+`org.tsdm.TSDM.svg` is the source of every TSDM icon. After changing it, run
+`packaging/generate-app-icons.sh` (needs `rsvg-convert` and `python3`) to regenerate the
+window and title-bar PNGs and `tsdm.ico`, the Windows executable icon, in
+`src/Tsdm.App/Assets/AppIcon/`.
+
 [appimagetool 1.9.1]: https://github.com/AppImage/appimagetool/releases/tag/1.9.1
 
 ## Verification
