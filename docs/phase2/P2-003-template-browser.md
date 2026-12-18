@@ -46,7 +46,7 @@ Parameter and Type read-only):
 | --- | --- |
 | Template tree | Folders and `.sql` templates. Double-click or Enter opens (documented). Drag a template into an open editor to insert its text at the drop point †. |
 | Recently used list | Last 10 opened templates; double-click opens. |
-| Parameter grid | One row per distinct placeholder, in order of first appearance. Value pre-filled with the placeholder's default. |
+| Parameter grid | One row per distinct placeholder name, in order of first appearance. Value pre-filled with the placeholder's default. Tokens sharing a name are one row; the first occurrence supplies Type and default †. |
 
 ## 6. Menus & context menus
 - Template: `Open` · `Edit` · `---` · `Cut` · `Copy` · `Delete` · `Rename`.
@@ -63,6 +63,9 @@ Parameter and Type read-only):
    active editor for `<parameter_name, data_type, default_value>` tokens (documented format),
    shows the dialog, and on OK replaces every occurrence of each token with its value. No
    tokens → message "No template parameters found." † Cancel changes nothing. One undo step.
+   A token sits on one line; the name and type have no comma, the default may (for example
+   `<Event_Type, , DROP_TABLE, ALTER_TABLE>`). Tokens inside string literals and comments are
+   replaced too, since templates put names and paths there.
 5. Templates shipped with TSDM are original files. The root is `SQL Server Templates` and the
    folders are named after object types, alphabetically. Version 22.12 has 47 folders (W-TEMPLATES,
    2026-11-19). TSDM ships the ones whose objects TSDM supports: Aggregate, Assembly, Audit, Azure

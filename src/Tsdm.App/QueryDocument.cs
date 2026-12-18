@@ -375,6 +375,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             _pane.ShowClientStatistics(_clientStatistics.Trials);
             _refreshCommands();
         }, () => !IsExecuting && !_preparing && !IsClosed);
+        commands.Register("TemplateParameters", async () => await SpecifyTemplateParametersAsync(),
+            () => !IsClosed && !ActiveEditor.IsReadOnly);
         commands.Register("QueryOptions", async () => await ShowQueryOptionsAsync(),
             () => !IsExecuting && !_preparing && !IsClosed);
         // SH-007 §7 rule 4: only slots with text in this editor's snapshot get a handler, so an
@@ -1153,6 +1155,23 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _metadataCache = null;
         if (cache != null)
             await cache.DisposeAsync();
+    }
+
+    /// <summary>P2-003 §7.4 (Ctrl+Shift+M): collects values for the active editor's template
+    /// parameters and replaces every occurrence on OK as one undo step. Cancel changes nothing.</summary>
+    internal async Task<bool> SpecifyTemplateParametersAsync()
+    {
+        var editor = ActiveEditor;
+        if (IsClosed || editor.IsReadOnly || editor.Document is not { } document)
+            return false;
+
+        var dialog = new TemplateParametersDialog(language, TemplateParameters.Find(document.Text));
+        var values = await dialog.ShowDialog<IReadOnlyDictionary<string, string>?>(owner);
+        if (values == null || IsClosed || !ReferenceEquals(editor.Document, document))
+            return false;
+        var replaced = editor.ReplaceTemplateParameters(values);
+        editor.TextArea.Focus();
+        return replaced;
     }
 
     internal async Task<bool> ShowQueryOptionsAsync()

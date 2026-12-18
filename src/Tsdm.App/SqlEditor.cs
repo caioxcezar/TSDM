@@ -1525,6 +1525,19 @@ internal sealed partial class SqlEditor : TextEditor
         return lines;
     }
 
+    /// <summary>P2-003 §7.4: replaces every template parameter token named in
+    /// <paramref name="values"/> as one undo step. Returns false when nothing changed.</summary>
+    internal bool ReplaceTemplateParameters(IReadOnlyDictionary<string, string> values)
+    {
+        if (!CanEdit || Document is not { } document)
+            return false;
+        var edits = TemplateParameters.GetReplacements(document.Text, values);
+        if (edits.Count == 0)
+            return false;
+        ApplyEditsOnly(edits);
+        return true;
+    }
+
     private void ApplyEditsOnly(IReadOnlyList<TextEdit> edits)
     {
         if (edits.Count == 0 || Document is not { } document)
