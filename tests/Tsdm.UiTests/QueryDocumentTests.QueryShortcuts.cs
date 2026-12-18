@@ -128,6 +128,103 @@ public partial class QueryDocumentTests
         finally { window.Close(); }
     }
 
+    [AvaloniaFact]
+    public async Task S23_CtrlF1ConfiguredInOptionsRunsInNewEditorsWhileOlderEditorsKeepOpeningHelp()
+    {
+        using var paths = new TemporaryMessageSettings();
+        var second = new FakeQuerySession { Spid = 58 };
+        var first = new FakeQuerySession { Sibling = second };
+        var window = new MainWindow(null, paths.Store)
+        {
+            ServerConnection = _ => Task.FromResult<IQuerySession>(first)
+        };
+        var opened = new List<Uri>();
+        window.OpenHelpLink = uri =>
+        {
+            opened.Add(uri);
+            return Task.CompletedTask;
+        };
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            var before = OpenQuery(window, dock);
+
+            // What the Options Query Shortcuts grid commits for Ctrl+F1 (DLG-010 §5).
+            Assert.True(QueryShortcutCatalog.SetProcedure(paths.Store, "Ctrl+F1", "sp_helptext"));
+
+            // The editor opened before the change keeps its empty snapshot, so Ctrl+F1 still opens help.
+            FocusEmptyEditor(window, before);
+            Press(window, Key.F1, RawInputModifiers.Control, PhysicalKey.F1, null);
+            Assert.Single(opened);
+            Assert.Empty(first.Sent);
+            Assert.False(window.Commands["QueryShortcutCtrlF1"].CanExecute(null));
+
+            var after = OpenQuery(window, dock);
+            var view = Assert.IsType<QueryDocumentView>(after.Content);
+            view.Editor.Text = "EXEC dbo.GetOrders;";
+            view.Editor.Select("EXEC ".Length, "dbo.GetOrders".Length);
+            Assert.True(view.Editor.TextArea.Focus());
+            Update(window);
+            Assert.True(window.Commands["QueryShortcutCtrlF1"].CanExecute(null));
+
+            Press(window, Key.F1, RawInputModifiers.Control, PhysicalKey.F1, null);
+            await WaitUntilAsync(window, () => !State(after).IsExecuting);
+            Assert.Equal(["sp_helptext N'dbo.GetOrders'"], second.Sent);
+
+            view.Editor.Select(0, 0);
+            Update(window);
+            Press(window, Key.F1, RawInputModifiers.Control, PhysicalKey.F1, null);
+            await WaitUntilAsync(window, () => !State(after).IsExecuting);
+            Assert.Equal(["sp_helptext N'dbo.GetOrders'", "sp_helptext"], second.Sent);
+
+            // The configured shortcut replaces help in the new editor; the editor text is unchanged.
+            Assert.Single(opened);
+            Assert.Empty(first.Sent);
+            Assert.Equal("EXEC dbo.GetOrders;", view.Editor.Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void S23_UnconfiguredCtrlF1OpensHelpInsideAndOutsideQueryEditors()
+    {
+        using var paths = new TemporaryMessageSettings();
+        var session = new FakeQuerySession();
+        var window = new MainWindow(null, paths.Store)
+        {
+            ServerConnection = _ => Task.FromResult<IQuerySession>(session)
+        };
+        var opened = new List<Uri>();
+        window.OpenHelpLink = uri =>
+        {
+            opened.Add(uri);
+            return Task.CompletedTask;
+        };
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            Assert.Null(dock.ActiveDockable);
+
+            // Outside any query editor.
+            window.Focus();
+            Update(window);
+            Press(window, Key.F1, RawInputModifiers.Control, PhysicalKey.F1, null);
+            var help = Assert.Single(opened);
+            Assert.EndsWith("/docs/README.md", help.AbsoluteUri, StringComparison.Ordinal);
+
+            // Inside a query editor with Ctrl+F1 left empty (the default).
+            var tab = OpenQuery(window, dock);
+            FocusEmptyEditor(window, tab);
+            Press(window, Key.F1, RawInputModifiers.Control, PhysicalKey.F1, null);
+            Assert.Equal([help, help], opened);
+            Assert.Empty(session.Sent);
+            Assert.Equal(string.Empty, Assert.IsType<QueryDocumentView>(tab.Content).Editor.Text);
+        }
+        finally { window.Close(); }
+    }
+
     private static void FocusEmptyEditor(MainWindow window, Document tab)
     {
         FindDock(window).ActiveDockable = tab;
