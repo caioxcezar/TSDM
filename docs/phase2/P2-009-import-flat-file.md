@@ -26,7 +26,6 @@ Modify Columns
 | | Id          | int           ▾ | [x]         | [ ]         |                   |
 | | Name        | nvarchar(50)  ▾ | [ ]         | [x]         |                   |
 | +-------------+-----------------+-------------+-------------+                   |
-| Error reporting: [ ] Report errors after [100   ] rows †                        |
 ```
 
 ## 5. Controls
@@ -54,11 +53,12 @@ None.
    Types by sampling up to 10,000 rows: bit, tinyint/smallint/int/bigint, decimal(p,s), float,
    date, time, datetime2, uniqueidentifier, else nvarchar(n) with n = max length rounded up to
    50/100/255/4000/MAX.
-3. Finish on Summary: `CREATE TABLE`, then bulk insert in batches of 10,000 rows inside one
-   transaction †; progress bar with row count.
+3. Finish on Summary: `CREATE TABLE`, then load batches of 10,000 rows using the bulk-copy
+   protocol inside one transaction. Results shows a progress bar and the processed row count.
 4. Failure (conversion error, constraint): everything rolls back, the table is dropped, Results
-   shows the error with the offending row number and value. The source's troubleshooting advice
-   is to widen types or allow nulls in Modify Columns; the error text says so.
+   shows the error with the one-based data record number (excluding the header) and a preview of
+   its values. TSDM reports the rejected row automatically. The error suggests reviewing column
+   types, constraints, and nullability in Modify Columns.
 5. Cancel during import rolls back.
 6. Only new tables; appending to an existing table is not offered (same as the reference).
 7. On success the Tables folder refreshes.
@@ -70,7 +70,7 @@ Wizard keys (DLG-002).
 ```sql
 CREATE TABLE [dbo].[example] ([Id] int NOT NULL, [Name] nvarchar(50) NULL,
     CONSTRAINT [PK_example] PRIMARY KEY ([Id]));
--- rows sent with the bulk-copy protocol (equivalent to INSERT BULK)
+-- Rows are bulk-copied into a temporary staging table, then inserted into the typed table.
 ```
 Uniqueness check: `SELECT 1 FROM sys.tables WHERE name = @t AND schema_id = SCHEMA_ID(@s)`.
 

@@ -15,8 +15,8 @@ internal static class FlatFileImportWizard
     private static readonly Uri HelpUri =
         new("https://learn.microsoft.com/sql/relational-databases/import-export/import-flat-file-wizard");
 
-    public static WizardWindow Create(Localizer language, string database, IFlatFileCatalog catalog,
-        SettingsStore settings, Func<FilePickerOpenOptions, Task<IReadOnlyList<IStorageFile>>>? pickFiles)
+    public static WizardWindow Create(Localizer language, string server, string database, IFlatFileCatalog catalog,
+        SettingsStore settings, Func<FilePickerOpenOptions, Task<IReadOnlyList<IStorageFile>>>? pickFiles, Action imported)
     {
         var skipIntro = new CheckBox
         {
@@ -33,6 +33,16 @@ internal static class FlatFileImportWizard
         };
 
         var preview = new ContentControl { Name = "FlatFilePreview" };
+        var columns = new FlatFileColumnsPage(language);
+        var destination = Label(string.Empty);
+        var source = Label(string.Empty);
+        var summary = new StackPanel
+        {
+            Margin = new Thickness(0, 12, 0, 0),
+            Spacing = 8,
+            Children = { Label(language.Format("FlatFileSummaryServer", server)),
+                Label(language.Format("FlatFileSummaryDatabase", database)), destination, source }
+        };
         WizardWindow? wizard = null;
         var input = new InputPage(language, catalog,
             pickFiles ?? (options => wizard!.StorageProvider.OpenFilePickerAsync(options)), preview);
@@ -40,14 +50,71 @@ internal static class FlatFileImportWizard
         [
             new(language["FlatFileIntroduction"], introduction, () => true, HelpUri: HelpUri),
             new(language["FlatFileSpecifyInput"], input, () => input.IsValid, HelpUri: HelpUri),
-            new(language["FlatFilePreviewData"], preview, () => true,
-                Instruction: language["FlatFilePreviewInstruction"], HelpUri: HelpUri)
-        ], initialStep: skipIntro.IsChecked == true ? 1 : 0);
+            new(language["FlatFilePreviewData"], preview, () => input.IsValid,
+                Instruction: language["FlatFilePreviewInstruction"], HelpUri: HelpUri),
+            new(language["FlatFileModifyColumns"], columns, () => input.IsValid && columns.IsValid, HelpUri: HelpUri),
+            new(language["FlatFileSummary"], summary, () => input.IsValid && columns.IsValid, HelpUri: HelpUri)
+        ], executionTitle: language["FlatFileResults"], execute: RunAsync, executionHelp: HelpUri,
+            initialStep: skipIntro.IsChecked == true ? 1 : 0, finishFromSummary: true);
 
-        input.ValidationChanged += wizard.RefreshValidation;
+        input.ValidationChanged += () =>
+        {
+            columns.SetSample(input.Sample);
+            destination.Text = language.Format("FlatFileSummaryTable", input.Schema, input.Table);
+            source.Text = language.Format("FlatFileSummaryFile", input.Path);
+            wizard.RefreshValidation();
+        };
+        columns.ValidationChanged += wizard.RefreshValidation;
         wizard.Opened += (_, _) => _ = input.LoadSchemasAsync();
         wizard.Closed += (_, _) => input.Dispose();
         return wizard;
+
+        async Task RunAsync(IProgress<WizardProgress> progress, CancellationToken token)
+        {
+            const string actionId = "InsertData";
+            string action = language["FlatFileInsertData"];
+            long rows = 0;
+            Report(-1, WizardActionStatus.InProgress);
+            var request = new FlatFileImportRequest(input.Path, input.Schema, input.Table, input.Sample!, columns.ReadColumns());
+            try
+            {
+                await Task.Run(() => catalog.ImportAsync(request, count =>
+                {
+                    rows = count;
+                    Report(-1, WizardActionStatus.InProgress);
+                }, token), token);
+            }
+            catch (Exception error) when (!token.IsCancellationRequested)
+            {
+                IReadOnlyList<OperationError> errors = OperationErrors.Capture(error);
+                if (error is FlatFileRowException row)
+                {
+                    const int valueLimit = 80;
+                    var values = string.Join(", ", row.Values.Take(8).Select(value =>
+                        value.Length <= valueLimit ? value : value[..valueLimit] + "…"));
+                    if (row.Values.Count > 8)
+                        values += "…";
+                    var message = language.Format(row.Values.Count == 0 ? "FlatFileInvalidRecord" : "FlatFileRejectedRow",
+                        row.RowNumber, values);
+                    errors = row.InnerException is { } inner
+                        ? [new(message), .. OperationErrors.Capture(inner).Select(entry => entry with { Depth = entry.Depth + 1 })]
+                        : [new(message)];
+                }
+                Report(100, WizardActionStatus.Error, errors);
+                return;
+            }
+            catch (Exception) when (token.IsCancellationRequested)
+            {
+                token.ThrowIfCancellationRequested();
+            }
+
+            Report(100, WizardActionStatus.Success);
+            imported();
+
+            void Report(int percent, WizardActionStatus status, IReadOnlyList<OperationError>? errors = null) =>
+                progress.Report(new(percent, actionId, new(action, status, errors),
+                    status == WizardActionStatus.Error ? null : language.Format("FlatFileRowsRead", rows)));
+        }
     }
 
     private static TextBlock Label(string text) => new() { Text = text, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
@@ -70,7 +137,6 @@ internal static class FlatFileImportWizard
         private readonly CancellationTokenSource _lifetime = new();
         private CancellationTokenSource? _fileValidation;
         private CancellationTokenSource? _nameValidation;
-        private bool _hasSample;
         private bool _nameAvailable;
         private bool _disposed;
 
@@ -121,7 +187,11 @@ internal static class FlatFileImportWizard
             _schema.SelectionChanged += (_, _) => _ = ValidateNameAsync();
         }
 
-        public bool IsValid => _hasSample && _nameAvailable;
+        public string Path => _path.Text ?? string.Empty;
+        public string Schema => _schema.SelectedItem as string ?? string.Empty;
+        public string Table => _table.Text ?? string.Empty;
+        public FlatFileSample? Sample { get; private set; }
+        public bool IsValid => Sample is not null && _nameAvailable;
         public event Action? ValidationChanged;
 
         private void AddField(string labelKey, Control input, Control row)
@@ -212,7 +282,8 @@ internal static class FlatFileImportWizard
         private async Task ValidateFileAsync()
         {
             _fileValidation?.Cancel();
-            _hasSample = false;
+            Sample = null;
+            ReplacePreview(null);
             ValidationChanged?.Invoke();
             var path = _path.Text ?? string.Empty;
             if (string.IsNullOrWhiteSpace(path))
@@ -233,7 +304,7 @@ internal static class FlatFileImportWizard
                     return;
 
                 ReplacePreview(CreatePreview(sample));
-                _hasSample = true;
+                Sample = sample;
                 Status(_fileStatus, null);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)

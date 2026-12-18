@@ -9,6 +9,7 @@
   <SolidColorBrush x:Key="PrintGridHeaderBrush" Color="#F5F5F5" />
   <ResourceDictionary.ThemeDictionaries>
     <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="WizardSuccessBrush" Color="#19723F" />
       <SolidColorBrush x:Key="ErrorIconBrush" Color="#B42338" />
       <SolidColorBrush x:Key="QueryMessageErrorBrush" Color="#8B0000" />
       <SolidColorBrush x:Key="PropertyGridReadOnlyBrush" Color="#595959" />
@@ -49,6 +50,7 @@
       <SolidColorBrush x:Key="QuickInfoBorderBrush" Color="#767676" />
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="WizardSuccessBrush" Color="#80D5A1" />
       <SolidColorBrush x:Key="ErrorIconBrush" Color="#FF8295" />
       <SolidColorBrush x:Key="QueryMessageErrorBrush" Color="#F08080" />
       <SolidColorBrush x:Key="PropertyGridReadOnlyBrush" Color="#B1B1B1" />

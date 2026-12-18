@@ -455,6 +455,7 @@ public partial class ObjectExplorerDatabaseAvailabilityTests
         };
 
         public Func<string, IFlatFileCatalog>? FlatFileCatalog { get; init; }
+        public int TableLoads { get; private set; }
 
         public IFlatFileCatalog CreateFlatFileCatalog(string database) => FlatFileCatalog!(database);
 
@@ -486,6 +487,8 @@ public partial class ObjectExplorerDatabaseAvailabilityTests
                 foreach (var folder in ObjectExplorerDatabases.CreateDatabaseChildFolders(node.DatabaseName))
                     onChild(folder);
             }
+            else if (node.FolderKind == ObjectExplorerFolderKind.Tables)
+                TableLoads++;
 
             return Task.CompletedTask;
         }

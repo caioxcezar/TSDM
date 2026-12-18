@@ -4,9 +4,11 @@ public sealed class WizardNavigation
 {
     private readonly Func<bool>[] _validate;
     private readonly bool _hasExecution;
+    private readonly bool _finishFromSummary;
     private int _lastVisited;
 
-    public WizardNavigation(IEnumerable<Func<bool>> validate, int initialStep = 0, bool hasExecution = true)
+    public WizardNavigation(IEnumerable<Func<bool>> validate, int initialStep = 0, bool hasExecution = true,
+        bool finishFromSummary = false)
     {
         _validate = validate.ToArray();
         if (_validate.Length == 0)
@@ -15,6 +17,7 @@ public sealed class WizardNavigation
             throw new ArgumentOutOfRangeException(nameof(initialStep));
 
         _hasExecution = hasExecution;
+        _finishFromSummary = finishFromSummary;
         Current = initialStep;
         _lastVisited = initialStep;
     }
@@ -25,9 +28,10 @@ public sealed class WizardNavigation
     public bool IsComplete { get; private set; }
     public bool CanPrevious => CanVisit(Current - 1);
     public bool CanNext => Current < ExecutionStep && _validate[Current]() &&
-        (Current < ExecutionStep - 1 || CanStart);
+        (Current < ExecutionStep - 1 || (!_finishFromSummary && CanStart));
     public bool CanFinish => IsComplete || CanStart;
-    private bool CanStart => _hasExecution && Current < ExecutionStep && _validate.All(valid => valid());
+    private bool CanStart => _hasExecution && Current < ExecutionStep &&
+        (!_finishFromSummary || Current == ExecutionStep - 1) && _validate.All(valid => valid());
 
     public bool CanVisit(int index) => Current < ExecutionStep && index >= 0 &&
         index <= _lastVisited && index != Current && (_hasExecution || index < Current);
@@ -77,4 +81,4 @@ public enum WizardActionStatus
 public sealed record WizardAction(string Name, WizardActionStatus Status,
     IReadOnlyList<OperationError>? Errors = null);
 
-public sealed record WizardProgress(int Percent, string ActionId, WizardAction Action);
+public sealed record WizardProgress(int Percent, string ActionId, WizardAction Action, string? Detail = null);
