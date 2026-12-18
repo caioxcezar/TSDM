@@ -31,11 +31,14 @@ None.
 3. **Scope.** A shortcut is evaluated in the scope of the focused element first (grid, text
    editor, tree), then document, then global. Example: F5 executes in a query editor and
    refreshes in Object Explorer; Ctrl+C copies cells in a grid and text in an editor.
-4. **Query shortcuts.** Alt+F1 and Ctrl+0…Ctrl+9 run a configured stored procedure or
+4. **Query shortcuts.** Alt+F1, Ctrl+F1 and Ctrl+0…Ctrl+9 run a configured stored procedure or
    statement text (DLG-010, Keyboard ▸ Query Shortcuts). The current selection in the editor is
    appended as the argument, separated by a space. The call runs on the editor's connection and
    its output goes to the results pane like any execution. Defaults: Alt+F1 `sp_help`, Ctrl+1
-   `sp_who`, Ctrl+2 `sp_lock`; Ctrl+3…Ctrl+0 empty. Changes apply to editors opened afterwards.
+   `sp_who`, Ctrl+2 `sp_lock`; Ctrl+F1 and Ctrl+3…Ctrl+0 empty. Changes apply to editors opened
+   afterwards. An empty slot does not claim its key in that editor: the key falls through to the
+   next scope, so empty Ctrl+F1 still opens the online documentation home. With no outer binding
+   (Ctrl+3…Ctrl+0 by default) the key does nothing.
 5. **Source and conflicts.** This table follows the live version 22 shortcut page (saved in
    `research/live/ssms_sql-server-management-studio-keyboard-shortcuts.txt`), which supersedes
    the older snapshot (the snapshot listed obsolete bindings such as Ctrl+Shift+Alt+L for the
@@ -112,6 +115,7 @@ None.
 | Focus Available Databases | Ctrl+U |
 | Open server in Object Explorer | Alt+F8 |
 | Query shortcut `sp_help` | Alt+F1 |
+| Query shortcut (empty by default) | Ctrl+F1 |
 | Query shortcuts 1–10 | Ctrl+1 … Ctrl+9, Ctrl+0 |
 
 ### 7.3 Results grid (M)

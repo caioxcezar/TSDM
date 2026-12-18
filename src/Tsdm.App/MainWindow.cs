@@ -87,6 +87,9 @@ public sealed class MainWindow : Window
     /// showing <see cref="ConfirmClearBookmarksDialog"/>.</summary>
     internal Func<Task<bool>>? ConfirmClearBookmarks { get; set; }
 
+    /// <summary>Opens Help menu links such as <c>ViewHelp</c>; tests replace the system launcher.</summary>
+    internal Func<Uri, Task>? OpenHelpLink { get; set; }
+
     internal string StatusText => _statusText;
 
     /// <summary>Application status bar state text (SH-005 §7).</summary>
@@ -3781,7 +3784,13 @@ public sealed class MainWindow : Window
         void RegisterHelpLink(string command, string address)
         {
             var uri = new Uri(address);
-            Commands.Global.Register(command, async () => await Launcher.LaunchUriAsync(uri));
+            Commands.Global.Register(command, async () =>
+            {
+                if (OpenHelpLink is { } open)
+                    await open(uri);
+                else
+                    await Launcher.LaunchUriAsync(uri);
+            });
         }
 
         async void OpenConnectMenu() => await ShowConnectDialog();

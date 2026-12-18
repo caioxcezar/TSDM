@@ -193,6 +193,10 @@ public static class QueryShortcutCatalog
         new("Ctrl+0", "QueryShortcut0", string.Empty, IsFixed: false)
     ];
 
+    /// <summary>Returns whether <paramref name="command"/> is one of the query shortcut slot commands.</summary>
+    public static bool IsShortcutCommand(string? command) =>
+        command != null && Slots.Any(slot => string.Equals(slot.CommandName, command, StringComparison.Ordinal));
+
     public static string GetProcedure(SettingsStore? settings, QueryShortcutSlot slot)
     {
         ArgumentNullException.ThrowIfNull(slot);
