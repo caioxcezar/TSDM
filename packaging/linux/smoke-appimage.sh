@@ -26,6 +26,9 @@ gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus \
     --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled '<true>' >/dev/null
 
 cd "$profile"
+# F-30: read modes from the squashfs itself, because --appimage-extract creates directories as 0700.
+# Only the native executables keep the execute bit; directories are 0755 and other files 0644.
+/usr/bin/python3 "$script_dir/check-appimage-modes.py" "$image" "$("$image" --appimage-offset)"
 "$image" --appimage-extract >/dev/null
 
 # SH-001 §10: the bundle carries the desktop entry and the .sqlplan MIME package, and the
