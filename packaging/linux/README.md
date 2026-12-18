@@ -22,7 +22,7 @@ when you want to keep a copy.
 The build script sets directories to `0755` and files to `0644`, except
 `AppRun`, `Tsdm.App` and `createdump`, which stay `0755`. Newer continuous
 builds of appimagetool then show no file-mode warnings. The smoke test reads
-the modes from the bundle with `unsquashfs` and fails if any of them differ.
+the modes from the bundle's squashfs metadata and fails if any of them differ.
 
 ## Version
 

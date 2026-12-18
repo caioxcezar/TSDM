@@ -28,16 +28,7 @@ gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus \
 cd "$profile"
 # F-30: read modes from the squashfs itself, because --appimage-extract creates directories as 0700.
 # Only the native executables keep the execute bit; directories are 0755 and other files 0644.
-unsquashfs -o "$("$image" --appimage-offset)" -lln "$image" | awk '
-    $NF ~ /^squashfs-root/ && $1 !~ /^l/ {
-        path = $NF
-        if ($1 ~ /^d/) expected = "drwxr-xr-x"
-        else if (path ~ /^squashfs-root\/(AppRun|usr\/lib\/tsdm\/(Tsdm\.App|createdump))$/) expected = "-rwxr-xr-x"
-        else expected = "-rw-r--r--"
-        checked++
-        if ($1 != expected) { printf "%s has mode %s, expected %s\n", path, $1, expected; bad++ }
-    }
-    END { if (!checked) print "unsquashfs listed no entries"; exit (bad || !checked) }' >&2
+/usr/bin/python3 "$script_dir/check-appimage-modes.py" "$image" "$("$image" --appimage-offset)"
 "$image" --appimage-extract >/dev/null
 
 # SH-001 §10: the bundle carries the desktop entry and the .sqlplan MIME package, and the
