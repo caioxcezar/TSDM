@@ -202,7 +202,8 @@ internal sealed class FontsAndColorsView : UserControl
     internal string ThemeCaptionText => _themeCaption.Text ?? string.Empty;
     internal Button ResetCategoryButton => _resetCategoryButton;
     internal Button ResetAllButton => _resetAllButton;
-    internal string CurrentThemeName => ActualThemeVariant?.Key?.ToString() is { Length: > 0 } key ? key : "Light";
+    // DLG-010: colors are stored per Light or Dark theme; a tinted theme edits its base's colors.
+    internal string CurrentThemeName => ThemeCatalog.BaseName(ActualThemeVariant);
 
     internal void RefreshFromSettings()
     {

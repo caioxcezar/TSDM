@@ -545,7 +545,7 @@ internal sealed class ResultGrid : Grid, IDisposable
 
             if (_settings != null)
             {
-                var themeName = ActualThemeVariant == ThemeVariant.Dark ? "Dark" : "Light";
+                var themeName = ThemeCatalog.BaseName(ActualThemeVariant);
                 ApplyColorOverride(
                     FontsAndColorsCatalog.GetColorOverride(_settings, category.Id, themeName, "PlainText"),
                     ResultGridSurface.ForegroundProperty,
