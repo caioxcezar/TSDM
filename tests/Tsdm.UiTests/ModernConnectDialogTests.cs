@@ -784,7 +784,7 @@ public class ModernConnectDialogTests
             var flyout = Assert.IsType<MenuFlyout>(more.Flyout);
             flyout.ShowAt(more);
             await FlushAsync();
-            var exportItem = Assert.Single(flyout.Items.OfType<MenuItem>(), item => item.Name == "ExportMenuItem");
+            var exportItem = Assert.Single(flyout.ShownMenuItems(), item => item.Name == "ExportMenuItem");
             Assert.True(exportItem.IsEnabled);
             exportItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             await WaitUntilAsync(() => File.Exists(exportFile));
@@ -807,7 +807,7 @@ public class ModernConnectDialogTests
             var targetFlyout = Assert.IsType<MenuFlyout>(targetMore.Flyout);
             targetFlyout.ShowAt(targetMore);
             await FlushAsync();
-            var importItem = Assert.Single(targetFlyout.Items.OfType<MenuItem>(), item => item.Name == "ImportMenuItem");
+            var importItem = Assert.Single(targetFlyout.ShownMenuItems(), item => item.Name == "ImportMenuItem");
             Assert.True(importItem.IsEnabled);
             importItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             await WaitUntilAsync(() => Find<TextBlock>(importer, "FavoritesHeaderText").Text == "Favorites (1)");

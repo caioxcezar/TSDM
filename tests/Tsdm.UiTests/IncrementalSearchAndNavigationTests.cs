@@ -308,7 +308,7 @@ public class IncrementalSearchAndNavigationTests
             flyout.ShowAt(backButton);
             Update(window);
 
-            var items = flyout.Items.OfType<MenuItem>().ToArray();
+            var items = flyout.ShownMenuItems();
             Assert.Equal(2, items.Length);
             Assert.Contains("Line 20", items[0].Header?.ToString(), StringComparison.Ordinal);
             Assert.Equal(1, items[0].CommandParameter);

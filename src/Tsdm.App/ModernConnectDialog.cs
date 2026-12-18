@@ -962,12 +962,11 @@ internal sealed class ModernConnectDialog : Window
     private MenuFlyout BuildMoreMenuFlyout()
     {
         var flyout = new MenuFlyout();
-        flyout.Opening += (_, _) =>
+        flyout.RebuildOnOpening(items =>
         {
-            flyout.Items.Clear();
             foreach (var item in BuildHistoryMenuItems(rowItem: null))
-                flyout.Items.Add(item);
-        };
+                items.Add(item);
+        });
         return flyout;
     }
 
