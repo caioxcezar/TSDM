@@ -1,13 +1,16 @@
 # Native Wayland key repeat after a modal dialog
 
-This standalone sample uses .NET 10 and Avalonia 12.1.6. Copy the project file
-and Program.cs into an empty directory to run it independently. The sample has
-no TSDM or database dependencies.
+This standalone sample uses .NET 10 and Avalonia 12.2.2, which includes the
+upstream fix ([#22318](https://github.com/AvaloniaUI/Avalonia/pull/22318)). The
+results below were recorded on Avalonia 12.1.6, which loops. Copy the project
+file and Program.cs into an empty directory to run it independently. The
+sample has no TSDM or database dependencies.
 
 Pressing F2 in the main window opens a modal dialog. Run
-`dotnet run -- --wayland` in a native Wayland session and press F2 once. The
-dialog opens again and again. Run `dotnet run` for the X11 backend, which uses
-XWayland in a Wayland session. There, one F2 opens one dialog.
+`dotnet run -- --wayland` in a native Wayland session and press F2 once. On
+Avalonia 12.1.6, the dialog opened again and again. Run `dotnet run` for the
+X11 backend, which uses XWayland in a Wayland session. There, one F2 opens one
+dialog.
 
 The options are:
 
@@ -49,4 +52,9 @@ Avalonia's Wayland backend repeats keys itself in
 4. `OnKeyRepeatTick` calls `Parent.Input` directly, so the repeated key-down
    reaches the window while the dialog is open and after it closes.
 
-[Upstream report](https://github.com/AvaloniaUI/Avalonia/issues/23134)
+Avalonia 12.2.2 stops the repeat while the owner is disabled. On 2026-12-18,
+with 12.2.2 and no `--workaround`, one physical F2 press on native Wayland
+opened one dialog, in this sample and in TSDM.
+
+[Upstream issue](https://github.com/AvaloniaUI/Avalonia/issues/22317) ·
+[TSDM's report, closed as a duplicate](https://github.com/AvaloniaUI/Avalonia/issues/23134)

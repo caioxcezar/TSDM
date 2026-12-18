@@ -386,10 +386,7 @@ public class NewDatabaseDialogTests
 
         // Trigger <new filegroup> from the Filegroup dropdown on row 2.
         // The initial primary data row (index 0) must remain locked to PRIMARY.
-        var filegroupCombos = dialog.GetVisualDescendants()
-            .OfType<ComboBox>()
-            .Where(combo => combo.Name == "Filegroup")
-            .ToArray();
+        var filegroupCombos = FileRowControls<ComboBox>(dialog, "Filegroup");
         Assert.False(filegroupCombos[0].IsEnabled);
         var primaryChoice = Assert.IsType<NewDatabaseGeneralPage.FilegroupDropdownItem>(filegroupCombos[0].SelectedItem);
         Assert.Equal("PRIMARY", primaryChoice.FilegroupName);
@@ -737,10 +734,7 @@ public class NewDatabaseDialogTests
         generalPage.Model.Files[2].LogicalName = "Sales_LiteralFg";
         await IdleAsync();
 
-        var filegroupCombos = dialog.GetVisualDescendants()
-            .OfType<ComboBox>()
-            .Where(combo => combo.Name == "Filegroup")
-            .ToArray();
+        var filegroupCombos = FileRowControls<ComboBox>(dialog, "Filegroup");
         var items = Assert.IsAssignableFrom<IEnumerable<NewDatabaseGeneralPage.FilegroupDropdownItem>>(filegroupCombos[2].ItemsSource).ToList();
 
         var realGroupItem = Assert.Single(items, item => !item.IsCreateAction && item.FilegroupName == "<new filegroup>");
@@ -1664,10 +1658,7 @@ public class NewDatabaseDialogTests
         generalPage.Model.Files[2].LogicalName = "Sales_Extra";
         await IdleAsync();
 
-        var filegroupCombos = dialog.GetVisualDescendants()
-            .OfType<ComboBox>()
-            .Where(combo => combo.Name == "Filegroup")
-            .ToArray();
+        var filegroupCombos = FileRowControls<ComboBox>(dialog, "Filegroup");
         var createChoice = Assert.IsAssignableFrom<IEnumerable<NewDatabaseGeneralPage.FilegroupDropdownItem>>(filegroupCombos[2].ItemsSource)
             .Single(item => item.IsCreateAction);
         filegroupCombos[2].SelectedItem = createChoice;
@@ -2216,6 +2207,19 @@ public class NewDatabaseDialogTests
         }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    // Row controls in item order. Avalonia 12.2 can reorder realized containers in the panel when it
+    // re-realizes rows, so visual-tree order no longer matches the row index.
+    private static T[] FileRowControls<T>(Control dialog, string name) where T : Control
+    {
+        var list = Find<ListBox>(dialog, "NewDatabaseFilesList");
+        return list.GetRealizedContainers()
+            .Select(container => (Index: list.IndexFromContainer(container), Container: container))
+            .Where(row => row.Index >= 0)
+            .OrderBy(row => row.Index)
+            .Select(row => row.Container.GetVisualDescendants().OfType<T>().Single(control => control.Name == name))
+            .ToArray();
     }
 
     private static T Find<T>(Control root, string name) where T : Control =>

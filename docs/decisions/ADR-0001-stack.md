@@ -77,15 +77,19 @@ regression test. [Standalone reproduction](../../spikes/f18/README.md) ·
 
 ## Key repeat after a modal dialog
 
-F-27 traced a loop on the native Wayland backend: a key whose key-down opens a modal dialog keeps
-repeating. Avalonia 12.1.6 repeats keys with its own timer, and a disabled window drops the key-up
-and keyboard-leave events that would stop it. The repeated key-down reaches the window while the
-dialog is open and after it closes. In the standalone reproduction, one F2 opened 81 dialogs in
-6 seconds. TSDM stops the owner's repeat when a window opens with an owner. The workaround uses
-Avalonia's internal `StopKeyRepeat` by reflection and is installed only with
-`TSDM_NATIVE_WAYLAND=1`. A UI test fails if an upgrade renames those members. Remove the
-workaround once an Avalonia upgrade passes the reproduction without it.
-[Standalone reproduction](../../spikes/f27/README.md) · [Avalonia issue #23134](https://github.com/AvaloniaUI/Avalonia/issues/23134)
+F-27 traced a loop on the native Wayland backend: a key whose key-down opens a modal dialog kept
+repeating. Avalonia 12.1.6 repeated keys with its own timer, and a disabled window dropped the
+key-up and keyboard-leave events that would stop it. In the standalone reproduction, one F2 opened
+81 dialogs in 6 seconds. Avalonia 12.2.2 stops the repeat itself
+([#22318](https://github.com/AvaloniaUI/Avalonia/pull/22318)), so TSDM no longer works around it.
+[Standalone reproduction](../../spikes/f27/README.md) · [Avalonia issue #22317](https://github.com/AvaloniaUI/Avalonia/issues/22317)
+
+## ListBox container order after re-realization
+
+Avalonia 12.2.2 can leave a `ListBox`'s realized containers in reverse order in its items panel
+after it re-realizes rows, for example after an item is added. Rows still render and Tab in item
+order. Automation peers list children in panel order, so screen readers can read those rows in
+reverse. Tests that read rows must order them by item index, not by visual-tree position.
 
 ## IME verification
 
