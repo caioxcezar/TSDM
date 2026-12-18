@@ -7,6 +7,8 @@
     <InvariantGlobalization>false</InvariantGlobalization>
     <!-- WinExe only changes the Windows PE subsystem: no console window on Windows (F-28). -->
     <OutputType>WinExe</OutputType>
+    <!-- F-29: Windows Explorer, taskbar and Alt+Tab icon; regenerate with packaging/generate-app-icons.sh. -->
+    <ApplicationIcon>Assets/AppIcon/tsdm.ico</ApplicationIcon>
   </PropertyGroup>
   <!-- S-38: builds without a package manager behind them check for new releases (TsdmPackage). -->
   <ItemGroup Condition="'$(TsdmAppImage)' == 'true'">
