@@ -207,7 +207,8 @@ run_agent() {
         local -a extra_args=(${CLAUDE_ARGS})
         cmd+=("${extra_args[@]}")
       fi
-      cmd+=(-p "$prompt")
+      # -p is a boolean flag; "--" keeps a prompt that starts with "---" (skill frontmatter) positional.
+      cmd+=(-p -- "$prompt")
       ;;
   esac
 
