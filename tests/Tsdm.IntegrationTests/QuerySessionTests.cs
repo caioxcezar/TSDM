@@ -98,7 +98,7 @@ public class QuerySessionTests
     [InlineData(15417)]
     [InlineData(15422)]
     [InlineData(15425)]
-    public async Task QE005_9_AltF8_EditorSessionOpensObjectExplorerAndSelectsItsDatabase(int port)
+    public async Task QE005_9_AltF8_EditorSessionLogsTreeQueriesAndSelectsItsDatabase(int port)
     {
         var ct = TestContext.Current.CancellationToken;
         string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
@@ -109,7 +109,10 @@ public class QuerySessionTests
         var use = await session.ExecuteAsync("USE tempdb;", _ => { }, ct);
         Assert.Equal(BatchOutcome.Succeeded, use.Outcome);
 
-        await using var server = await session.OpenServerSessionAsync(ct);
+        var output = new OutputLogStore();
+        await using var server = await session.OpenServerSessionAsync(ct, output);
+        AssertFactsTrace();
+
         var model = new ObjectExplorerModel();
         var (root, _) = model.ConnectServer(server);
         Assert.Same(root, model.FindServerRoot(session.Server, session.Login));
@@ -120,6 +123,25 @@ public class QuerySessionTests
         Assert.Equal("tempdb", selected.DatabaseName);
         Assert.Equal(ObjectExplorerFolderKind.SystemDatabases, selected.Parent!.FolderKind);
         Assert.Equal("tempdb", session.Database);
+
+        var entries = output.GetEntries(OutputChannelIds.ObjectExplorer);
+        Assert.Contains(entries, entry => entry.Text.Contains($"Begin {root.BaseText} / Databases\n", StringComparison.Ordinal)
+            && entry.Text.Contains("FROM sys.databases", StringComparison.Ordinal));
+        Assert.Contains(entries, entry => entry.Text.Contains($"End {root.BaseText} / Databases (", StringComparison.Ordinal));
+        output.Clear(OutputChannelIds.ObjectExplorer);
+
+        await model.RefreshNodeAsync(root);
+        AssertFactsTrace();
+
+        void AssertFactsTrace()
+        {
+            var entries = output.GetEntries(OutputChannelIds.ObjectExplorer);
+            Assert.Equal(2, entries.Count);
+            Assert.Contains($"Begin {profile.Server}\n", entries[0].Text, StringComparison.Ordinal);
+            Assert.Contains(ObjectExplorerSession.SessionFactsSql, entries[0].Text, StringComparison.Ordinal);
+            Assert.Contains($"End {profile.Server} (", entries[1].Text, StringComparison.Ordinal);
+            output.Clear(OutputChannelIds.ObjectExplorer);
+        }
     }
 
     [Fact]

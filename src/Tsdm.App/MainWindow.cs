@@ -60,10 +60,6 @@ public sealed class MainWindow : Window
     /// a session without a server.</summary>
     internal OpenQuerySessionHandler? OpenQuerySession { get; set; }
 
-    /// <summary>Opens the Object Explorer session for Open Server in Object Explorer from an editor's
-    /// session (QE-005 §7). Replaceable so tests can connect without a live SQL Server instance.</summary>
-    internal Func<IQuerySession, CancellationToken, Task<IServerSession>>? OpenExplorerSessionFromQuery { get; set; }
-
     internal delegate Task<IQuerySession> OpenQuerySessionHandler(ConnectionProfile profile, string password,
         Func<EntraDeviceCode, Task> showDeviceCode, CancellationToken cancellationToken);
 
@@ -1861,9 +1857,7 @@ public sealed class MainWindow : Window
                 IServerSession? server = null;
                 try
                 {
-                    server = OpenExplorerSessionFromQuery != null
-                        ? await OpenExplorerSessionFromQuery(session, CancellationToken.None)
-                        : await session.OpenServerSessionAsync(CancellationToken.None);
+                    server = await session.OpenServerSessionAsync(outputLog: OutputLog);
                 }
                 catch (NotSupportedException)
                 {

@@ -16,18 +16,18 @@ public partial class QueryDocumentTests
     [AvaloniaFact]
     public async Task QE005_9_AltF8_ConnectsObjectExplorerWithEditorSessionAndSelectsDatabase()
     {
-        var session = new FakeQuerySession { Database = "Sales" };
-        var requested = new List<IQuerySession>();
+        var requestedLogs = new List<OutputLogStore?>();
         var server = new ExplorerFakeServerSession("srv01", "sa");
-        var window = new MainWindow
+        var session = new FakeQuerySession
         {
-            ServerConnection = _ => Task.FromResult<IQuerySession>(session),
-            OpenExplorerSessionFromQuery = (source, _) =>
+            Database = "Sales",
+            OnOpenServerSession = outputLog =>
             {
-                requested.Add(source);
-                return Task.FromResult<IServerSession>(server);
+                requestedLogs.Add(outputLog);
+                return server;
             }
         };
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
         window.Show();
         try
         {
@@ -39,7 +39,7 @@ public partial class QueryDocumentTests
             Press(window, Key.F8, RawInputModifiers.Alt, PhysicalKey.F8, null);
             await WaitUntilAsync(window, () => window.Explorer.SelectedNode?.FolderKind == ObjectExplorerFolderKind.Database);
 
-            Assert.Same(session, Assert.Single(requested));
+            Assert.Same(window.OutputLog, Assert.Single(requestedLogs));
             var root = Assert.Single(window.Explorer.Roots);
             Assert.Same(server, root.Connection);
             var selected = window.Explorer.SelectedNode!;
@@ -56,17 +56,17 @@ public partial class QueryDocumentTests
     [AvaloniaFact]
     public async Task QE005_9_AltF8_ReusesConnectedServerAndSelectsSystemDatabase()
     {
-        var session = new FakeQuerySession { Database = "msdb" };
         var opened = 0;
-        var window = new MainWindow
+        var session = new FakeQuerySession
         {
-            ServerConnection = _ => Task.FromResult<IQuerySession>(session),
-            OpenExplorerSessionFromQuery = (_, _) =>
+            Database = "msdb",
+            OnOpenServerSession = _ =>
             {
                 opened++;
-                return Task.FromResult<IServerSession>(new ExplorerFakeServerSession("srv01", "sa"));
+                return new ExplorerFakeServerSession("srv01", "sa");
             }
         };
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
         window.Show();
         try
         {
