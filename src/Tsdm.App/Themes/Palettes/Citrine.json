@@ -1,0 +1,22 @@
+{
+  "Name": "Citrine",
+  "Base": "Light",
+  "Shell": "#F2E7B6",
+  "Surface": "#FAF5E2",
+  "Well": "#E1D7A9",
+  "Header": "#EADFB0",
+  "Border": "#C2B992",
+  "Text": "#211B04",
+  "Accent": "#6E5A0E",
+  "Selection": "#DED6B8",
+  "Hover": "#ECE6CD",
+  "ScrollThumb": "#857F64",
+  "Keyword": "#0000FF",
+  "String": "#FF0000",
+  "Comment": "#006400",
+  "Function": "#FF00FF",
+  "Operator": "#404040",
+  "SystemObject": "#008000",
+  "StoredProcedure": "#800000",
+  "TemplateParameter": "#008080"
+}

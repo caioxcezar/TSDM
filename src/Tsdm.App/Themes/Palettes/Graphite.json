@@ -1,0 +1,22 @@
+{
+  "Name": "Graphite",
+  "Base": "Dark",
+  "Shell": "#2E3540",
+  "Surface": "#3B414B",
+  "Well": "#20252D",
+  "Header": "#434953",
+  "Border": "#5C616A",
+  "Text": "#F2F4F7",
+  "Accent": "#B9C3D1",
+  "Selection": "#5A626E",
+  "Hover": "#444C57",
+  "ScrollThumb": "#82868C",
+  "Keyword": "#A6B4FF",
+  "String": "#F4A4AE",
+  "Comment": "#9BC49D",
+  "Function": "#D6AEF7",
+  "Operator": "#BBC3DA",
+  "SystemObject": "#7DD9AD",
+  "StoredProcedure": "#F3AA9F",
+  "TemplateParameter": "#5FD3D3"
+}

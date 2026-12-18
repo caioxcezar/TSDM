@@ -343,11 +343,15 @@ public static partial class OptionsCatalog
     /// <param name="availableThemes">Named themes for the Visual Experience choices.</param>
     /// <param name="showUpdateCheck">Whether this build checks for updates itself (S-38 rule 0); only then
     /// does Environment ▸ General show "Check for updates on startup".</param>
-    public static OptionsCategory BuildDefault(IReadOnlyList<string>? availableThemes = null, bool showUpdateCheck = false)
+    /// <param name="themeLabelKey">Resource key for a theme's label, or null to show its name; defaults
+    /// to <c>PaletteLabel&lt;Name&gt;</c> for Light and Dark.</param>
+    public static OptionsCategory BuildDefault(IReadOnlyList<string>? availableThemes = null, bool showUpdateCheck = false,
+        Func<string, string?>? themeLabelKey = null)
     {
         var themeNames = availableThemes is { Count: > 0 } ? availableThemes : DefaultThemeNames;
+        themeLabelKey ??= name => name is "Light" or "Dark" ? "PaletteLabel" + name : null;
         var namedThemeChoices = themeNames
-            .Select(name => new OptionsChoiceOption(name, name is "Light" or "Dark" ? "Theme" + name : null))
+            .Select(name => new OptionsChoiceOption(name, themeLabelKey(name)))
             .ToArray();
         var colorThemeChoices = new[] { new OptionsChoiceOption(string.Empty, "SystemTheme") }
             .Concat(namedThemeChoices)

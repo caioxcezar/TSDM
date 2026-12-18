@@ -1,0 +1,22 @@
+{
+  "Name": "Ember",
+  "Base": "Dark",
+  "Shell": "#5A1A14",
+  "Surface": "#642822",
+  "Well": "#3F120E",
+  "Header": "#6A312C",
+  "Border": "#7E4C48",
+  "Text": "#FFEEEA",
+  "Accent": "#FF9E8A",
+  "Selection": "#8F443A",
+  "Hover": "#742F27",
+  "ScrollThumb": "#9C7672",
+  "Keyword": "#A6B4FF",
+  "String": "#F4A4AE",
+  "Comment": "#9BC49D",
+  "Function": "#D6AEF7",
+  "Operator": "#BBC3DA",
+  "SystemObject": "#7DD9AD",
+  "StoredProcedure": "#F3AA9F",
+  "TemplateParameter": "#5FD3D3"
+}
