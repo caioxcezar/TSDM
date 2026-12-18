@@ -70,7 +70,7 @@ internal sealed class OptionsDocumentView : UserControl
         _keyMap = keyMap;
         _commands = commands;
         var availableThemes = (Application.Current as DesktopApp)?.Palettes.Select(p => p.Name).ToArray();
-        _catalog = OptionsCatalog.BuildDefault(availableThemes, DesktopApp.ShowsUpdateSetting);
+        _catalog = OptionsCatalog.BuildDefault(availableThemes, DesktopApp.ShowsUpdateSetting, ThemeCatalog.LabelKey);
         _selectedCategoryId = OptionsCatalog.FindCategory(_catalog, initialCategoryId)?.Id
             ?? OptionsCatalog.EnvironmentGeneralId;
         _openJson = openJson;

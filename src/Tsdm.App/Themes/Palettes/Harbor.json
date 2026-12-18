@@ -1,0 +1,22 @@
+{
+  "Name": "Harbor",
+  "Base": "Light",
+  "Shell": "#C9DCEA",
+  "Surface": "#E9F1F7",
+  "Well": "#BBCDDA",
+  "Header": "#C2D4E2",
+  "Border": "#A1B0BB",
+  "Text": "#0B1820",
+  "Accent": "#24506B",
+  "Selection": "#C2D1DB",
+  "Hover": "#D5E1E9",
+  "ScrollThumb": "#6F7981",
+  "Keyword": "#0000FF",
+  "String": "#FF0000",
+  "Comment": "#006400",
+  "Function": "#FF00FF",
+  "Operator": "#404040",
+  "SystemObject": "#008000",
+  "StoredProcedure": "#800000",
+  "TemplateParameter": "#008080"
+}

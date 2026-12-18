@@ -183,10 +183,12 @@ public sealed class DesktopApp : Application
     internal ThemeVariant SelectedTheme => _selectedTheme;
 
     /// <summary>Theme variant for the query editor under Tools ▸ Editor Appearance (SH-001 §7).
-    /// Match Theme inherits the shell theme; the Extra Contrast rows use the editor palettes in
+    /// Match Theme gives the editor the Light or Dark base of <paramref name="shell"/>, so a tinted
+    /// theme keeps a plain light or dark editor; the Extra Contrast rows use the editor palettes in
     /// <c>Themes/EditorPalettes</c> and fall back to their base when a palette is missing.</summary>
-    internal ThemeVariant EditorVariant(EditorAppearanceOption appearance) => appearance switch
+    internal ThemeVariant EditorVariant(EditorAppearanceOption appearance, ThemeVariant? shell = null) => appearance switch
     {
+        EditorAppearanceOption.MatchTheme => ThemeCatalog.BaseVariant(shell),
         EditorAppearanceOption.Light => ThemeVariant.Light,
         EditorAppearanceOption.Dark => ThemeVariant.Dark,
         EditorAppearanceOption.LightHighContrast => EditorPalette(LightExtraContrastPalette, ThemeVariant.Light),

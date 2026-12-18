@@ -1,0 +1,22 @@
+{
+  "Name": "Glacier",
+  "Base": "Light",
+  "Shell": "#D3E9EC",
+  "Surface": "#EDF6F7",
+  "Well": "#C4D9DB",
+  "Header": "#CCE1E4",
+  "Border": "#A9BABD",
+  "Text": "#0A1E21",
+  "Accent": "#22646E",
+  "Selection": "#C4D9DC",
+  "Hover": "#D9E7E9",
+  "ScrollThumb": "#748082",
+  "Keyword": "#0000FF",
+  "String": "#FF0000",
+  "Comment": "#006400",
+  "Function": "#FF00FF",
+  "Operator": "#404040",
+  "SystemObject": "#008000",
+  "StoredProcedure": "#800000",
+  "TemplateParameter": "#008080"
+}

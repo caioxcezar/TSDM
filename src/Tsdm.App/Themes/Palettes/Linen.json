@@ -1,0 +1,22 @@
+{
+  "Name": "Linen",
+  "Base": "Light",
+  "Shell": "#F3E8E3",
+  "Surface": "#FAF6F4",
+  "Well": "#E2D8D3",
+  "Header": "#EAE0DB",
+  "Border": "#C2BAB6",
+  "Text": "#261714",
+  "Accent": "#7D4E42",
+  "Selection": "#E1D4D0",
+  "Hover": "#EEE5E2",
+  "ScrollThumb": "#86807D",
+  "Keyword": "#0000FF",
+  "String": "#FF0000",
+  "Comment": "#006400",
+  "Function": "#FF00FF",
+  "Operator": "#404040",
+  "SystemObject": "#008000",
+  "StoredProcedure": "#800000",
+  "TemplateParameter": "#008080"
+}

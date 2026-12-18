@@ -1,0 +1,22 @@
+{
+  "Name": "Petal",
+  "Base": "Light",
+  "Shell": "#F8C6DA",
+  "Surface": "#FCE8F0",
+  "Well": "#E7B8CB",
+  "Header": "#EFBFD2",
+  "Border": "#C69EAE",
+  "Text": "#2F0919",
+  "Accent": "#9C1F52",
+  "Selection": "#E9C0D0",
+  "Hover": "#F2D4E0",
+  "ScrollThumb": "#886D78",
+  "Keyword": "#0000FF",
+  "String": "#FF0000",
+  "Comment": "#006400",
+  "Function": "#FF00FF",
+  "Operator": "#404040",
+  "SystemObject": "#008000",
+  "StoredProcedure": "#800000",
+  "TemplateParameter": "#008080"
+}

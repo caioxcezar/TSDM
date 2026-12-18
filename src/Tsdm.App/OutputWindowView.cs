@@ -235,7 +235,7 @@ internal sealed class OutputWindowView : DockPanel
         else
             _editor.ClearValue(TemplatedControl.FontFamilyProperty);
 
-        var themeName = ActualThemeVariant == ThemeVariant.Dark ? "Dark" : "Light";
+        var themeName = ThemeCatalog.BaseName(ActualThemeVariant);
 
         var plainOverride = FontsAndColorsCatalog.GetColorOverride(_settings, category.Id, themeName, "PlainText");
         if (TryParseBrush(plainOverride?.Foreground, out var plainFg))

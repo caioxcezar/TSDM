@@ -34,13 +34,57 @@
     <value>Use system setting</value>
     <comment>Theme menu item that follows the desktop appearance.</comment>
   </data>
-  <data name="ThemeLight" xml:space="preserve">
+  <data name="PaletteLabelLight" xml:space="preserve">
     <value>Light</value>
     <comment>Name of the built-in light palette.</comment>
   </data>
-  <data name="ThemeDark" xml:space="preserve">
+  <data name="PaletteLabelDark" xml:space="preserve">
     <value>Dark</value>
     <comment>Name of the built-in dark palette.</comment>
+  </data>
+  <data name="PaletteLabelAmethyst" xml:space="preserve">
+    <value>Amethyst</value>
+    <comment>Name of the shipped Amethyst color theme (Tools > Theme, SH-001 §7).</comment>
+  </data>
+  <data name="PaletteLabelApricot" xml:space="preserve">
+    <value>Apricot</value>
+    <comment>Name of the shipped Apricot color theme (Tools > Theme, SH-001 §7).</comment>
+  </data>
+  <data name="PaletteLabelCitrine" xml:space="preserve">
+    <value>Citrine</value>
+    <comment>Name of the shipped Citrine color theme (Tools > Theme, SH-001 §7).</comment>
+  </data>
+  <data name="PaletteLabelEmber" xml:space="preserve">
+    <value>Ember</value>
+    <comment>Name of the shipped Ember color theme (Tools > Theme, SH-001 §7).</comment>
+  </data>
+  <data name="PaletteLabelEvergreen" xml:space="preserve">
+    <value>Evergreen</value>
+    <comment>Name of the shipped Evergreen color theme (Tools > Theme, SH-001 §7).</comment>
+  </data>
+  <data name="PaletteLabelGlacier" xml:space="preserve">
+    <value>Glacier</value>
+    <comment>Name of the shipped Glacier color theme (Tools > Theme, SH-001 §7).</comment>
+  </data>
+  <data name="PaletteLabelGraphite" xml:space="preserve">
+    <value>Graphite</value>
+    <comment>Name of the shipped Graphite color theme (Tools > Theme, SH-001 §7).</comment>
+  </data>
+  <data name="PaletteLabelHarbor" xml:space="preserve">
+    <value>Harbor</value>
+    <comment>Name of the shipped Harbor color theme (Tools > Theme, SH-001 §7).</comment>
+  </data>
+  <data name="PaletteLabelLinen" xml:space="preserve">
+    <value>Linen</value>
+    <comment>Name of the shipped Linen color theme (Tools > Theme, SH-001 §7).</comment>
+  </data>
+  <data name="PaletteLabelMidnight" xml:space="preserve">
+    <value>Midnight</value>
+    <comment>Name of the shipped Midnight color theme (Tools > Theme, SH-001 §7).</comment>
+  </data>
+  <data name="PaletteLabelPetal" xml:space="preserve">
+    <value>Petal</value>
+    <comment>Name of the shipped Petal color theme (Tools > Theme, SH-001 §7).</comment>
   </data>
   <data name="AutoHide" xml:space="preserve">
     <value>Auto Hide</value>

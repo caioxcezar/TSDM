@@ -1,0 +1,22 @@
+{
+  "Name": "Apricot",
+  "Base": "Light",
+  "Shell": "#F7D9B8",
+  "Surface": "#FCF0E3",
+  "Well": "#E6CAAB",
+  "Header": "#EED1B2",
+  "Border": "#C6AE93",
+  "Text": "#2E1605",
+  "Accent": "#9A4A12",
+  "Selection": "#E8CFB9",
+  "Hover": "#F2DFCE",
+  "ScrollThumb": "#887765",
+  "Keyword": "#0000FF",
+  "String": "#FF0000",
+  "Comment": "#006400",
+  "Function": "#FF00FF",
+  "Operator": "#404040",
+  "SystemObject": "#008000",
+  "StoredProcedure": "#800000",
+  "TemplateParameter": "#008080"
+}

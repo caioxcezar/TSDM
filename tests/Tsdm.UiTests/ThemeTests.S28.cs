@@ -159,7 +159,8 @@ public class ThemeS28Tests
 
             window.Commands["MatchTheme"].Execute(null);
             Flush(window);
-            Assert.Equal(ThemeVariant.Default, view.EditorThemeScope.RequestedThemeVariant);
+            // Match Theme gives the editor the shell theme's Light or Dark base (SH-001 §7).
+            Assert.Equal(ThemeCatalog.BaseVariant(view.ActualThemeVariant), view.EditorThemeScope.RequestedThemeVariant);
         }
         finally
         {

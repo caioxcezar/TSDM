@@ -662,7 +662,7 @@ public class OptionsDocumentTests
             Update(window);
 
             var queryView = Assert.IsType<QueryDocumentView>(Assert.IsType<Document>(FindDock(window).ActiveDockable).Content);
-            Assert.Equal(ThemeVariant.Default, queryView.EditorThemeScope.RequestedThemeVariant);
+            Assert.Equal(ThemeCatalog.BaseVariant(queryView.ActualThemeVariant), queryView.EditorThemeScope.RequestedThemeVariant);
 
             settings.Set(SettingsStore.Theme, "Dark");
             settings.Set(SettingsStore.EditorAppearance, EditorAppearanceOption.Light);

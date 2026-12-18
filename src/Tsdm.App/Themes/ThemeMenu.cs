@@ -17,6 +17,8 @@ internal sealed partial class ShellMenu
             return theme;
         foreach (var palette in app.Palettes)
         {
+            // SH-001 §7: the inset shows the light or dark editor that Match Theme gives this theme.
+            var editorBase = app.Palettes.FirstOrDefault(other => other.Variant == ThemeCatalog.BaseVariant(palette.Variant)) ?? palette;
             var swatch = new Border
             {
                 Classes = { "themeSwatch" },
@@ -24,13 +26,12 @@ internal sealed partial class ShellMenu
                 Child = new Border
                 {
                     Classes = { "themeSwatchInset" },
-                    Background = (IBrush)palette.Resources["SurfaceBrush"]!,
+                    Background = (IBrush)editorBase.Resources["SurfaceBrush"]!,
                     BorderBrush = (IBrush)palette.Resources["BorderBrush"]!
                 }
             };
             var item = CreateItem(palette.Variant, swatch);
-            var key = "Theme" + palette.Name;
-            if (DesktopApp.AppStrings.GetString(key, System.Globalization.CultureInfo.InvariantCulture) != null)
+            if (ThemeCatalog.LabelKey(palette.Name) is { } key)
                 item.Bind(MenuItem.HeaderProperty, LocExtension.Bind(app.Language, key));
             else
                 item.Header = palette.Name;

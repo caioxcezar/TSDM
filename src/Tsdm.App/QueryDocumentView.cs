@@ -134,6 +134,8 @@ internal sealed class QueryDocumentView : Grid
         SetRow(MarginBar, 1);
         _editorThemeScope = new ThemeVariantScope { Child = _editorPane };
         ApplyEditorAppearance();
+        // Match Theme follows the shell theme's Light or Dark base (SH-001 §7).
+        ActualThemeVariantChanged += (_, _) => ApplyEditorAppearance();
         _statusBarOptions = EditorStatusBarOptions.FromSettings(_settings);
         if (_settings != null)
             SubscribeToSettings(_settings, this);
@@ -339,12 +341,12 @@ internal sealed class QueryDocumentView : Grid
     {
         var appearance = _settings?.Get(SettingsStore.EditorAppearance) ?? SettingsStore.EditorAppearance.DefaultValue;
         _editorThemeScope.RequestedThemeVariant = Application.Current is DesktopApp app
-            ? app.EditorVariant(appearance)
+            ? app.EditorVariant(appearance, ActualThemeVariant)
             : appearance switch
             {
                 EditorAppearanceOption.Light or EditorAppearanceOption.LightHighContrast => ThemeVariant.Light,
                 EditorAppearanceOption.Dark or EditorAppearanceOption.DarkHighContrast => ThemeVariant.Dark,
-                _ => ThemeVariant.Default
+                _ => ThemeCatalog.BaseVariant(ActualThemeVariant)
             };
     }
 

@@ -1,0 +1,22 @@
+{
+  "Name": "Evergreen",
+  "Base": "Dark",
+  "Shell": "#1C3A26",
+  "Surface": "#2A4633",
+  "Well": "#14291B",
+  "Header": "#334E3C",
+  "Border": "#4E6556",
+  "Text": "#EDF8EF",
+  "Accent": "#9AD8A8",
+  "Selection": "#446D50",
+  "Hover": "#30533B",
+  "ScrollThumb": "#77897D",
+  "Keyword": "#A6B4FF",
+  "String": "#F4A4AE",
+  "Comment": "#9BC49D",
+  "Function": "#D6AEF7",
+  "Operator": "#BBC3DA",
+  "SystemObject": "#7DD9AD",
+  "StoredProcedure": "#F3AA9F",
+  "TemplateParameter": "#5FD3D3"
+}
