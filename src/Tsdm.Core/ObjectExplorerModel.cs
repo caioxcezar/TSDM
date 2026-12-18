@@ -120,6 +120,13 @@ public interface IObjectExplorerConnection : IAsyncDisposable
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<ObjectExplorerDetailsRow>>([]);
 
+    /// <summary>Streams matching catalog objects in the named database, or in every accessible database.</summary>
+    Task SearchDetailsAsync(
+        string? databaseName,
+        string pattern,
+        Action<ObjectExplorerSearchResult> onResult,
+        CancellationToken cancellationToken = default) => Task.CompletedTask;
+
     /// <summary>Executes the server-side rename statement for <paramref name="target"/> (OE-004 §7.3, §9).</summary>
     Task RenameObjectAsync(
         ObjectExplorerRenameTarget target,
@@ -1239,6 +1246,15 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         return match;
     }
 
+    internal async Task<ObjectExplorerNode?> ResolveDatabaseAsync(ObjectExplorerNode serverRoot, string databaseName)
+    {
+        var folder = serverRoot.Children.FirstOrDefault(child => child.FolderKind == ObjectExplorerFolderKind.Databases);
+        if (folder == null)
+            return null;
+        await EnsureLoadedAsync(folder);
+        return await FindDatabaseNodeAsync(folder, databaseName);
+    }
+
     private async Task<ObjectExplorerNode?> FindDatabaseNodeAsync(ObjectExplorerNode databasesFolder, string databaseName)
     {
         if (FindDatabaseChild(databasesFolder, databaseName) is { } userDatabase)
@@ -1264,7 +1280,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
             string.Equals(child.DatabaseName, databaseName, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Loads a lazy folder once, or waits for its in-flight load to finish.</summary>
-    private async Task EnsureLoadedAsync(ObjectExplorerNode node)
+    internal async Task EnsureLoadedAsync(ObjectExplorerNode node)
     {
         if (node.NeedsLoadOnExpand)
         {

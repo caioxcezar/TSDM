@@ -27,6 +27,104 @@ public class ObjectExplorerDetailsTests
     private const string ServerPath = "srv01 (SQL Server 16.0.4135 - sa)";
 
     [AvaloniaFact]
+    public async Task OE008_10_F7SearchShowsSystemViewsAndSynchronizesWithoutLeavingResults()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var catalog = new CatalogConnection(new ServerFacts("srv01", "16.0.4135", "sa"));
+            var (root, _) = window.Explorer.ConnectServer(catalog);
+            var databases = Child(root, "Databases");
+            await window.Explorer.ExpandNodeAsync(databases);
+            await WaitLoadedAsync(window, databases);
+            window.Explorer.SelectedNode = Child(databases, "Sales");
+            Press(window, Key.F7, RawInputModifiers.None, PhysicalKey.F7);
+            var view = Assert.Single(window.GetVisualDescendants().OfType<ObjectExplorerDetailsView>());
+
+            Press(window, Key.E, RawInputModifiers.Control, PhysicalKey.E);
+            Assert.True(view.SearchBox.IsKeyboardFocusWithin);
+            view.SearchBox.Text = "dm_os%counters";
+            Press(window, Key.Enter, RawInputModifiers.None, PhysicalKey.Enter);
+            Assert.Equal(("Sales", "dm_os%counters"), Assert.Single(catalog.Searches));
+            Assert.Equal(["name", "type", "schema", "path"], HeaderIds(view));
+            var row = Assert.Single(view.Model.Items);
+            Assert.Equal("dm_os_performance_counters", row.Text);
+            Assert.Equal("View", view.Model.GetCellText(row, "type"));
+            Assert.Equal("sys", view.Model.GetCellText(row, "schema"));
+            Assert.Equal(ServerPath + @"\Databases\Sales\Views\System Views\sys.dm_os_performance_counters",
+                view.Model.GetCellText(row, "path"));
+            Assert.Contains("database 'Sales' has been completed. 1 matches found.", view.PathBar.Text, StringComparison.Ordinal);
+            Assert.Equal("Search Results", view.PaneTitle.Text);
+            Assert.Equal("1 Items", view.PaneSummary.Text);
+
+            if (Environment.GetEnvironmentVariable("TSDM_CAPTURE_DIR") is { Length: > 0 } captureDir)
+                Capture(window, captureDir, "O-44", width: 1400);
+
+            Click(window, view.BackButton);
+            Assert.Contains("Views", ListTexts(view));
+            Click(window, view.ForwardButton);
+            Assert.Equal(2, catalog.Searches.Count);
+            var searchResult = Assert.Single(view.Model.Items);
+            view.List.SelectedItem = searchResult;
+            Assert.True(await view.Model.SynchronizeAsync());
+            Assert.Equal("sys.dm_os_performance_counters", window.Explorer.SelectedNode?.BaseText);
+            Assert.Same(searchResult, Assert.Single(view.Model.Items));
+
+            view.FocusList();
+            Press(window, Key.F5, RawInputModifiers.None, PhysicalKey.F5);
+            Assert.Equal(3, catalog.Searches.Count);
+            Assert.Same(Assert.Single(view.Model.Items), view.Model.SelectedItem);
+
+            window.Explorer.SelectedNode = root;
+            Assert.False(view.Model.IsSearchView);
+            view.SearchBox.Focus();
+            Press(window, Key.Enter, RawInputModifiers.None, PhysicalKey.Enter);
+            Assert.Equal((null, "dm_os%counters"), catalog.Searches[^1]);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OE008_10_EscapeStopsAStreamingSearchAndRetryIgnoresItsLateResults()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var catalog = new CatalogConnection(new ServerFacts("srv01", "16.0.4135", "sa"));
+            window.Explorer.ConnectServer(catalog);
+            Press(window, Key.F7, RawInputModifiers.None, PhysicalKey.F7);
+            var view = Assert.Single(window.GetVisualDescendants().OfType<ObjectExplorerDetailsView>());
+            var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            catalog.DeferSearch = finish.Task;
+            view.SearchBox.Focus();
+            view.SearchBox.Text = "dm_os%counters";
+            Press(window, Key.Enter, RawInputModifiers.None, PhysicalKey.Enter);
+            Assert.True(view.Model.IsSearching);
+            Assert.Single(view.Model.Items);
+            Press(window, Key.Escape, RawInputModifiers.None, PhysicalKey.Escape);
+            Assert.Equal(ObjectExplorerSearchStatus.Stopped, view.Model.SearchStatus);
+            Assert.True(catalog.SearchToken.IsCancellationRequested);
+
+            catalog.DeferSearch = null;
+            Press(window, Key.Enter, RawInputModifiers.None, PhysicalKey.Enter);
+            finish.SetResult();
+            await catalog.DeferredSearchCompletion!;
+            Update(window);
+            Assert.Equal(ObjectExplorerSearchStatus.Completed, view.Model.SearchStatus);
+            Assert.Single(view.Model.Items);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task OE008_1_F7OpensObjectExplorerDetailsTabWithChildrenOfSelectedNode()
     {
         var window = new MainWindow();
@@ -1026,17 +1124,17 @@ public class ObjectExplorerDetailsTests
         return Assert.IsType<Document>(Assert.Single(factory.GetOpenDocuments(layout), doc => doc.Content == view));
     }
 
-    private static void Capture(MainWindow window, string captureDir, string prefix)
+    private static void Capture(MainWindow window, string captureDir, string prefix, int width = 1100)
     {
         Directory.CreateDirectory(captureDir);
-        window.Width = 1100;
+        window.Width = width;
         window.Height = 640;
         foreach (var (variant, suffix) in new[] { (ThemeVariant.Light, "light"), (ThemeVariant.Dark, "dark") })
         {
             window.RequestedThemeVariant = variant;
             Update(window);
             Update(window);
-            using var bitmap = new RenderTargetBitmap(new PixelSize(1100, 640), new Vector(96, 96));
+            using var bitmap = new RenderTargetBitmap(new PixelSize(width, 640), new Vector(96, 96));
             bitmap.Render(window);
             bitmap.Save(Path.Combine(captureDir, $"{prefix}-{suffix}.png"), new PngBitmapEncoderOptions());
         }
@@ -1059,6 +1157,28 @@ public class ObjectExplorerDetailsTests
         public ConnectionProfile Profile { get; } = new(facts.Server, facts.Login);
         public ServerFacts Facts { get; } = facts;
 
+        public List<(string? Database, string Pattern)> Searches { get; } = [];
+        public Task? DeferSearch { get; set; }
+        public Task? DeferredSearchCompletion { get; private set; }
+        public CancellationToken SearchToken { get; private set; }
+
+        public Task SearchDetailsAsync(string? databaseName, string pattern,
+            Action<ObjectExplorerSearchResult> onResult, CancellationToken cancellationToken = default)
+        {
+            Searches.Add((databaseName, pattern));
+            SearchToken = cancellationToken;
+            onResult(new("dm_os_performance_counters", "sys", "V", "VIEW", 200, true, null, null, databaseName ?? "Sales"));
+            if (DeferSearch is not { } completion)
+                return Task.CompletedTask;
+            return DeferredSearchCompletion = SendLateResultAsync(completion);
+
+            async Task SendLateResultAsync(Task wait)
+            {
+                await wait;
+                onResult(new("late", "sys", "V", "VIEW", 201, true, null, null, databaseName ?? "Sales"));
+            }
+        }
+
         public Task<ServerFacts> RefreshFactsAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(Facts);
 
@@ -1075,6 +1195,11 @@ public class ObjectExplorerDetailsTests
                     ObjectExplorerDatabases.CreateDatabaseChildFolders(db),
                 ObjectExplorerFolderKind.Tables when !string.IsNullOrEmpty(db) =>
                     ObjectExplorerTablesAndViews.CreateTablesFolderChildren(db, Tables),
+                ObjectExplorerFolderKind.Views =>
+                    ObjectExplorerTablesAndViews.CreateViewsFolderChildren(db, []),
+                ObjectExplorerFolderKind.SystemViews =>
+                    ObjectExplorerTablesAndViews.CreateSystemViewNodes(db,
+                        [new("sys", "dm_os_performance_counters", 200, IsMsShipped: true)]),
                 ObjectExplorerFolderKind.Table =>
                 [
                     new ObjectExplorerNodeDescriptor("Folder:Columns", "Columns", ObjectExplorerNodeKind.Folder,

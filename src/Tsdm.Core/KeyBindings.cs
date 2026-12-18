@@ -898,6 +898,7 @@ public static class DefaultKeyBindings
         Bind("DefaultAction", "Enter", KeyBindingScopes.ObjectExplorer);
 
         // OE-008 §8 Object Explorer Details
+        Bind("ObjectExplorerDetailsFocusSearch", "Ctrl+E", KeyBindingScopes.ObjectExplorerDetails);
         Bind("ObjectExplorerDetailsBack", "Alt+Left", KeyBindingScopes.ObjectExplorerDetails);
         Bind("ObjectExplorerDetailsForward", "Alt+Right", KeyBindingScopes.ObjectExplorerDetails);
         Bind("ObjectExplorerDetailsUp", "Alt+Up", KeyBindingScopes.ObjectExplorerDetails);

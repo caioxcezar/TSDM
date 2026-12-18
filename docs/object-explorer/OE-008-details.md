@@ -131,7 +131,9 @@ optional columns only when they are visible.
    writes Type as words (`Table`, `View`, `Stored Procedure`, `Function`, `Index`) and Path as
    the Object Explorer path (`srv01\Databases\Sales\Tables\dbo.Customer`) instead of the
    reference's provider path. Back returns to the previous view. Double-click on a result
-   synchronizes the tree to it (TSDM behavior; the reference did nothing on double-click).
+   synchronizes the tree to it when the object has an available tree node (TSDM behavior; the
+   reference did nothing on double-click). Stop keeps results already displayed. Refresh and
+   returning to a search via Back or Forward run it again in its original scope.
 7. **Multi-object actions.** Script As concatenates scripts (OE-006 §7.3). Delete opens DLG-011
    listing all selected objects.
 8. **Dates** are formatted with the locale in effect when TSDM started (documented behavior);
@@ -174,6 +176,9 @@ FROM sys.all_objects AS o
 WHERE o.name LIKE @pattern ESCAPE N'\'
 ORDER BY o.name;
 ```
+  The search also reads named, non-hypothetical indexes from `sys.indexes` in each database and
+  includes the parent object in each index path. For server scope, `sys.databases` supplies the
+  online databases visible to the login with `HAS_DBACCESS(name) = 1`.
 
 ## 10. Linux adaptation
 Date formatting follows `LC_TIME`.

@@ -43,7 +43,7 @@ internal sealed partial class ObjectExplorerDetailsView : DockPanel
         UpButton = CreateIconButton("ObjectExplorerDetailsUp", "ObjectExplorerDetailsUp",
             "M8,13 V3 M3.5,7.5 L8,3 L12.5,7.5", () => Model.GoUp());
         SynchronizeButton = CreateIconButton("ObjectExplorerDetailsSynchronize", "ObjectExplorerDetailsSynchronize",
-            "M2,5.5 H13 M10,2.5 L13,5.5 L10,8.5 M14,10.5 H3 M6,7.5 L3,10.5 L6,13.5", () => Synchronize());
+            "M2,5.5 H13 M10,2.5 L13,5.5 L10,8.5 M14,10.5 H3 M6,7.5 L3,10.5 L6,13.5", () => _ = SynchronizeAsync());
         FilterButton = CreateIconButton("ObjectExplorerDetailsFilter", "ObjectExplorerFilter",
             "M2,3 H14 L9.5,8.5 V13 L6.5,11.5 V8.5 Z", OpenFilter);
         RefreshButton = CreateIconButton("ObjectExplorerDetailsRefresh", "ObjectExplorerRefresh",
@@ -57,7 +57,17 @@ internal sealed partial class ObjectExplorerDetailsView : DockPanel
             Children = { BackButton, ForwardButton, UpButton, SynchronizeButton, FilterButton, RefreshButton }
         };
         toolbarItems.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ObjectExplorerDetailsToolbar"));
-        var toolbar = new Border { Classes = { "toolbar", "explorerToolbar" }, Child = toolbarItems };
+        SearchBox = new TextBox
+        {
+            Name = "ObjectExplorerDetailsSearch",
+            Width = 250,
+            Margin = new Thickness(6, 0, 0, 0)
+        };
+        SearchBox.Bind(TextBox.PlaceholderTextProperty, LocExtension.Bind(language, "ObjectExplorerDetailsSearch"));
+        SearchBox.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ObjectExplorerDetailsSearch"));
+        var toolbarLayout = new DockPanel { LastChildFill = false, Children = { toolbarItems, SearchBox } };
+        SetDock(SearchBox, DockSide.Right);
+        var toolbar = new Border { Classes = { "toolbar", "explorerToolbar" }, Child = toolbarLayout };
         SetDock(toolbar, DockSide.Top);
         Children.Add(toolbar);
 
@@ -69,8 +79,14 @@ internal sealed partial class ObjectExplorerDetailsView : DockPanel
             Margin = new Thickness(0, 0, 0, 1)
         };
         PathBar.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ObjectExplorerDetailsPathName"));
-        SetDock(PathBar, DockSide.Top);
-        Children.Add(PathBar);
+        SearchStopButton = CreateTextButton("ObjectExplorerDetailsSearchStop", "ObjectExplorerStop", Model.StopSearch);
+        SearchProgress = new ProgressBar { IsIndeterminate = true, Width = 72, Margin = new Thickness(6, 0) };
+        SearchProgress.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ObjectExplorerDetailsSearchProgress"));
+        SetDock(SearchStopButton, DockSide.Right);
+        SetDock(SearchProgress, DockSide.Right);
+        var pathLayout = new DockPanel { Children = { SearchStopButton, SearchProgress, PathBar } };
+        SetDock(pathLayout, DockSide.Top);
+        Children.Add(pathLayout);
 
         Header = new StackPanel { Name = "ObjectExplorerDetailsHeader", Orientation = Orientation.Horizontal };
         var header = new Border { Classes = { "toolbar" }, Child = Header };
@@ -197,6 +213,26 @@ internal sealed partial class ObjectExplorerDetailsView : DockPanel
     }
 
     internal ObjectExplorerDetailsModel Model { get; }
+    internal TextBox SearchBox { get; }
+    private Button SearchStopButton { get; }
+    private ProgressBar SearchProgress { get; }
+
+    internal bool TryHandleSearchKey(KeyEventArgs args)
+    {
+        if (args.KeyModifiers != KeyModifiers.None)
+            return false;
+        if (args.Key == Key.Enter && SearchBox.IsKeyboardFocusWithin && Model.CanSearch)
+        {
+            _ = Model.SearchAsync(SearchBox.Text ?? string.Empty);
+            return true;
+        }
+        if (args.Key == Key.Escape && Model.IsSearching)
+        {
+            Model.StopSearch();
+            return true;
+        }
+        return false;
+    }
     internal Button BackButton { get; }
     internal Button ForwardButton { get; }
     internal Button UpButton { get; }
@@ -220,7 +256,7 @@ internal sealed partial class ObjectExplorerDetailsView : DockPanel
     internal bool ShowContextMenuForSelection(Control? anchor = null)
     {
         var selection = Model.SelectedItems.ToArray();
-        if (selection.Length == 0)
+        if (selection.Length == 0 || Model.IsSearchView)
             return false;
 
         _rowContextMenu.Items.Clear();
@@ -333,8 +369,9 @@ internal sealed partial class ObjectExplorerDetailsView : DockPanel
                     {
                         _rowContextMenu.Hide();
                         Model.SelectedItem = targetNode;
-                        if (Synchronize())
+                        if (Model.Synchronize())
                         {
+                            _commands["ObjectExplorer"].Execute(null);
                             var rename = _commands["Rename"];
                             if (rename.CanExecute(null))
                                 rename.Execute(null);
@@ -381,7 +418,12 @@ internal sealed partial class ObjectExplorerDetailsView : DockPanel
     }
 
     /// <summary>Header width of a column; Name is wider so object names fit (OE-008 §4).</summary>
-    internal static double ColumnWidth(string columnId) => columnId == ObjectExplorerDetailsColumns.Name ? 280 : 140;
+    internal static double ColumnWidth(string columnId) => columnId switch
+    {
+        ObjectExplorerDetailsColumns.Name => 280,
+        ObjectExplorerDetailsModel.SearchPathColumn => 480,
+        _ => 140
+    };
 
     /// <summary>Moves keyboard focus to the list (F7 on an open tab).</summary>
     internal void FocusList()
@@ -412,6 +454,13 @@ internal sealed partial class ObjectExplorerDetailsView : DockPanel
     /// <summary>Drills into a folder, or runs a leaf's default action from the tree (OE-008 §7.2).</summary>
     private bool OpenItem(ObjectExplorerNode node)
     {
+        if (Model.IsSearchView)
+        {
+            Model.SelectedItem = node;
+            _ = SynchronizeAsync();
+            return true;
+        }
+
         if (Model.Open(node))
         {
             FocusList();
@@ -428,12 +477,10 @@ internal sealed partial class ObjectExplorerDetailsView : DockPanel
         return true;
     }
 
-    private bool Synchronize()
+    private async Task SynchronizeAsync()
     {
-        if (!Model.Synchronize())
-            return false;
-        _commands["ObjectExplorer"].Execute(null);
-        return true;
+        if (await Model.SynchronizeAsync())
+            _commands["ObjectExplorer"].Execute(null);
     }
 
     private void OpenFilter()
@@ -450,6 +497,8 @@ internal sealed partial class ObjectExplorerDetailsView : DockPanel
     {
         if (args.PropertyName == nameof(ObjectExplorerDetailsModel.SelectedItem))
             SyncListSelection();
+        else if (args.PropertyName == nameof(ObjectExplorerDetailsModel.SearchPattern))
+            SearchBox.Text = Model.SearchPattern;
         else if (args.PropertyName == nameof(ObjectExplorerDetailsModel.PropertyPane))
             UpdatePane();
         UpdateState();
@@ -461,7 +510,7 @@ internal sealed partial class ObjectExplorerDetailsView : DockPanel
         if (args.PropertyName == "Item[]")
         {
             UpdateState();
-            RebuildHeader();
+            OnModelViewChanged(this, EventArgs.Empty);
             UpdatePane();
         }
     }
@@ -474,9 +523,21 @@ internal sealed partial class ObjectExplorerDetailsView : DockPanel
         SynchronizeButton.IsEnabled = Model.CanSynchronize;
         FilterButton.IsEnabled = Model.CanFilter;
         RefreshButton.IsEnabled = Model.CanRefresh;
-        PathBar.Text = Model.IsLoading
+        SearchBox.IsEnabled = Model.CanSearch;
+        SearchStopButton.IsVisible = Model.IsSearching;
+        SearchProgress.IsVisible = Model.IsSearching;
+        PathBar.Text = Model.IsSearchView ? FormatSearchStatus() : Model.IsLoading
             ? _language.Format("ObjectExplorerDetailsPathLoading", Model.PathText)
             : Model.PathText;
+    }
+
+    private string FormatSearchStatus()
+    {
+        var scope = Model.SearchDatabase is { } database
+            ? _language.Format("ObjectExplorerDetailsSearchDatabase", database)
+            : _language["ObjectExplorerDetailsSearchAllDatabases"];
+        var key = "ObjectExplorerDetailsSearch" + Model.SearchStatus;
+        return _language.Format(key, Model.SearchPattern ?? string.Empty, scope, Model.Items.Count);
     }
 
     private void SyncListSelection()
@@ -511,10 +572,11 @@ internal sealed partial class ObjectExplorerDetailsView : DockPanel
     private CommandScope CreateViewCommandScope()
     {
         var scope = new CommandScope();
+        scope.Register("ObjectExplorerDetailsFocusSearch", () => SearchBox.Focus(), () => Model.CanSearch);
         scope.Register("ObjectExplorerDetailsBack", () => Model.GoBack(), () => Model.CanGoBack);
         scope.Register("ObjectExplorerDetailsForward", () => Model.GoForward(), () => Model.CanGoForward);
         scope.Register("ObjectExplorerDetailsUp", () => Model.GoUp(), () => Model.CanGoUp);
-        scope.Register("ObjectExplorerDetailsSynchronize", () => Synchronize(), () => Model.CanSynchronize);
+        scope.Register("ObjectExplorerDetailsSynchronize", () => _ = SynchronizeAsync(), () => Model.CanSynchronize);
         scope.Register("Refresh", () => _ = Model.RefreshAsync(), () => Model.CanRefresh);
         scope.Register("NextPane", TogglePaneFocus);
         scope.Register("PreviousPane", TogglePaneFocus);
@@ -612,7 +674,7 @@ internal sealed partial class ObjectExplorerDetailsView : DockPanel
                 Header = _language[column.LabelKey],
                 ToggleType = MenuItemToggleType.CheckBox,
                 IsChecked = visible,
-                IsEnabled = id != ObjectExplorerDetailsColumns.Name
+                IsEnabled = !Model.IsSearchView && id != ObjectExplorerDetailsColumns.Name
             };
             item.Click += (_, _) => Model.SetColumnVisible(id, !visible);
             menu.Items.Add(item);
@@ -646,14 +708,17 @@ internal sealed partial class ObjectExplorerDetailsView : DockPanel
             return row;
         foreach (var column in columns.Skip(1))
         {
-            row.Children.Add(new TextBlock
+            var cell = new TextBlock
             {
                 Width = ColumnWidth(column.Id),
                 Padding = new Thickness(8, 0, 4, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis,
                 Text = Model.GetCellText(node, column.Id)
-            });
+            };
+            if (column.Id == ObjectExplorerDetailsModel.SearchPathColumn)
+                ToolTip.SetTip(cell, cell.Text);
+            row.Children.Add(cell);
         }
         return row;
     }

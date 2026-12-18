@@ -211,10 +211,11 @@ internal sealed partial class ObjectExplorerDetailsView
         PaneTitle.Text = pane.Kind switch
         {
             ObjectExplorerDetailsPaneKind.Single or ObjectExplorerDetailsPaneKind.Summary => pane.Node!.Text,
+            ObjectExplorerDetailsPaneKind.Search => _language["ObjectExplorerDetailsSearchResults"],
             ObjectExplorerDetailsPaneKind.Multiple => _language.Format("ObjectExplorerDetailsItemsSelected", pane.Count),
             _ => string.Empty
         };
-        PaneSummary.IsVisible = pane.Kind == ObjectExplorerDetailsPaneKind.Summary;
+        PaneSummary.IsVisible = pane.Kind is ObjectExplorerDetailsPaneKind.Summary or ObjectExplorerDetailsPaneKind.Search;
         PaneSummary.Text = PaneSummary.IsVisible ? _language.Format("ObjectExplorerDetailsItemCount", pane.Count) : null;
 
         var selectedId = SelectedProperty?.Id;

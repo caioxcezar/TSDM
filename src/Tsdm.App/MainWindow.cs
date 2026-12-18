@@ -1395,7 +1395,7 @@ public sealed class MainWindow : Window
                 return;
             }
 
-            var view = new ObjectExplorerDetailsView(language, Commands, new ObjectExplorerDetailsModel(Explorer, optionsSettings), optionsSettings);
+            var view = new ObjectExplorerDetailsView(language, Commands, new ObjectExplorerDetailsModel(Explorer, optionsSettings, key => language[key]), optionsSettings);
             view.ScriptRequested += ExecuteScriptAsMultipleAsync;
             view.DeleteRequested += nodes => OpenDeleteObjectDialog(nodes);
             var tab = new Document
@@ -2869,6 +2869,13 @@ public sealed class MainWindow : Window
             {
                 CancelPendingChord();
                 return false;
+            }
+
+            if (source?.FindAncestorOfType<ObjectExplorerDetailsView>(includeSelf: true) is { } details &&
+                details.TryHandleSearchKey(e))
+            {
+                CancelPendingChord();
+                return true;
             }
 
             if (source?.FindAncestorOfType<SqlEditor>() is { } completionEditor &&

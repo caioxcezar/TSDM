@@ -40,7 +40,10 @@ public enum ObjectExplorerDetailsPaneKind
     Single,
 
     /// <summary>Several rows are selected: only their count.</summary>
-    Multiple
+    Multiple,
+
+    /// <summary>The result count while the search view is displayed.</summary>
+    Search
 }
 
 /// <summary>One name/value line of the property pane. <paramref name="LabelKey"/> is the ResX key of the name.</summary>
