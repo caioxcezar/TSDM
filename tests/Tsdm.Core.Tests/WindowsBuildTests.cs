@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Tsdm.Core.Tests;
 
-/// <summary>SH-001 §10: the Windows build starts without a console window (F-28).</summary>
+/// <summary>SH-001 §10: the Windows build starts without a console window (F-28) and carries the TSDM icon (F-29).</summary>
 public class WindowsBuildTests
 {
     [Fact]
@@ -26,6 +26,19 @@ public class WindowsBuildTests
 
         Assert.True(main >= 0 && attach > main, "Main must call ParentConsole.Attach().");
         Assert.DoesNotContain("Console.", program[main..attach], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void F29_AppProjectGivesTheExecutableTheTsdmIconOnEveryPlatform()
+    {
+        var project = XDocument.Load(RepositoryFile("src", "Tsdm.App", "Tsdm.App.csproj"));
+
+        var icon = Assert.Single(project.Descendants("ApplicationIcon"));
+
+        Assert.Equal("Assets/AppIcon/tsdm.ico", icon.Value);
+        Assert.Null(icon.Attribute("Condition"));
+        Assert.Null(icon.Parent!.Attribute("Condition"));
+        Assert.True(File.Exists(RepositoryFile("src", "Tsdm.App", "Assets", "AppIcon", "tsdm.ico")));
     }
 
     private static string RepositoryFile(params string[] parts)
