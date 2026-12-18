@@ -1466,6 +1466,78 @@
     <value>Object Explorer Details</value>
     <comment>Document tab title of Object Explorer Details (OE-008 §4).</comment>
   </data>
+  <data name="ObjectExplorerDetailsSearch" xml:space="preserve">
+    <value>Search</value>
+    <comment>Search box label in Object Explorer Details.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsSearchProgress" xml:space="preserve">
+    <value>Object search progress</value>
+    <comment>Accessible name for the Object Explorer Details search progress bar.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsSearchDatabase" xml:space="preserve">
+    <value>database '{0}'</value>
+    <comment>Object search scope. {0} is the database name.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsSearchAllDatabases" xml:space="preserve">
+    <value>all accessible databases</value>
+    <comment>Object search scope from the server or Databases folder.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsSearchRunning" xml:space="preserve">
+    <value>Searching for '{0}' in {1} ...</value>
+    <comment>{0} is the pattern and {1} is the search scope.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsSearchCompleted" xml:space="preserve">
+    <value>Search for '{0}' in {1} has been completed. {2} matches found.</value>
+    <comment>{0} is the pattern, {1} is the scope, and {2} is the result count.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsSearchStopped" xml:space="preserve">
+    <value>Search for '{0}' in {1} stopped. {2} matches found.</value>
+    <comment>{0} is the pattern, {1} is the scope, and {2} is the partial result count.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsSearchLimited" xml:space="preserve">
+    <value>Search for '{0}' in {1} reached the results limit. Showing the first {2} matches.</value>
+    <comment>{0} is the pattern, {1} is the scope, and {2} is the maximum displayed result count.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsSearchFailed" xml:space="preserve">
+    <value>Search for '{0}' in {1} failed. {2} matches found before the error.</value>
+    <comment>{0} is the pattern, {1} is the scope, and {2} is the partial result count.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsSearchResults" xml:space="preserve">
+    <value>Search Results</value>
+    <comment>Property pane heading for object search results.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsSearchTable" xml:space="preserve">
+    <value>Table</value>
+    <comment>Type of a table in object search results.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsSearchView" xml:space="preserve">
+    <value>View</value>
+    <comment>Type of a view in object search results.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsSearchProcedure" xml:space="preserve">
+    <value>Stored Procedure</value>
+    <comment>Type of a stored procedure in object search results.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsSearchFunction" xml:space="preserve">
+    <value>Function</value>
+    <comment>Type of a function in object search results.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsSearchIndex" xml:space="preserve">
+    <value>Index</value>
+    <comment>Type of an index in object search results.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnType" xml:space="preserve">
+    <value>Type</value>
+    <comment>Type column in object search results.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnPath" xml:space="preserve">
+    <value>Path</value>
+    <comment>Object Explorer path column in object search results.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsFocusSearch" xml:space="preserve">
+    <value>Focus Object Explorer Details Search</value>
+    <comment>Keyboard command that focuses the search box.</comment>
+  </data>
   <data name="ObjectExplorerDetailsBack" xml:space="preserve">
     <value>Back</value>
     <comment>Text, tooltip and accessible name of the Back button in Object Explorer Details (OE-008 §5).</comment>

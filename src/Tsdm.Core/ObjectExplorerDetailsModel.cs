@@ -9,7 +9,7 @@ namespace Tsdm.Core;
 /// children are listed, the row selection, the path bar text, and Back/Forward/Up navigation.</summary>
 /// <remarks>The view follows <see cref="ObjectExplorerModel.SelectedNode"/>; navigating inside the
 /// details view moves the tree selection to the shown folder so both stay in step.</remarks>
-public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDisposable
+public sealed partial class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDisposable
 {
     /// <summary>Separator between node names in the path bar (OE-008 §5).</summary>
     public const string PathSeparator = "\\";
@@ -38,11 +38,12 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
     private bool _movingTree;
     private bool _disposed;
 
-    public ObjectExplorerDetailsModel(ObjectExplorerModel explorer, SettingsStore? settings = null)
+    public ObjectExplorerDetailsModel(ObjectExplorerModel explorer, SettingsStore? settings = null, Func<string, string>? translate = null)
     {
         ArgumentNullException.ThrowIfNull(explorer);
         _explorer = explorer;
         _settings = settings;
+        _translate = translate ?? (key => key);
         _explorer.PropertyChanged += OnExplorerPropertyChanged;
         _explorer.NodeRefreshCompleted += OnExplorerNodeRefreshCompleted;
         FollowTree();
@@ -58,7 +59,7 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
     public ObjectExplorerDetailsFolderType FolderType => _folderType;
 
     /// <summary>Every column the header check list offers for the current folder type (C-OED-HEADER).</summary>
-    public IReadOnlyList<ObjectExplorerDetailsColumn> AvailableColumns => ObjectExplorerDetailsColumns.For(_folderType);
+    public IReadOnlyList<ObjectExplorerDetailsColumn> AvailableColumns => IsSearchView ? SearchColumns : ObjectExplorerDetailsColumns.For(_folderType);
 
     /// <summary>The shown columns in check-list order; Name is always first (OE-008 §5 Columns).</summary>
     public IReadOnlyList<ObjectExplorerDetailsColumn> VisibleColumns =>
@@ -88,7 +89,7 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
     /// <summary>Ticks or unticks a column in the header check list; Name cannot be hidden (OE-008 §5).</summary>
     public void SetColumnVisible(string columnId, bool visible)
     {
-        if (columnId == ObjectExplorerDetailsColumns.Name || !AvailableColumns.Any(column => column.Id == columnId) ||
+        if (IsSearchView || columnId == ObjectExplorerDetailsColumns.Name || !AvailableColumns.Any(column => column.Id == columnId) ||
             IsColumnVisible(columnId) == visible)
             return;
         var columns = AvailableColumns
@@ -101,7 +102,7 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
     }
 
     /// <summary>Restores the default columns and sort for the current folder type (OE-008 §6 Reset View).</summary>
-    public void ResetView() => ApplyViewState(ObjectExplorerDetailsColumns.DefaultState(_folderType));
+    public void ResetView() => ApplyViewState(IsSearchView ? DefaultSearchView : ObjectExplorerDetailsColumns.DefaultState(_folderType));
 
     /// <summary>The displayed text of <paramref name="item"/> in <paramref name="columnId"/>.</summary>
     public string GetCellText(ObjectExplorerNode item, string columnId)
@@ -155,6 +156,8 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
     {
         get
         {
+            if (IsSearchView)
+                return new ObjectExplorerDetailsPane(ObjectExplorerDetailsPaneKind.Search, null, Items.Count, []);
             if (_currentNode is not { } folder)
                 return ObjectExplorerDetailsPane.Empty;
             if (_selectedItems.Count > 1)
@@ -185,10 +188,11 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
     /// <summary>Up is enabled everywhere except at a server root (OE-008 §5).</summary>
     public bool CanGoUp => _currentNode?.Parent != null;
 
-    public bool CanSynchronize => _selectedItem != null;
+    public bool CanSynchronize => _selectedItem is { } item &&
+        (!IsSearchView || (_searchResults.TryGetValue(item, out var result) && result.Folders.Length != 0));
 
     /// <summary>True when at least one row is selected and every selected row is deletable (OE-008 §6, §8).</summary>
-    public bool CanDeleteSelection => ObjectExplorerContextMenuBuilder.CanDeleteAll(_selectedItems);
+    public bool CanDeleteSelection => !IsSearchView && ObjectExplorerContextMenuBuilder.CanDeleteAll(_selectedItems);
 
     /// <summary>Formats the displayed text of the selected rows for clipboard copy (visible columns,
     /// tab-separated, one row per line; OE-008 §7.4).</summary>
@@ -204,7 +208,7 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
     }
 
     /// <summary>Filter is enabled when the current folder supports filtering (OE-008 §5).</summary>
-    public bool CanFilter => _currentNode?.SupportsFiltering == true;
+    public bool CanFilter => !IsSearchView && _currentNode?.SupportsFiltering == true;
 
     public bool CanRefresh => _currentNode != null;
 
@@ -229,7 +233,7 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
     public bool Open(ObjectExplorerNode item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        if (!Items.Contains(item) || !IsContainer(item))
+        if (IsSearchView || !Items.Contains(item) || !IsContainer(item))
             return false;
         Navigate(item, select: null, addHistory: true, moveTree: true);
         return true;
@@ -250,6 +254,11 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
     {
         if (_currentNode is not { } node || !_explorer.Contains(node))
             return Task.CompletedTask;
+        if (SearchPattern is { } pattern)
+        {
+            var selection = _selectedItem == null ? null : _searchResults.GetValueOrDefault(_selectedItem);
+            return RunSearchAsync(node, pattern, selection);
+        }
         _pendingSelectionKey = _selectedItem?.NodeKey ?? (IsLoading ? _pendingSelectionKey : null);
         return _explorer.RefreshNodeAsync(node);
     }
@@ -264,6 +273,7 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
         Detach(_currentNode);
         CancelDetailsLoad();
         CancelPaneLoad();
+        LeaveSearch();
         _currentNode = null;
         _history.Clear();
         Items.Clear();
@@ -310,24 +320,17 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
 
     private void Navigate(ObjectExplorerNode? folder, ObjectExplorerNode? select, bool addHistory, bool moveTree)
     {
+        var leavingSearch = IsSearchView;
+        LeaveSearch();
         if (addHistory && folder != null)
         {
-            if (CurrentHistoryEntry is { } current && HasSameKeyPath(folder, current.KeyPath))
-            {
+            if (CurrentHistoryEntry is { Pattern: null } current && HasSameKeyPath(folder, current.KeyPath))
                 _history[_historyIndex] = current with { Node = folder };
-            }
             else
-            {
-                if (_historyIndex < _history.Count - 1)
-                    _history.RemoveRange(_historyIndex + 1, _history.Count - _historyIndex - 1);
-                _history.Add(new HistoryEntry(folder, CaptureKeyPath(folder)));
-                if (_history.Count > MaxHistoryEntries)
-                    _history.RemoveAt(0);
-                _historyIndex = _history.Count - 1;
-            }
+                AddHistory(folder, pattern: null);
         }
 
-        if (!ReferenceEquals(folder, _currentNode))
+        if (leavingSearch || !ReferenceEquals(folder, _currentNode))
         {
             Detach(_currentNode);
             _currentNode = folder;
@@ -364,7 +367,8 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
     {
         for (var i = _historyIndex + direction; i >= 0 && i < _history.Count; i += direction)
         {
-            if (ResolveHistoryNode(i) is { } resolved && !ReferenceEquals(resolved, _currentNode))
+            if (ResolveHistoryNode(i) is { } resolved &&
+                (!ReferenceEquals(resolved, _currentNode) || _history[i].Pattern != SearchPattern))
                 return i;
         }
         return -1;
@@ -375,7 +379,13 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
         if (index < 0 || ResolveHistoryNode(index) is not { } target)
             return false;
         _historyIndex = index;
-        Navigate(target, select: null, addHistory: false, moveTree: true);
+        if (_history[index].Pattern is { } pattern)
+        {
+            Navigate(target, select: null, addHistory: false, moveTree: true);
+            _ = RunSearchAsync(target, pattern);
+        }
+        else
+            Navigate(target, select: null, addHistory: false, moveTree: true);
         return true;
     }
 
@@ -453,7 +463,17 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
         return index == -1;
     }
 
-    private sealed record HistoryEntry(ObjectExplorerNode Node, IReadOnlyList<string> KeyPath);
+    private sealed record HistoryEntry(ObjectExplorerNode Node, IReadOnlyList<string> KeyPath, string? Pattern);
+
+    private void AddHistory(ObjectExplorerNode node, string? pattern)
+    {
+        if (_historyIndex < _history.Count - 1)
+            _history.RemoveRange(_historyIndex + 1, _history.Count - _historyIndex - 1);
+        _history.Add(new HistoryEntry(node, CaptureKeyPath(node), pattern));
+        if (_history.Count > MaxHistoryEntries)
+            _history.RemoveAt(0);
+        _historyIndex = _history.Count - 1;
+    }
 
     private void SelectInTree(ObjectExplorerNode node)
     {
@@ -492,6 +512,8 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
 
     private void OnCurrentNodePropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (IsSearchView)
+            return;
         if (args.PropertyName == nameof(ObjectExplorerNode.IsLoading))
         {
             if (!IsLoading)
@@ -511,6 +533,8 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
 
     private void OnChildrenChanged(object? sender, NotifyCollectionChangedEventArgs args)
     {
+        if (IsSearchView)
+            return;
         if (args.Action == NotifyCollectionChangedAction.Add && args.NewItems != null &&
             args.NewStartingIndex == Items.Count)
         {
@@ -550,7 +574,8 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
         if (_currentNode == null)
             return;
         // Folders keep their tree order ahead of objects (OE-008 §7.3); OrderBy is stable.
-        foreach (var child in _currentNode.Children.OrderBy(child => child, Comparer<ObjectExplorerNode>.Create(CompareItems)))
+        IEnumerable<ObjectExplorerNode> rows = IsSearchView ? _searchResults.Keys : _currentNode.Children;
+        foreach (var child in rows.OrderBy(child => child, Comparer<ObjectExplorerNode>.Create(CompareItems)))
             Items.Add(child);
     }
 
@@ -605,6 +630,16 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
     {
         if (columnId == ObjectExplorerDetailsColumns.Name)
             return item.Text;
+        if (_searchResults.TryGetValue(item, out var result))
+        {
+            return columnId switch
+            {
+                SearchTypeColumn => result.TypeLabelKey == null ? result.TypeDescription : _translate(result.TypeLabelKey),
+                SearchPathColumn => SearchPath(result),
+                ObjectExplorerDetailsColumns.Schema => result.ParentName == null ? result.Schema : null,
+                _ => null
+            };
+        }
         if (columnId == ObjectExplorerDetailsColumns.Schema && item.SchemaName != null &&
             item.Kind != ObjectExplorerNodeKind.Folder)
             return item.SchemaName;
@@ -624,7 +659,7 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
     /// <summary>Drops unknown column ids from a persisted state so a stale settings file cannot break the view.</summary>
     private ObjectExplorerDetailsViewState Normalize(ObjectExplorerDetailsViewState? state)
     {
-        var defaults = ObjectExplorerDetailsColumns.DefaultState(_folderType);
+        var defaults = IsSearchView ? DefaultSearchView : ObjectExplorerDetailsColumns.DefaultState(_folderType);
         if (state?.Columns == null)
             return defaults;
         var available = AvailableColumns;
@@ -645,7 +680,7 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
         var normalized = Normalize(state);
         var columnsChanged = !normalized.Columns.SequenceEqual(_viewState.Columns, StringComparer.Ordinal);
         _viewState = normalized;
-        if (_settings != null)
+        if (!IsSearchView && _settings != null)
         {
             var isDefault = normalized.Columns.SequenceEqual(ObjectExplorerDetailsColumns.DefaultState(_folderType).Columns,
                 StringComparer.Ordinal) && normalized.SortColumn == ObjectExplorerDetailsColumns.Name && !normalized.SortDescending;
@@ -655,7 +690,7 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
         OnPropertyChanged(nameof(SortColumn));
         OnPropertyChanged(nameof(SortDescending));
         ViewChanged?.Invoke(this, EventArgs.Empty);
-        if (columnsChanged)
+        if (columnsChanged && !IsSearchView)
             LoadDetails();
     }
 
@@ -776,7 +811,7 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
     /// selected, so the property pane can show the columns that are not visible in the list (OE-008 §7.5, §9).</summary>
     private void LoadPaneDetails()
     {
-        if (_paneLoadStarted || _disposed || _selectedItems.Count != 1 ||
+        if (IsSearchView || _paneLoadStarted || _disposed || _selectedItems.Count != 1 ||
             _selectedItem is not { Kind: not ObjectExplorerNodeKind.Folder } ||
             _currentNode is not { IsLoading: false } folder || folder.ServerRoot.Connection is not { } connection)
             return;

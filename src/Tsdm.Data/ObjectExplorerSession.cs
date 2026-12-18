@@ -1366,7 +1366,8 @@ public sealed partial class ObjectExplorerSession : IServerSession
         SqlCommand command,
         Func<SqlDataReader, TEntry> readEntry,
         string? nodePath,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<TEntry>? onEntry = null)
     {
         using var cancelCommand = cancellationToken.Register(() =>
         {
@@ -1398,7 +1399,11 @@ public sealed partial class ObjectExplorerSession : IServerSession
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                entries.Add(readEntry(reader));
+                var entry = readEntry(reader);
+                if (onEntry != null)
+                    onEntry(entry);
+                else
+                    entries.Add(entry);
             }
             return entries;
         }

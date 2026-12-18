@@ -25,6 +25,52 @@ public class ObjectExplorerDetailsIntegrationTests
             TestContext.Current.CancellationToken);
     }
 
+    [Fact]
+    public async Task OE008_10_SearchesTheSelectedDatabaseCatalogIncludingSystemViews()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var session = await Open(15417);
+        await using var query = await session.OpenQuerySessionAsync(token);
+        var dbName = $"TsdmO44_{Guid.NewGuid():N}"[..20];
+
+        try
+        {
+            await ExecuteOkAsync(query, $"CREATE DATABASE [{dbName}];");
+            await ExecuteOkAsync(query, $"""
+                USE [{dbName}];
+                CREATE TABLE dbo.Customer (Id int NOT NULL);
+                CREATE INDEX IX_Customer ON dbo.Customer (Id);
+                EXEC(N'CREATE VIEW dbo.vCustomer AS SELECT Id FROM dbo.Customer;');
+                CREATE TABLE dbo.[Customer[2026]]] (Id int);
+                """);
+
+            var rows = await SearchAsync(dbName, "dm_os%counters");
+            var counter = Assert.Single(rows, row => row.Name == "dm_os_performance_counters");
+            Assert.All(rows, row => Assert.Equal(dbName, row.Database));
+            Assert.Equal(("sys", "V", true), (counter.Schema, counter.Type, counter.IsSystem));
+
+            Assert.Equal("Customer", Assert.Single(await SearchAsync(dbName, "Customer")).Name);
+            Assert.Equal("Customer[2026]", Assert.Single(await SearchAsync(dbName, "Customer[2026]")).Name);
+            Assert.Empty(await SearchAsync(dbName, "Customer' OR 1=1 --"));
+            Assert.Equal("Customer", Assert.Single(await SearchAsync(dbName, "IX_Customer")).ParentName);
+
+            var serverResults = await SearchAsync(null, "dm_os%counters");
+            Assert.Contains(serverResults, row => row.Database == dbName && row.Name == counter.Name);
+            Assert.Contains(serverResults, row => row.Database == "master" && row.Name == counter.Name);
+        }
+        finally
+        {
+            await ExecuteOkAsync(query, $"USE [master]; ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}];");
+        }
+
+        async Task<List<ObjectExplorerSearchResult>> SearchAsync(string? database, string pattern)
+        {
+            var results = new List<ObjectExplorerSearchResult>();
+            await session.SearchDetailsAsync(database, pattern, results.Add, token);
+            return results;
+        }
+    }
+
     [Theory]
     [InlineData(15417)]
     [InlineData(15422)]
