@@ -52,7 +52,9 @@ Avalonia's Wayland backend repeats keys itself in
 4. `OnKeyRepeatTick` calls `Parent.Input` directly, so the repeated key-down
    reaches the window while the dialog is open and after it closes.
 
-Avalonia 12.2.2 stops the repeat while the owner is disabled.
+Avalonia 12.2.2 stops the repeat while the owner is disabled. On 2026-12-18,
+with 12.2.2 and no `--workaround`, one physical F2 press on native Wayland
+opened one dialog, in this sample and in TSDM.
 
 [Upstream issue](https://github.com/AvaloniaUI/Avalonia/issues/22317) ·
 [TSDM's report, closed as a duplicate](https://github.com/AvaloniaUI/Avalonia/issues/23134)
