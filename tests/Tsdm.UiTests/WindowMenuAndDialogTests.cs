@@ -486,9 +486,10 @@ public class WindowMenuAndDialogTests : IDisposable
 
         // Item order, not visual order: Avalonia 12.2 can reorder realized containers in the panel.
         static string[] RowNames(ListBox list) => list.GetRealizedContainers()
-            .Where(item => list.IndexFromContainer(item) >= 0)
-            .OrderBy(list.IndexFromContainer)
-            .Select(item => item.GetVisualDescendants().OfType<TextBlock>().First().Text!)
+            .Select(item => (Index: list.IndexFromContainer(item), Item: item))
+            .Where(row => row.Index >= 0)
+            .OrderBy(row => row.Index)
+            .Select(row => row.Item.GetVisualDescendants().OfType<TextBlock>().First().Text!)
             .ToArray();
     }
 
