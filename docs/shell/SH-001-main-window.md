@@ -198,8 +198,9 @@ clear of the reference values.
 
 Menu shape: `Light`, `Dark`, then the eleven tinted themes alphabetically by TSDM label, then
 `Use system setting` with no separator, matching the reference. Each named row shows a swatch
-drawn from that theme's own resources (shell background with an editor-base inset); the current
-theme's swatch has a selection frame. `Use system setting` has no swatch; when it is the current
+drawn from the theme resources: the theme's shell background with an inset showing the editor
+surface of its `Light` or `Dark` base, the editor `Match Theme` gives it. The current theme's swatch
+has a selection frame. `Use system setting` has no swatch; when it is the current
 choice, a bullet (●) shows in the swatch column and no named theme's swatch is framed (observed on
 the reference 2026-11-19).
 
@@ -215,6 +216,9 @@ all selections apply to open windows immediately. With `Use system setting`, a c
 desktop's light/dark preference while TSDM runs switches to the matching System theme at once.
 
 Editor Appearance's `Light` and `Dark` give the editor the shipped `Light` and `Dark` palettes.
+Under a tinted theme, `Match Theme` gives the editor the shipped palette of the theme's base, and
+Fonts and Colors (DLG-010) shows and stores that base's colors (`Showing settings for the Dark
+theme` under Midnight). A palette without a `PaletteLabel<Name>` resource is listed by its `Name`.
 `Light Extra Contrast` and `Dark Extra Contrast` use editor-only palettes (`LightExtraContrast`,
 `DarkExtraContrast`) in `Themes/EditorPalettes` beside the application. They use the same JSON
 format on a `Light` or `Dark` base. They never appear under Tools ▸ Theme. The shared UI typeface is Selawik at 9 pt.
