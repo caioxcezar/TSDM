@@ -566,6 +566,12 @@ public partial class QueryDocumentTests
 
         public FakeQuerySession? Sibling { get; set; }
 
+        public Func<OutputLogStore?, IServerSession>? OnOpenServerSession { get; init; }
+
+        public Task<IServerSession> OpenServerSessionAsync(CancellationToken cancellationToken = default,
+            OutputLogStore? outputLog = null) =>
+            Task.FromResult(OnOpenServerSession?.Invoke(outputLog) ?? throw new NotSupportedException());
+
         public Exception? SiblingError { get; set; }
         public List<string> DatabaseChanges { get; } = [];
 

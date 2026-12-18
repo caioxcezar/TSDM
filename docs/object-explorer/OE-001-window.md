@@ -127,8 +127,11 @@ servers connected after the change; the reference requires a restart, TSDM appli
 next connect or root refresh.
 
 ### Output logging
-Every tree query is logged to the Output window channel `Object Explorer` with begin/end
-timestamps, the node path and the elapsed time (documented channel).
+With **Tools ▸ Options ▸ Output Window ▸ Object Explorer** enabled (the default), every tree
+query writes its node path, SQL batch text, UTC begin and end timestamps, and elapsed time to
+the **Object Explorer** channel in **View ▸ Output**. The setting applies without restarting.
+The trace includes the initial server facts query and root refresh. Parameterized SQL retains its
+placeholders. The final entry records cancellation or failure when the query does not complete.
 
 ## 8. Keyboard shortcuts
 F8 focus window; F5 refresh; Del delete; F2 rename; Enter default action; Right/Left

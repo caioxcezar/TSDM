@@ -6,7 +6,7 @@ namespace Tsdm.IntegrationTests;
 
 public class ObjectExplorerSessionTests
 {
-    private static async Task<ObjectExplorerSession> Open(int port, string? serverLabel = null)
+    private static async Task<ObjectExplorerSession> Open(int port, string? serverLabel = null, OutputLogStore? outputLog = null)
     {
         string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
         Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL fixtures and export MSSQL_SA_PASSWORD.");
@@ -19,7 +19,90 @@ public class ObjectExplorerSessionTests
             profile,
             token => SqlConnections.OpenAsync(connectProfile, password!, token, pooled: true),
             token => SqlConnections.OpenAsync(connectProfile, password!, token, pooled: false),
-            TestContext.Current.CancellationToken);
+            TestContext.Current.CancellationToken,
+            outputLog: outputLog);
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task O46_TreeQueriesLogEffectiveSqlAndNodePathsToObjectExplorerChannel(int port)
+    {
+        var directory = Directory.CreateTempSubdirectory("tsdm-o46-");
+        try
+        {
+            var path = directory.FullName;
+            var settings = new SettingsStore(new AppPaths(path, path, path, path), _ => { });
+            var log = new OutputLogStore(settings);
+            await using var session = await Open(port, "fixture", log);
+            var model = new ObjectExplorerModel();
+            var (root, _) = model.ConnectServer(session);
+            AssertTrace("fixture", ObjectExplorerSession.SessionFactsSql);
+
+            await model.RefreshNodeAsync(root);
+            AssertTrace("fixture", ObjectExplorerSession.SessionFactsSql);
+
+            var security = root.Children.Single(node => node.FolderKind == ObjectExplorerFolderKind.Security);
+            await model.ExpandNodeAsync(security);
+            Assert.Empty(log.GetEntries(OutputChannelIds.ObjectExplorer));
+
+            var databases = root.Children.Single(node => node.FolderKind == ObjectExplorerFolderKind.Databases);
+            await model.ExpandNodeAsync(databases);
+            var databasesPath = root.BaseText + " / Databases";
+            AssertTrace(databasesPath, "FROM sys.databases");
+
+            var system = databases.Children.Single(node => node.FolderKind == ObjectExplorerFolderKind.SystemDatabases);
+            await model.ExpandNodeAsync(system);
+            var systemPath = databasesPath + " / System Databases";
+            AssertTrace(systemPath, "FROM sys.databases");
+
+            var tempdb = system.Children.Single(node => node.DatabaseName == "tempdb");
+            await model.ExpandNodeAsync(tempdb);
+            var databasePath = systemPath + " / tempdb";
+            AssertTrace(databasePath, "SELECT HAS_DBACCESS(@name);");
+
+            var tables = tempdb.Children.Single(node => node.FolderKind == ObjectExplorerFolderKind.Tables);
+            const string filterValue = "filter-value-for-o46";
+            await model.ApplyFilterAsync(tables, ObjectExplorerFolderFilter.Create(
+                [new(ObjectExplorerFilterProperty.Name, ObjectExplorerFilterOperator.Equals, filterValue)]));
+            var sql = AssertTrace(databasePath + " / Tables", "USE [tempdb];");
+            Assert.Contains("t.name = @filter_name_0", sql, StringComparison.Ordinal);
+            Assert.DoesNotContain(filterValue, sql, StringComparison.Ordinal);
+
+            settings.Set(SettingsStore.OutputWindowObjectExplorer, false);
+            await model.RefreshNodeAsync(tables);
+            Assert.True(tables.HasCompletedLoad);
+            Assert.Empty(log.GetEntries(OutputChannelIds.ObjectExplorer));
+
+            settings.Set(SettingsStore.OutputWindowObjectExplorer, true);
+            await model.RefreshNodeAsync(root);
+            AssertTrace("fixture", ObjectExplorerSession.SessionFactsSql);
+
+            await using var query = await session.OpenQuerySessionAsync(TestContext.Current.CancellationToken);
+            await ExecuteOkAsync(query, "SELECT 1;");
+            Assert.Empty(log.GetEntries(OutputChannelIds.ObjectExplorer));
+            Assert.Empty(log.GetEntries(OutputChannelIds.General));
+
+            string AssertTrace(string nodePath, string expectedSql)
+            {
+                var entries = log.GetEntries(OutputChannelIds.ObjectExplorer);
+                Assert.Equal(2, entries.Count);
+                var begin = entries[0].Text;
+                Assert.Matches(@"^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}Z\] Begin ", begin);
+                Assert.Contains($"Begin {nodePath}\n", begin, StringComparison.Ordinal);
+                Assert.Contains(expectedSql, begin, StringComparison.Ordinal);
+                Assert.Contains($"End {nodePath} (", entries[1].Text, StringComparison.Ordinal);
+                Assert.Matches(@"\(\d+(\.\d{1,3})? ms\)$", entries[1].Text);
+                Assert.False(entries[1].IsError);
+                log.Clear(OutputChannelIds.ObjectExplorer);
+                return begin;
+            }
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     [Theory]

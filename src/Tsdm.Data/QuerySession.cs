@@ -41,7 +41,7 @@ public interface IQuerySession : IAsyncDisposable
     /// <summary>Opens an Object Explorer session with this editor's connection parameters and
     /// credentials, so no dialog is shown (QE-005 §7 Open Server in Object Explorer).</summary>
     /// <exception cref="NotSupportedException">The session cannot reuse its credentials.</exception>
-    Task<IServerSession> OpenServerSessionAsync(CancellationToken cancellationToken = default) =>
+    Task<IServerSession> OpenServerSessionAsync(CancellationToken cancellationToken = default, OutputLogStore? outputLog = null) =>
         throw new NotSupportedException();
 
     /// <summary>Returns the session's current <c>@@TRANCOUNT</c>, or <see langword="null"/> when
@@ -273,12 +273,13 @@ public sealed class QuerySession : IQuerySession
         }, cancellationToken, siblingProfile, _openScripting).ConfigureAwait(false);
     }
 
-    public async Task<IServerSession> OpenServerSessionAsync(CancellationToken cancellationToken = default)
+    public async Task<IServerSession> OpenServerSessionAsync(CancellationToken cancellationToken = default,
+        OutputLogStore? outputLog = null)
     {
         if (Profile is not { } profile)
             throw new NotSupportedException();
         // Object Explorer opens its own metadata connections; it never shares this editor's (QE-005 §7).
-        return await ObjectExplorerSession.OpenAsync(profile, _open, _open, cancellationToken, _openScripting)
+        return await ObjectExplorerSession.OpenAsync(profile, _open, _open, cancellationToken, _openScripting, outputLog)
             .ConfigureAwait(false);
     }
 
