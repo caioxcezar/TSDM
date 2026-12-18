@@ -38,7 +38,7 @@ public sealed class WizardWindow : Window
 
     public WizardWindow(string title, IEnumerable<WizardPage> pages, string? executionTitle = null,
         Func<IProgress<WizardProgress>, CancellationToken, Task>? execute = null, Uri? executionHelp = null,
-        int initialStep = 0)
+        int initialStep = 0, bool finishFromSummary = false)
     {
         Title = title;
         HasFocusOnFinish = () => IsActive;
@@ -50,7 +50,8 @@ public sealed class WizardWindow : Window
         ShowInTaskbar = false;
 
         var setupPages = pages.ToArray();
-        _navigation = new WizardNavigation(setupPages.Select(page => page.IsValid), initialStep, hasExecution: execute is not null);
+        _navigation = new WizardNavigation(setupPages.Select(page => page.IsValid), initialStep,
+            hasExecution: execute is not null, finishFromSummary: finishFromSummary);
         _execute = execute;
         if (execute is null)
             _pages = setupPages;

@@ -12866,7 +12866,7 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <comment>Name of the wizard introduction step.</comment>
   </data>
   <data name="FlatFileIntroductionDescription" xml:space="preserve">
-    <value>Choose a text file and preview the data and detected columns for a new table.</value>
+    <value>Choose a text file, review the detected columns, and import the data into a new table.</value>
     <comment>Description on the Import Flat File introduction.</comment>
   </data>
   <data name="FlatFileSkipIntroduction" xml:space="preserve">
@@ -12956,5 +12956,81 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
   <data name="FlatFileNameError" xml:space="preserve">
     <value>The table name could not be checked. Edit the name or reselect the schema to retry.</value>
     <comment>Status when the database name check fails.</comment>
+  </data>
+  <data name="FlatFileModifyColumns" xml:space="preserve">
+    <value>Modify Columns</value>
+    <comment>Name of the column editing step.</comment>
+  </data>
+  <data name="FlatFileSummary" xml:space="preserve">
+    <value>Summary</value>
+    <comment>Name of the step that reviews the import destination and source.</comment>
+  </data>
+  <data name="FlatFileResults" xml:space="preserve">
+    <value>Results</value>
+    <comment>Name of the flat-file execution step.</comment>
+  </data>
+  <data name="FlatFilePrimaryKey" xml:space="preserve">
+    <value>Primary Key</value>
+    <comment>Header for check boxes that include a column in the primary key.</comment>
+  </data>
+  <data name="FlatFileToggleAllKeys" xml:space="preserve">
+    <value>Toggle primary key for all columns</value>
+    <comment>Accessible name for the primary key header check box.</comment>
+  </data>
+  <data name="FlatFileToggleAllNullable" xml:space="preserve">
+    <value>Toggle Allow Nulls for all eligible columns</value>
+    <comment>Accessible name for the Allow Nulls header check box.</comment>
+  </data>
+  <data name="FlatFileColumnNameField" xml:space="preserve">
+    <value>Name of column {0}</value>
+    <comment>Accessible name for the name editor. {0} is the detected column name.</comment>
+  </data>
+  <data name="FlatFileColumnTypeField" xml:space="preserve">
+    <value>Data type of column {0}</value>
+    <comment>Accessible name for the type editor. {0} is the detected column name.</comment>
+  </data>
+  <data name="FlatFileColumnKeyField" xml:space="preserve">
+    <value>Include column {0} in the primary key</value>
+    <comment>Accessible name for the primary key check box. {0} is the detected column name.</comment>
+  </data>
+  <data name="FlatFileColumnNullableField" xml:space="preserve">
+    <value>Allow nulls in column {0}</value>
+    <comment>Accessible name for the Allow Nulls check box. {0} is the detected column name.</comment>
+  </data>
+  <data name="FlatFileInvalidColumns" xml:space="preserve">
+    <value>Enter a unique name and valid data type for each column. Primary key columns must use indexable types.</value>
+    <comment>Validation message below the flat-file column editor.</comment>
+  </data>
+  <data name="FlatFileSummaryServer" xml:space="preserve">
+    <value>Server: {0}</value>
+    <comment>Import summary field. {0} is the server name.</comment>
+  </data>
+  <data name="FlatFileSummaryDatabase" xml:space="preserve">
+    <value>Database: {0}</value>
+    <comment>Import summary field. {0} is the database name.</comment>
+  </data>
+  <data name="FlatFileSummaryTable" xml:space="preserve">
+    <value>Table: {0}.{1}</value>
+    <comment>Import summary field. {0} is the schema and {1} is the table name.</comment>
+  </data>
+  <data name="FlatFileSummaryFile" xml:space="preserve">
+    <value>File: {0}</value>
+    <comment>Import summary field. {0} is the source file path.</comment>
+  </data>
+  <data name="FlatFileInsertData" xml:space="preserve">
+    <value>Insert Data</value>
+    <comment>Result action label for the complete transactional import.</comment>
+  </data>
+  <data name="FlatFileRowsRead" xml:space="preserve">
+    <value>Rows processed: {0:N0}</value>
+    <comment>Import progress. {0} counts data rows processed so far.</comment>
+  </data>
+  <data name="FlatFileInvalidRecord" xml:space="preserve">
+    <value>Data row {0:N0} could not be read. Check the file format and encoding.</value>
+    <comment>Import error. {0} is the one-based data record number, excluding the header.</comment>
+  </data>
+  <data name="FlatFileRejectedRow" xml:space="preserve">
+    <value>Data row {0:N0} could not be loaded. Values: {1}. Check the column types and constraints, or allow nulls in Modify Columns.</value>
+    <comment>Import error. {0} is the one-based data record number excluding the header and {1} is a preview of the row values.</comment>
   </data>
 </root>

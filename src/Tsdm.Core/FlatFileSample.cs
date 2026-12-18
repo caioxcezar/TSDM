@@ -17,6 +17,35 @@ public sealed record FlatFileSample(
     private const int PreviewRowLimit = 50;
     private static readonly Encoding StrictUtf8 = new UTF8Encoding(false, true);
     private static readonly char[] Delimiters = [',', ';', '\t', '|'];
+    private int PreambleLength { get; init; }
+
+    public IEnumerable<string[]> ReadRows(string path, CancellationToken cancellationToken)
+    {
+        using var stream = File.OpenRead(path);
+        stream.Position = PreambleLength;
+        using var reader = new StreamReader(stream, Format.Encoding, detectEncodingFromByteOrderMarks: false);
+        var records = Format.Delimiter is { } separator
+            ? ReadDelimited(reader, separator, allowPartialLastRecord: false, cancellationToken)
+            : ReadFixedWidth(reader, Format.ColumnStarts, cancellationToken);
+        using var rows = records.Skip(Format.HasHeader ? 1 : 0).GetEnumerator();
+        for (long number = 1; ; number++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                if (!rows.MoveNext())
+                    yield break;
+            }
+            catch (Exception error) when (error is InvalidDataException or DecoderFallbackException)
+            {
+                throw new FlatFileRowException(number, [], error);
+            }
+
+            if (rows.Current.Length != Columns.Count)
+                throw new FlatFileRowException(number, rows.Current);
+            yield return rows.Current;
+        }
+    }
 
     public static FlatFileSample Read(string path, CancellationToken cancellationToken = default)
     {
@@ -94,7 +123,8 @@ public sealed record FlatFileSample(
         }
 
         return new(new FlatFileFormat(encoding, delimiter, starts, hasHeader), columns,
-            data.Take(PreviewRowLimit).ToArray());
+            data.Take(PreviewRowLimit).ToArray())
+        { PreambleLength = offset };
     }
 
     private static string UniqueColumnName(string name, HashSet<string> used)
@@ -166,7 +196,7 @@ public sealed record FlatFileSample(
 
     private static bool IsPadding(string line, int index) => index >= line.Length || line[index] == ' ';
 
-    private static IEnumerable<string[]> ReadFixedWidth(TextReader reader, int[] starts, CancellationToken token)
+    private static IEnumerable<string[]> ReadFixedWidth(TextReader reader, IReadOnlyList<int> starts, CancellationToken token)
     {
         while (reader.ReadLine() is { } line)
         {
@@ -174,11 +204,11 @@ public sealed record FlatFileSample(
             if (string.IsNullOrWhiteSpace(line))
                 continue;
 
-            var fields = new string[starts.Length];
-            for (int column = 0; column < starts.Length; column++)
+            var fields = new string[starts.Count];
+            for (int column = 0; column < starts.Count; column++)
             {
                 int start = Math.Min(starts[column], line.Length);
-                int end = column + 1 == starts.Length ? line.Length : Math.Min(starts[column + 1], line.Length);
+                int end = column + 1 == starts.Count ? line.Length : Math.Min(starts[column + 1], line.Length);
                 fields[column] = line[start..end].Trim();
             }
 

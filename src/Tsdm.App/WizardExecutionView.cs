@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Platform.Storage;
 using Tsdm.Core;
 
@@ -14,6 +15,7 @@ internal sealed class WizardExecutionView : Grid
     private readonly Localizer _language;
     private readonly Grid _results = new() { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
     private readonly ProgressBar _progress = new() { Name = "WizardProgress", Maximum = 100 };
+    private readonly TextBlock _detail = new() { Name = "WizardProgressDetail", IsVisible = false };
     private readonly Dictionary<string, (int Index, Control Action, Control Result, WizardAction Value)> _rows = [];
     private readonly Button _save = new() { HorizontalAlignment = HorizontalAlignment.Right, IsEnabled = false };
 
@@ -28,7 +30,7 @@ internal sealed class WizardExecutionView : Grid
         _save.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "WizardSaveReport"));
         _save.Click += async (_, _) => await SaveAsync();
         _save.Margin = new Thickness(0, 12, 0, 0);
-        Children.AddRange([_progress, scroll, _save]);
+        Children.AddRange([new StackPanel { Children = { _detail, _progress } }, scroll, _save]);
         SetRow(scroll, 1);
         SetRow(_save, 2);
 
@@ -41,7 +43,10 @@ internal sealed class WizardExecutionView : Grid
 
     public void Update(WizardProgress update)
     {
+        _progress.IsIndeterminate = update.Percent < 0;
         _progress.Value = Math.Clamp(update.Percent, 0, 100);
+        _detail.Text = update.Detail;
+        _detail.IsVisible = update.Detail is not null;
         int index;
         if (_rows.TryGetValue(update.ActionId, out var row))
         {
@@ -70,7 +75,12 @@ internal sealed class WizardExecutionView : Grid
             result = link;
         }
         else
-            result = new TextBlock { Text = label };
+        {
+            var status = new TextBlock { Text = label };
+            if (action.Status == WizardActionStatus.Success)
+                status.Bind(TextBlock.ForegroundProperty, new DynamicResourceExtension("WizardSuccessBrush"));
+            result = status;
+        }
 
         AddCell(result, index, 1);
         _rows[update.ActionId] = (index, name, result, action);
@@ -84,6 +94,7 @@ internal sealed class WizardExecutionView : Grid
 
     public void Complete(bool cancelled)
     {
+        _progress.IsIndeterminate = false;
         if (!cancelled)
             _progress.Value = 100;
         _save.IsEnabled = _rows.Count > 0;

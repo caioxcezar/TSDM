@@ -4080,13 +4080,14 @@ public sealed class MainWindow : Window
 
         void OpenFlatFileImport()
         {
-            if (!CanOpenFlatFileImport() ||
-                Explorer.SelectedNode?.ServerRoot.Connection is not IServerSession session ||
-                ObjectExplorerDatabaseAvailability.ResolveDatabaseName(Explorer.SelectedNode) is not { } database)
+            if (Explorer.SelectedNode is not { } node || !CanOpenFlatFileImport() ||
+                node.ServerRoot.Connection is not IServerSession session ||
+                ObjectExplorerDatabaseAvailability.ResolveDatabaseName(node) is not { } database)
                 return;
 
-            var wizard = FlatFileImportWizard.Create(language, database, session.CreateFlatFileCatalog(database),
-                optionsSettings, PickFlatFile);
+            var wizard = FlatFileImportWizard.Create(language, session.Facts.Server, database,
+                session.CreateFlatFileCatalog(database), optionsSettings, PickFlatFile,
+                () => RefreshTablesFolder(node.ServerRoot, database));
             wizard.RequestedThemeVariant = RequestedThemeVariant;
             _ = wizard.ShowDialog(this);
         }
