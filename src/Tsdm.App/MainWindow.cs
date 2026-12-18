@@ -4828,7 +4828,8 @@ public sealed class MainWindow : Window
                     Opener(candidate, secret, deviceCode, pooled: true),
                     Opener(candidate, secret, deviceCode, pooled: false),
                     token,
-                    ScriptingOpener(candidate, secret, deviceCode)));
+                    ScriptingOpener(candidate, secret, deviceCode),
+                    OutputLog));
             var connected = await CreateConnectDialog(async (profile, password, showDeviceCode, token) =>
             {
                 if (pending is not null)

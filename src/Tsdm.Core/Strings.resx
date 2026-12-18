@@ -526,4 +526,21 @@
     <value>Update check skipped because this build uses the fallback version '{0}'.</value>
     <comment>Diagnostic log line (S-38); written only to the -log activity log. {0} is the running build version.</comment>
   </data>
+  <data name="ObjectExplorerQueryLogBegin" xml:space="preserve">
+    <value>[{0:yyyy-MM-dd HH:mm:ss.fff'Z'}] Begin {1}
+{2}</value>
+    <comment>Object Explorer output. {0} is a UTC timestamp, {1} is the tree node path, and {2} is the SQL batch.</comment>
+  </data>
+  <data name="ObjectExplorerQueryLogCompleted" xml:space="preserve">
+    <value>[{0:yyyy-MM-dd HH:mm:ss.fff'Z'}] End {1} ({2:0.###} ms)</value>
+    <comment>Object Explorer output for a completed query. {0} is a UTC timestamp, {1} is the tree node path, and {2} is the elapsed time in milliseconds.</comment>
+  </data>
+  <data name="ObjectExplorerQueryLogCanceled" xml:space="preserve">
+    <value>[{0:yyyy-MM-dd HH:mm:ss.fff'Z'}] Canceled {1} ({2:0.###} ms)</value>
+    <comment>Object Explorer output for a canceled query. {0} is a UTC timestamp, {1} is the tree node path, and {2} is the elapsed time in milliseconds.</comment>
+  </data>
+  <data name="ObjectExplorerQueryLogFailed" xml:space="preserve">
+    <value>[{0:yyyy-MM-dd HH:mm:ss.fff'Z'}] Failed {1} ({2:0.###} ms)</value>
+    <comment>Object Explorer output for a failed query. {0} is a UTC timestamp, {1} is the tree node path, and {2} is the elapsed time in milliseconds.</comment>
+  </data>
 </root>
