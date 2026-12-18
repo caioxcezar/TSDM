@@ -2074,6 +2074,34 @@
     <value>Specify Values for Template Parameters...</value>
     <comment>Main menu label.</comment>
   </data>
+  <data name="TemplateParametersTitle" xml:space="preserve">
+    <value>Specify Values for Template Parameters</value>
+    <comment>Title of the template parameters dialog (P2-003 §4).</comment>
+  </data>
+  <data name="TemplateParametersParameter" xml:space="preserve">
+    <value>Parameter</value>
+    <comment>Template parameters dialog column header: placeholder name (read-only).</comment>
+  </data>
+  <data name="TemplateParametersType" xml:space="preserve">
+    <value>Type</value>
+    <comment>Template parameters dialog column header: placeholder data type (read-only).</comment>
+  </data>
+  <data name="TemplateParametersValue" xml:space="preserve">
+    <value>Value</value>
+    <comment>Template parameters dialog column header: value that replaces the placeholder.</comment>
+  </data>
+  <data name="TemplateParametersGrid" xml:space="preserve">
+    <value>Template parameters</value>
+    <comment>Accessible name of the template parameters grid.</comment>
+  </data>
+  <data name="TemplateParametersValueName" xml:space="preserve">
+    <value>Value for {0}</value>
+    <comment>Accessible name of a template parameter value box. {0} is the parameter name.</comment>
+  </data>
+  <data name="TemplateParametersNone" xml:space="preserve">
+    <value>No template parameters found.</value>
+    <comment>Message shown by Specify Values for Template Parameters when the editor has no placeholders (P2-003 §7.4).</comment>
+  </data>
   <data name="ExecuteQuery" xml:space="preserve">
     <value>Execute</value>
     <comment>Main menu label.</comment>
