@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace Tsdm.Core;
 
@@ -87,7 +86,7 @@ public static partial class ObjectExplorerNewObjectTemplates
     public static string ResolvePlaceholders(string template)
     {
         ArgumentNullException.ThrowIfNull(template);
-        return TemplatePlaceholderPattern().Replace(template, static match => match.Groups[3].Value.Trim());
+        return TemplateParameters.ResolveDefaults(template);
     }
 
     /// <summary>Resolves the database name of <paramref name="node"/> by walking up the tree.</summary>
@@ -424,7 +423,4 @@ public static partial class ObjectExplorerNewObjectTemplates
         }
         return text.ToString();
     }
-
-    [GeneratedRegex(@"<([^<>,\r\n]+),([^<>,\r\n]*),([^<>\r\n]*)>", RegexOptions.CultureInvariant)]
-    private static partial Regex TemplatePlaceholderPattern();
 }
