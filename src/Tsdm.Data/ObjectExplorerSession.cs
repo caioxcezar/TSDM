@@ -24,6 +24,9 @@ public interface IServerSession : IObjectExplorerConnection
     Task<SqlConnection> OpenScriptingConnectionAsync(string database, CancellationToken cancellationToken) =>
         OpenScriptingConnectionAsync(cancellationToken);
 
+    IFlatFileCatalog CreateFlatFileCatalog(string database) =>
+        throw new NotSupportedException("Flat file catalog is not supported by this session.");
+
     /// <summary>Opens a dedicated task dialog session for New Database (DLG-002 §7.1, DLG-005 §9).</summary>
     Task<TaskDialogSession<INewDatabaseSession>> OpenNewDatabaseSessionAsync(CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("New Database session is not supported by this session.");
@@ -1850,6 +1853,13 @@ public sealed partial class ObjectExplorerSession : IServerSession
         // authentication opener for that catalog before SqlClient hides the login credentials.
         return _openScripting?.Invoke(database, cancellationToken) ?? _openQuery(cancellationToken);
     }
+
+    public IFlatFileCatalog CreateFlatFileCatalog(string database) =>
+        new SqlFlatFileCatalog(database, token =>
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return _openScripting?.Invoke(database, token) ?? _openPooled(token);
+        });
 
     public async Task<TaskDialogSession<INewDatabaseSession>> OpenNewDatabaseSessionAsync(CancellationToken cancellationToken = default)
     {

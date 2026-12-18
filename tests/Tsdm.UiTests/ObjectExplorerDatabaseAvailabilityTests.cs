@@ -15,7 +15,7 @@ using Xunit;
 
 namespace Tsdm.UiTests;
 
-public class ObjectExplorerDatabaseAvailabilityTests
+public partial class ObjectExplorerDatabaseAvailabilityTests
 {
     [AvaloniaFact]
     public async Task OE004_4_DatabaseTasksMenuShowsOrderedItemsAndGenerateScriptsOpensDialog()
@@ -82,7 +82,7 @@ public class ObjectExplorerDatabaseAvailabilityTests
             Assert.False(restore.IsEnabled);
             Assert.True(generateScripts.IsEnabled);
             Assert.True(generateScripts.Command!.CanExecute(null));
-            Assert.False(importFlatFile.IsEnabled);
+            Assert.True(importFlatFile.IsEnabled);
             Assert.False(importData.IsEnabled);
             Assert.False(exportData.IsEnabled);
 
@@ -453,6 +453,10 @@ public class ObjectExplorerDatabaseAvailabilityTests
             ["Archive"] = "OFFLINE",
             ["Sales"] = "ONLINE"
         };
+
+        public Func<string, IFlatFileCatalog>? FlatFileCatalog { get; init; }
+
+        public IFlatFileCatalog CreateFlatFileCatalog(string database) => FlatFileCatalog!(database);
 
         public List<(string Database, bool DropActiveConnections)> TakeOfflineCalls { get; } = [];
         public List<string> BringOnlineCalls { get; } = [];

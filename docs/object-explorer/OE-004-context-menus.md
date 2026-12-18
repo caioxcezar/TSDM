@@ -416,7 +416,9 @@ Alt+Enter Properties (TSDM addition; the reference's Object Explorer menus show 
 - [ ] Right-clicking a table shows: New Table..., Design, Select Top 1000 Rows, Edit Top 200 Rows, Script Table as ▸, View Dependencies, ---, Rename, Delete, ---, Refresh, Properties.
 - [ ] Right-clicking the Tables folder shows New ▸, Filter ▸, ---, Refresh; Filter ▸ shows Remove Filter (disabled without a filter) and Filter Settings.
 - [ ] Right-clicking a user database shows New Database..., New Query, Script Database as ▸, Tasks ▸, Rename, Delete, Refresh, Properties in that order.
-- [ ] Database ▸ Tasks shows Take Offline, Bring Online, ---, Shrink ▸, ---, Back Up..., Restore ▸, ---, Generate Scripts..., ---, Import Flat File..., Import Data..., Export Data... (phase 2 items disabled until implemented), and Generate Scripts... opens DLG-009 for that database.
+- [ ] Database ▸ Tasks shows Take Offline, Bring Online, ---, Shrink ▸, ---, Back Up..., Restore ▸, ---, Generate Scripts..., ---, Import Flat File..., Import Data..., and Export Data... in that order. Generate Scripts... opens DLG-009 for that database.
+  Import Flat File... opens the source and preview steps of P2-009 for online, writable user
+  databases. Import Data... and Export Data... are disabled until implemented.
 - [ ] Right-clicking an Indexes folder shows New Index ▸, Rebuild All, Reorganize All, Disable All, ---, Filter ▸, ---, Refresh.
 - [ ] System databases have no Rename or Delete.
 - [ ] Double-clicking a stored procedure expands it to its Parameters folder; Modify opens an editor containing its ALTER PROCEDURE script.

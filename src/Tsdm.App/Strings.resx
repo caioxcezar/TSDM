@@ -12857,4 +12857,104 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>_Close</value>
     <comment>Title bar window menu item that closes TSDM (SH-001 §6). Underscore marks the access key.</comment>
   </data>
+  <data name="FlatFileImportTitle" xml:space="preserve">
+    <value>Import Flat File '{0}'</value>
+    <comment>Title of the file import wizard. {0} is the destination database.</comment>
+  </data>
+  <data name="FlatFileIntroduction" xml:space="preserve">
+    <value>Introduction</value>
+    <comment>Name of the wizard introduction step.</comment>
+  </data>
+  <data name="FlatFileIntroductionDescription" xml:space="preserve">
+    <value>Choose a text file and preview the data and detected columns for a new table.</value>
+    <comment>Description on the Import Flat File introduction.</comment>
+  </data>
+  <data name="FlatFileSkipIntroduction" xml:space="preserve">
+    <value>Do not show this starting page again.</value>
+    <comment>Checkbox that skips the introduction on subsequent runs.</comment>
+  </data>
+  <data name="FlatFileSpecifyInput" xml:space="preserve">
+    <value>Specify Input File</value>
+    <comment>Name of the file selection step.</comment>
+  </data>
+  <data name="FlatFilePreviewData" xml:space="preserve">
+    <value>Preview Data</value>
+    <comment>Name of the preview step and its read-only grid.</comment>
+  </data>
+  <data name="FlatFilePreviewInstruction" xml:space="preserve">
+    <value>Review the detected columns and up to 50 data rows.</value>
+    <comment>Instruction above the file preview grid.</comment>
+  </data>
+  <data name="FlatFilePathLabel" xml:space="preserve">
+    <value>Location of file to be imported:</value>
+    <comment>Label for the local source path.</comment>
+  </data>
+  <data name="FlatFileTableLabel" xml:space="preserve">
+    <value>New table name:</value>
+    <comment>Label for the destination table name.</comment>
+  </data>
+  <data name="FlatFileSchemaLabel" xml:space="preserve">
+    <value>Table schema:</value>
+    <comment>Label for the destination schema.</comment>
+  </data>
+  <data name="FlatFileBrowse" xml:space="preserve">
+    <value>Browse...</value>
+    <comment>Button to select a source file.</comment>
+  </data>
+  <data name="FlatFilePickerTitle" xml:space="preserve">
+    <value>Choose input file</value>
+    <comment>Title of the native picker for a flat file to preview.</comment>
+  </data>
+  <data name="FlatFilePickerFilter" xml:space="preserve">
+    <value>Flat files (*.csv, *.txt)</value>
+    <comment>Native file chooser filter for CSV and text files.</comment>
+  </data>
+  <data name="FlatFileRetrySchemas" xml:space="preserve">
+    <value>Retry loading schemas</value>
+    <comment>Button shown after the schema query fails.</comment>
+  </data>
+  <data name="FlatFileLoadingSchemas" xml:space="preserve">
+    <value>Loading table schemas…</value>
+    <comment>Status while reading the destination database’s schemas.</comment>
+  </data>
+  <data name="FlatFileNoSchemas" xml:space="preserve">
+    <value>No table schemas are available in this database.</value>
+    <comment>Status when the schema query returns no rows.</comment>
+  </data>
+  <data name="FlatFileSchemaError" xml:space="preserve">
+    <value>The table schemas could not be loaded.</value>
+    <comment>Status when the schema query fails.</comment>
+  </data>
+  <data name="FlatFileLocalFileRequired" xml:space="preserve">
+    <value>Choose a file stored on this computer.</value>
+    <comment>Error when the file chooser returns a non-local source.</comment>
+  </data>
+  <data name="FlatFileReadError" xml:space="preserve">
+    <value>The file could not be read. Check the path and access permissions.</value>
+    <comment>Error when the source cannot be opened or read.</comment>
+  </data>
+  <data name="FlatFileReading" xml:space="preserve">
+    <value>Reading the input file…</value>
+    <comment>Status during input file analysis.</comment>
+  </data>
+  <data name="FlatFileFormatError" xml:space="preserve">
+    <value>The file could not be previewed. Check its encoding and column layout.</value>
+    <comment>Error when the source contains no records or the format is invalid.</comment>
+  </data>
+  <data name="FlatFileInvalidName" xml:space="preserve">
+    <value>Enter a table name of 1 to 128 characters.</value>
+    <comment>Validation message for an invalid table name.</comment>
+  </data>
+  <data name="FlatFileCheckingName" xml:space="preserve">
+    <value>Checking table name…</value>
+    <comment>Status while validating the table name in the selected schema.</comment>
+  </data>
+  <data name="FlatFileUnavailableName" xml:space="preserve">
+    <value>This table name is unavailable in the selected schema.</value>
+    <comment>Validation message when a table name exists or the schema is gone.</comment>
+  </data>
+  <data name="FlatFileNameError" xml:space="preserve">
+    <value>The table name could not be checked. Edit the name or reselect the schema to retry.</value>
+    <comment>Status when the database name check fails.</comment>
+  </data>
 </root>
