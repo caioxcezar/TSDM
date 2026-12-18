@@ -37,9 +37,9 @@ public class DocumentWellTests
             if (insertRight)
             {
                 var options = FindAction(window, "Tab Layout Settings");
-                options.Flyout!.ShowAt(options);
-                Click(Assert.Single(Assert.IsType<MenuFlyout>(options.Flyout).Items.OfType<MenuItem>()));
-                options.Flyout.Hide();
+                PointerClick(window, options);
+                Click(Assert.Single(Assert.IsType<MenuFlyout>(options.Flyout).ShownMenuItems()));
+                options.Flyout!.Hide();
                 var reloaded = new SettingsStore(paths, _ => { });
                 reloaded.Reload();
                 Assert.True(reloaded.Get(SettingsStore.InsertNewTabsToRight));
@@ -51,11 +51,20 @@ public class DocumentWellTests
 
             var files = FindAction(window, "Active Files");
             Assert.True(files.IsEnabled);
-            files.Flyout!.ShowAt(files);
-            var items = Assert.IsType<MenuFlyout>(files.Flyout).Items.OfType<MenuItem>().ToArray();
+            PointerClick(window, files);
+            var items = Assert.IsType<MenuFlyout>(files.Flyout).ShownMenuItems();
             Assert.Equal(["SQLQuery1.sql - not connected", "SQLQuery2.sql - not connected"], items.Select(item => Assert.IsType<TextBlock>(item.Header).Text));
+            Assert.True(items[1].IsChecked);
             Click(items[0]);
+            files.Flyout!.Hide();
             Assert.Same(first, dock.ActiveDockable);
+
+            // The list is rebuilt on every open (#608).
+            PointerClick(window, files);
+            items = Assert.IsType<MenuFlyout>(files.Flyout).ShownMenuItems();
+            Assert.True(items[0].IsChecked);
+            Assert.False(items[1].IsChecked);
+            files.Flyout!.Hide();
         }
         finally
         {
@@ -341,6 +350,14 @@ public class DocumentWellTests
 
     private static Button FindButton(Window window, string caption) =>
         Assert.Single(window.GetVisualDescendants().OfType<Button>(), button => Equals(button.Content, caption));
+
+    private static void PointerClick(Window window, Button button)
+    {
+        var center = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(center, MouseButton.Left);
+        window.MouseUp(center, MouseButton.Left);
+        Update(window);
+    }
 
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     private static void Click(MenuItem item) => item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));

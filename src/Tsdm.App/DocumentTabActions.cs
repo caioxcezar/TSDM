@@ -63,7 +63,7 @@ public sealed class DocumentTabActions : StackPanel
         });
     }
 
-    private Button AddMenu(string key, string geometry, Action<MenuFlyout, DocumentDock, ShellDockFactory> populate)
+    private Button AddMenu(string key, string geometry, Action<IList<object>, DocumentDock, ShellDockFactory> populate)
     {
         var flyout = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
         var icon = new Avalonia.Controls.Shapes.Path
@@ -78,17 +78,16 @@ public sealed class DocumentTabActions : StackPanel
         var label = new LocExtension(key);
         button.Bind(AutomationProperties.NameProperty, label.ProvideValue());
         button.Bind(ToolTip.TipProperty, label.ProvideValue());
-        flyout.Opening += (_, _) =>
+        flyout.RebuildOnOpening(items =>
         {
-            flyout.Items.Clear();
             if (DataContext is DocumentDock { Factory: ShellDockFactory factory } dock)
-                populate(flyout, dock, factory);
-        };
+                populate(items, dock, factory);
+        });
         Children.Add(button);
         return button;
     }
 
-    private static void PopulateFiles(MenuFlyout flyout, DocumentDock dock, ShellDockFactory factory)
+    private static void PopulateFiles(IList<object> items, DocumentDock dock, ShellDockFactory factory)
     {
         foreach (var document in (dock.VisibleDockables ?? []).OrderBy(item => item.Title, StringComparer.CurrentCultureIgnoreCase))
         {
@@ -105,11 +104,11 @@ public sealed class DocumentTabActions : StackPanel
                 if (document is Document { Content: QueryDocumentView { ActiveEditor: var editor } })
                     Avalonia.Threading.Dispatcher.UIThread.Post(() => editor.TextArea.Focus());
             };
-            flyout.Items.Add(item);
+            items.Add(item);
         }
     }
 
-    private static void PopulateSettings(MenuFlyout flyout, DocumentDock dock, ShellDockFactory factory)
+    private static void PopulateSettings(IList<object> items, DocumentDock dock, ShellDockFactory factory)
     {
         var item = new MenuItem { ToggleType = MenuItemToggleType.CheckBox, IsChecked = factory.InsertNewTabsToRight };
         item.Bind(MenuItem.HeaderProperty, factory.Localize("InsertNewTabsToRight"));
@@ -118,6 +117,6 @@ public sealed class DocumentTabActions : StackPanel
             factory.InsertNewTabsToRight = !factory.InsertNewTabsToRight;
             item.IsChecked = factory.InsertNewTabsToRight;
         };
-        flyout.Items.Add(item);
+        items.Add(item);
     }
 }

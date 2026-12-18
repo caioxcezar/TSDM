@@ -178,7 +178,7 @@ public class ShellToolbarTests
             Assert.True(controls["Undo"].IsEffectivelyEnabled);
             var undo = Assert.IsType<MenuFlyout>(Assert.IsType<SplitButton>(controls["Undo"]).Flyout);
             undo.ShowAt(controls["Undo"]);
-            var steps = undo.Items.Cast<MenuItem>().ToArray();
+            var steps = undo.ShownMenuItems();
             Assert.Equal(["Undo 1 action", "Undo 2 actions", "Undo 3 actions"], steps.Select(step => step.Header));
             undo.Hide();
             steps[1].Command!.Execute(steps[1].CommandParameter);
@@ -186,7 +186,7 @@ public class ShellToolbarTests
             window.Commands.Refresh();
             var redo = Assert.IsType<MenuFlyout>(Assert.IsType<SplitButton>(controls["Redo"]).Flyout);
             redo.ShowAt(controls["Redo"]);
-            Assert.Equal(["Redo 1 action", "Redo 2 actions"], redo.Items.Cast<MenuItem>().Select(step => step.Header));
+            Assert.Equal(["Redo 1 action", "Redo 2 actions"], redo.ShownMenuItems().Select(step => step.Header));
             redo.Hide();
 
             window.Commands["Undo"].Execute(null);

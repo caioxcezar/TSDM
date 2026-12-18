@@ -231,9 +231,8 @@ internal sealed class ShellToolbar : Border
         {
             case "NavigateBackward":
                 // SH-003 §5 control 1: recent locations from navigation history (QE-002 §7, Q-26).
-                flyout.Opening += (_, _) =>
+                flyout.RebuildOnOpening(items =>
                 {
-                    flyout.Items.Clear();
                     var entries = BackwardNavigationEntries?.Invoke() ?? [];
                     foreach (var entry in entries)
                     {
@@ -241,14 +240,14 @@ internal sealed class ShellToolbar : Border
                         var label = string.IsNullOrEmpty(loc.LinePreview)
                             ? _language.Format("NavigateLocationEntry", loc.FileName, loc.Line)
                             : _language.Format("NavigateLocationEntryWithPreview", loc.FileName, loc.Line, loc.LinePreview);
-                        flyout.Items.Add(new MenuItem
+                        items.Add(new MenuItem
                         {
                             Header = label.Replace("_", "__", StringComparison.Ordinal),
                             Command = _commands["NavigateBackward"],
                             CommandParameter = entry.StepsBack
                         });
                     }
-                };
+                });
                 break;
             case "OpenFile":
                 foreach (var name in OpenMenuCommands)
@@ -265,16 +264,15 @@ internal sealed class ShellToolbar : Border
                 break;
             case "Undo" or "Redo":
                 // SH-003 §5 controls 8 and 9: entry n undoes or redoes n steps.
-                flyout.Opening += (_, _) =>
+                flyout.RebuildOnOpening(items =>
                 {
-                    flyout.Items.Clear();
                     var editor = ActiveEditor?.Invoke();
                     var redo = command == "Redo";
                     var steps = Math.Min(StandardToolbarLayout.MaxListedUndoSteps,
                         editor == null ? 0 : redo ? editor.RedoStepCount : editor.UndoStepCount);
                     for (var n = 1; n <= steps; n++)
                     {
-                        flyout.Items.Add(new MenuItem
+                        items.Add(new MenuItem
                         {
                             Header = n == 1 ? _language[redo ? "RedoStepsOne" : "UndoStepsOne"]
                                 : _language.Format(redo ? "RedoStepsMany" : "UndoStepsMany", n),
@@ -282,7 +280,7 @@ internal sealed class ShellToolbar : Border
                             CommandParameter = n
                         });
                     }
-                };
+                });
                 break;
         }
     }
