@@ -276,6 +276,7 @@ public class KeyBindingsTests
         { "Ctrl+Shift+M", "TemplateParameters", KeyBindingScopes.QueryEditor },
         { "Alt+F8", "OpenServerInExplorer", KeyBindingScopes.QueryEditor },
         { "Alt+F1", "QueryShortcutSpHelp", KeyBindingScopes.QueryEditor },
+        { "Ctrl+F1", "QueryShortcutCtrlF1", KeyBindingScopes.QueryEditor },
         { "Ctrl+1", "QueryShortcut1", KeyBindingScopes.QueryEditor },
         { "Ctrl+2", "QueryShortcut2", KeyBindingScopes.QueryEditor },
         { "Ctrl+3", "QueryShortcut3", KeyBindingScopes.QueryEditor },
@@ -537,6 +538,78 @@ public class KeyBindingsTests
             engine.HandleKey(KeyStroke.Parse("Del"), [KeyBindingScopes.TextEditor, KeyBindingScopes.Global]).Command);
         Assert.Equal("Delete",
             engine.HandleKey(KeyStroke.Parse("Del"), [KeyBindingScopes.ObjectExplorer, KeyBindingScopes.Global]).Command);
+    }
+
+    [Fact]
+    public void S23_DefaultsBindCtrlF1QueryShortcutInQueryEditorScopeAndKeepViewHelpGlobal()
+    {
+        var bindings = DefaultKeyBindings.CreateMap().GetBindingsForChord(KeyChord.Parse("Ctrl+F1"));
+        Assert.Contains(bindings, entry =>
+            entry.Command == "QueryShortcutCtrlF1" && entry.Scope == KeyBindingScopes.QueryEditor);
+        Assert.Contains(bindings, entry => entry.Command == "ViewHelp" && entry.Scope == KeyBindingScopes.Global);
+        Assert.Equal("Ctrl+F1", DefaultKeyBindings.CreateMap().GetDisplayShortcut("ViewHelp"));
+    }
+
+    [Fact]
+    public void S23_ConfiguredCtrlF1InQueryEditorRunsQueryShortcutAndStaysDisabledWhileBusy()
+    {
+        var registry = new CommandRegistry();
+        var calls = new List<string>();
+        registry.Global.Register("ViewHelp", () => calls.Add("ViewHelp"));
+        var busy = false;
+        var editor = new CommandScope();
+        editor.Register("QueryShortcutCtrlF1", () => calls.Add("QueryShortcutCtrlF1"), () => !busy);
+        registry.SetContext(editor, editor);
+        var engine = new KeyBindingEngine(DefaultKeyBindings.CreateMap(), registry);
+        IReadOnlyList<string> inEditor = [KeyBindingScopes.TextEditor, KeyBindingScopes.QueryEditor,
+            KeyBindingScopes.Document, KeyBindingScopes.Global];
+
+        var result = engine.HandleKey(KeyStroke.Parse("Ctrl+F1"), inEditor);
+        Assert.Equal(KeyBindingOutcome.Executed, result.Outcome);
+        Assert.Equal("QueryShortcutCtrlF1", result.Command);
+
+        // A configured shortcut that cannot run right now does not fall through to help.
+        busy = true;
+        result = engine.HandleKey(KeyStroke.Parse("Ctrl+F1"), inEditor);
+        Assert.Equal(KeyBindingOutcome.Disabled, result.Outcome);
+        Assert.Equal(["QueryShortcutCtrlF1"], calls);
+
+        // Outside a query editor Ctrl+F1 still opens help.
+        result = engine.HandleKey(KeyStroke.Parse("Ctrl+F1"), [KeyBindingScopes.ObjectExplorer, KeyBindingScopes.Global]);
+        Assert.Equal("ViewHelp", result.Command);
+        Assert.Equal(["QueryShortcutCtrlF1", "ViewHelp"], calls);
+    }
+
+    [Fact]
+    public void S23_UnconfiguredQueryShortcutYieldsItsKeyToOuterScopesOrSwallowsItWhenUnbound()
+    {
+        var registry = new CommandRegistry();
+        var calls = new List<string>();
+        registry.Global.Register("ViewHelp", () => calls.Add("ViewHelp"));
+        // An editor whose snapshot leaves every editable slot empty registers no handler for them.
+        var editor = new CommandScope();
+        registry.SetContext(editor, editor);
+        var engine = new KeyBindingEngine(DefaultKeyBindings.CreateMap(), registry);
+        IReadOnlyList<string> inEditor = [KeyBindingScopes.TextEditor, KeyBindingScopes.QueryEditor,
+            KeyBindingScopes.Document, KeyBindingScopes.Global];
+
+        var help = engine.HandleKey(KeyStroke.Parse("Ctrl+F1"), inEditor);
+        Assert.Equal(KeyBindingOutcome.Executed, help.Outcome);
+        Assert.Equal("ViewHelp", help.Command);
+        Assert.Equal(["ViewHelp"], calls);
+
+        // Empty Ctrl+3…Ctrl+0 have no outer binding and keep consuming the key without running anything.
+        var empty = engine.HandleKey(KeyStroke.Parse("Ctrl+3"), inEditor);
+        Assert.Equal(KeyBindingOutcome.Disabled, empty.Outcome);
+        Assert.Equal("QueryShortcut3", empty.Command);
+
+        // A user binding in an outer scope also wins over an empty slot.
+        var map = DefaultKeyBindings.CreateMap();
+        registry.Global.Register("NewQuery", () => calls.Add("NewQuery"));
+        Assert.True(map.Assign("NewQuery", KeyChord.Parse("Ctrl+3")));
+        var rebound = new KeyBindingEngine(map, registry).HandleKey(KeyStroke.Parse("Ctrl+3"), inEditor);
+        Assert.Equal("NewQuery", rebound.Command);
+        Assert.Equal(["ViewHelp", "NewQuery"], calls);
     }
 
     [Fact]

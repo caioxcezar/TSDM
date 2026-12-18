@@ -399,17 +399,22 @@ public sealed class KeyBindingMap
 
     /// <summary>Resolves a single-key binding by checking <paramref name="activeScopes"/> from
     /// most specific to least specific.</summary>
-    public KeyBindingEntry? ResolveSingle(KeyStroke stroke, IReadOnlyList<string> activeScopes)
+    public KeyBindingEntry? ResolveSingle(KeyStroke stroke, IReadOnlyList<string> activeScopes) =>
+        ResolveSingleMatches(stroke, activeScopes).FirstOrDefault();
+
+    /// <summary>Returns every single-key binding for <paramref name="stroke"/> in
+    /// <paramref name="activeScopes"/>, most specific scope first.</summary>
+    public IEnumerable<KeyBindingEntry> ResolveSingleMatches(KeyStroke stroke, IReadOnlyList<string> activeScopes)
     {
+        ArgumentNullException.ThrowIfNull(activeScopes);
         foreach (var scope in activeScopes)
         {
             foreach (var entry in _entries)
             {
                 if (string.Equals(entry.Scope, scope, StringComparison.Ordinal) && entry.MatchesSingle(stroke))
-                    return entry;
+                    yield return entry;
             }
         }
-        return null;
     }
 
     /// <summary>Returns whether any active scope defines a two-step chord starting with
@@ -536,7 +541,7 @@ public sealed class KeyBindingEngine
             return new KeyBindingResult(KeyBindingOutcome.UnboundChord);
         }
 
-        var singleMatch = Map.ResolveSingle(stroke, activeScopes);
+        var singleMatch = ResolveSingle(stroke, activeScopes);
         var hasChordPrefix = Map.HasChordPrefix(stroke, activeScopes);
 
         if (hasChordPrefix)
@@ -587,8 +592,28 @@ public sealed class KeyBindingEngine
         return true;
     }
 
+    /// <summary>Resolves a single key in scope order, except that a query shortcut with no text
+    /// configured in the active editor yields its key to a less specific scope (SH-007 §7 rule 4).
+    /// When no outer binding exists the unassigned shortcut still owns the key.</summary>
+    private KeyBindingEntry? ResolveSingle(KeyStroke stroke, IReadOnlyList<string> activeScopes)
+    {
+        KeyBindingEntry? unassigned = null;
+        foreach (var entry in Map.ResolveSingleMatches(stroke, activeScopes))
+        {
+            if (!IsUnassignedQueryShortcut(entry.Command))
+                return entry;
+            unassigned ??= entry;
+        }
+        return unassigned;
+    }
+
+    private bool IsUnassignedQueryShortcut(string command) =>
+        QueryShortcutCatalog.IsShortcutCommand(command) && !_commands.HasHandler(command);
+
     private KeyBindingResult Execute(KeyBindingEntry entry, bool requireRegisteredHandler)
     {
+        if (IsUnassignedQueryShortcut(entry.Command))
+            return new KeyBindingResult(KeyBindingOutcome.Disabled, entry.Command);
         if (requireRegisteredHandler && !_commands.HasHandler(entry.Command))
             return new KeyBindingResult(KeyBindingOutcome.NotHandled, entry.Command);
 
@@ -708,6 +733,7 @@ public static class DefaultKeyBindings
         Bind("OpenServerInExplorer", "Alt+F8", KeyBindingScopes.QueryEditor);
         Bind("FocusAvailableDatabases", "Ctrl+U", KeyBindingScopes.QueryEditor);
         Bind("QueryShortcutSpHelp", "Alt+F1", KeyBindingScopes.QueryEditor);
+        Bind("QueryShortcutCtrlF1", "Ctrl+F1", KeyBindingScopes.QueryEditor);
         Bind("QueryShortcut1", "Ctrl+1", KeyBindingScopes.QueryEditor);
         Bind("QueryShortcut2", "Ctrl+2", KeyBindingScopes.QueryEditor);
         Bind("QueryShortcut3", "Ctrl+3", KeyBindingScopes.QueryEditor);

@@ -377,12 +377,15 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         }, () => !IsExecuting && !_preparing && !IsClosed);
         commands.Register("QueryOptions", async () => await ShowQueryOptionsAsync(),
             () => !IsExecuting && !_preparing && !IsClosed);
+        // SH-007 §7 rule 4: only slots with text in this editor's snapshot get a handler, so an
+        // unassigned slot (Ctrl+F1 by default) yields its key to outer scopes such as ViewHelp.
         foreach (var slot in QueryShortcutCatalog.Slots)
         {
             var commandName = slot.CommandName;
+            if (string.IsNullOrWhiteSpace(_queryShortcuts.GetValueOrDefault(commandName)))
+                continue;
             commands.Register(commandName, async () => await ExecuteQueryShortcutAsync(commandName),
-                () => !IsExecuting && !_preparing && !IsClosed &&
-                      !string.IsNullOrWhiteSpace(_queryShortcuts.GetValueOrDefault(commandName)));
+                () => !IsExecuting && !_preparing && !IsClosed);
         }
         var resultsLastFocused = false;
         view.AddHandler(InputElement.GotFocusEvent, (_, args) =>
