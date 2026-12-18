@@ -509,7 +509,7 @@ public static class ObjectExplorerContextMenuBuilder
                 ObjectExplorerContextMenuItem.Separator(),
                 ObjectExplorerContextMenuItem.Action("ObjectExplorerGenerateScripts", "ObjectExplorerGenerateScripts", "Generate Scripts...", "GenerateScripts"),
                 ObjectExplorerContextMenuItem.Separator(),
-                ObjectExplorerContextMenuItem.Action("ObjectExplorerImportFlatFile", "ObjectExplorerImportFlatFile", "Import Flat File...", "ImportFlatFile", isEnabled: false),
+                ObjectExplorerContextMenuItem.Action("ObjectExplorerImportFlatFile", "ObjectExplorerImportFlatFile", "Import Flat File...", "ImportFlatFile", isEnabled: FlatFileImport.CanOpen(node)),
                 ObjectExplorerContextMenuItem.Action("ObjectExplorerImportData", "ObjectExplorerImportData", "Import Data...", "ImportData", isEnabled: false),
                 ObjectExplorerContextMenuItem.Action("ObjectExplorerExportData", "ObjectExplorerExportData", "Export Data...", "ExportData", isEnabled: false)
             ]));

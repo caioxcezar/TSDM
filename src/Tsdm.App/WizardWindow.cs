@@ -18,8 +18,8 @@ public sealed class WizardWindow : Window
     private readonly Localizer _language = ((DesktopApp)Application.Current!).Language;
     private readonly WizardNavigation _navigation;
     private readonly WizardPage[] _pages;
-    private readonly Func<IProgress<WizardProgress>, CancellationToken, Task> _execute;
-    private readonly WizardExecutionView _execution;
+    private readonly Func<IProgress<WizardProgress>, CancellationToken, Task>? _execute;
+    private readonly WizardExecutionView? _execution;
     private readonly TextBlock _title = new() { FontWeight = FontWeight.Bold };
     private readonly TextBlock _instruction = new() { FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
     private readonly ContentControl _page = new();
@@ -36,8 +36,8 @@ public sealed class WizardWindow : Window
     internal Func<bool> HasFocusOnFinish { get; set; }
     private bool _confirming;
 
-    public WizardWindow(string title, IEnumerable<WizardPage> pages, string executionTitle,
-        Func<IProgress<WizardProgress>, CancellationToken, Task> execute, Uri? executionHelp = null,
+    public WizardWindow(string title, IEnumerable<WizardPage> pages, string? executionTitle = null,
+        Func<IProgress<WizardProgress>, CancellationToken, Task>? execute = null, Uri? executionHelp = null,
         int initialStep = 0)
     {
         Title = title;
@@ -50,16 +50,23 @@ public sealed class WizardWindow : Window
         ShowInTaskbar = false;
 
         var setupPages = pages.ToArray();
-        _navigation = new WizardNavigation(setupPages.Select(page => page.IsValid), initialStep);
-        _execution = new WizardExecutionView(this, _language);
+        _navigation = new WizardNavigation(setupPages.Select(page => page.IsValid), initialStep, hasExecution: execute is not null);
         _execute = execute;
-        _pages = [.. setupPages, new WizardPage(executionTitle, _execution, () => true, HelpUri: executionHelp)];
+        if (execute is null)
+            _pages = setupPages;
+        else
+        {
+            ArgumentNullException.ThrowIfNull(executionTitle);
+            _execution = new WizardExecutionView(this, _language);
+            _pages = [.. setupPages, new WizardPage(executionTitle, _execution, () => true, HelpUri: executionHelp)];
+        }
 
         _title.Bind(TextBlock.FontSizeProperty, new DynamicResourceExtension("WizardTitleFontSize"));
         _help.Bind(ContentProperty, LocExtension.Bind(_language, "ErrorHelp"));
         _previous = MakeButton("WizardPrevious");
         _next = MakeButton("WizardNext");
         _finish = MakeButton("WizardFinish");
+        _finish.IsVisible = execute is not null;
         _cancel = MakeButton("WizardCancel");
         _cancel.IsCancel = true;
         _previous.Click += (_, _) => Visit(_navigation.Current - 1);
@@ -165,6 +172,12 @@ public sealed class WizardWindow : Window
         _help.NavigateUri = current.HelpUri;
         _help.IsEnabled = current.HelpUri is not null;
         _page.Content = current.Content;
+        if (_execute is null)
+        {
+            bool isLastStep = _navigation.Current == _pages.Length - 1;
+            _next.IsVisible = !isLastStep;
+            _cancel.Content = _language[isLastStep ? "Close" : "WizardCancel"];
+        }
         _steps.Children.Clear();
         for (var i = 0; i < _pages.Length; i++)
         {
@@ -203,7 +216,7 @@ public sealed class WizardWindow : Window
 
     private async Task RunAsync()
     {
-        if (!_navigation.Start())
+        if (_execute is null || _execution is null || !_navigation.Start())
             return;
 
         using var run = new CancellationTokenSource();

@@ -21,6 +21,10 @@ public sealed class SettingsStore
         _file = Path.Combine(paths.Config, fileName);
     }
 
+    /// <summary>P2-009 Import Flat File Introduction "Do not show this starting page again" (default off).</summary>
+    public static readonly Setting<bool> FlatFileImportSkipIntroduction =
+        new("importFlatFile.skipIntroduction", false);
+
     /// <summary>DLG-009 Generate Scripts Introduction "Do not show this page again" (default off).</summary>
     public static readonly Setting<bool> GenerateScriptsSkipIntroduction =
         new("generateScripts.skipIntroduction", false);

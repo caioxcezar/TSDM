@@ -116,6 +116,9 @@ public sealed class MainWindow : Window
     /// <summary>Opens a file picker for File ▸ Open commands. Replaceable in tests.</summary>
     internal Func<FilePickerOpenOptions, Task<IReadOnlyList<IStorageFile>>> PickOpenFiles { get; set; }
 
+    /// <summary>Optional file picker override for Database ▸ Tasks ▸ Import Flat File tests.</summary>
+    internal Func<FilePickerOpenOptions, Task<IReadOnlyList<IStorageFile>>>? PickFlatFile { get; set; }
+
     /// <summary>Optional save file picker override for document Save/Save As commands in tests.</summary>
     internal Func<FilePickerSaveOptions, Task<IStorageFile?>>? PickSaveFile { get; set; }
 
@@ -354,6 +357,7 @@ public sealed class MainWindow : Window
         Commands.Global.Register("NewLogin", () => OpenLoginDialog(null), CanOpenNewLogin);
         Commands.Global.Register("TakeDatabaseOffline", () => _ = TakeSelectedDatabaseOfflineAsync(), CanTakeSelectedDatabaseOffline);
         Commands.Global.Register("BringDatabaseOnline", () => _ = BringSelectedDatabaseOnlineAsync(), CanBringSelectedDatabaseOnline);
+        Commands.Global.Register("ImportFlatFile", OpenFlatFileImport, CanOpenFlatFileImport);
         Commands.Global.Register("GenerateScripts", OpenGenerateScriptsWizard, CanGenerateScripts);
         Commands.Global.Register("NodeProperties", OpenNodePropertiesDialog, CanOpenNodeProperties);
         Commands.Global.Register("DeleteObject", OpenDeleteObjectDialogForSelectedNode, CanDeleteSelectedNode);
@@ -4068,6 +4072,23 @@ public sealed class MainWindow : Window
                 _changingDatabaseAvailability = false;
                 Commands.Refresh();
             }
+        }
+
+        bool CanOpenFlatFileImport() =>
+            FlatFileImport.CanOpen(Explorer.SelectedNode) &&
+            Explorer.SelectedNode?.ServerRoot.Connection is IServerSession;
+
+        void OpenFlatFileImport()
+        {
+            if (!CanOpenFlatFileImport() ||
+                Explorer.SelectedNode?.ServerRoot.Connection is not IServerSession session ||
+                ObjectExplorerDatabaseAvailability.ResolveDatabaseName(Explorer.SelectedNode) is not { } database)
+                return;
+
+            var wizard = FlatFileImportWizard.Create(language, database, session.CreateFlatFileCatalog(database),
+                optionsSettings, PickFlatFile);
+            wizard.RequestedThemeVariant = RequestedThemeVariant;
+            _ = wizard.ShowDialog(this);
         }
 
         bool CanGenerateScripts() =>

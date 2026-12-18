@@ -3,9 +3,10 @@ namespace Tsdm.Core;
 public sealed class WizardNavigation
 {
     private readonly Func<bool>[] _validate;
+    private readonly bool _hasExecution;
     private int _lastVisited;
 
-    public WizardNavigation(IEnumerable<Func<bool>> validate, int initialStep = 0)
+    public WizardNavigation(IEnumerable<Func<bool>> validate, int initialStep = 0, bool hasExecution = true)
     {
         _validate = validate.ToArray();
         if (_validate.Length == 0)
@@ -13,6 +14,7 @@ public sealed class WizardNavigation
         if (initialStep < 0 || initialStep >= _validate.Length)
             throw new ArgumentOutOfRangeException(nameof(initialStep));
 
+        _hasExecution = hasExecution;
         Current = initialStep;
         _lastVisited = initialStep;
     }
@@ -25,10 +27,10 @@ public sealed class WizardNavigation
     public bool CanNext => Current < ExecutionStep && _validate[Current]() &&
         (Current < ExecutionStep - 1 || CanStart);
     public bool CanFinish => IsComplete || CanStart;
-    private bool CanStart => Current < ExecutionStep && _validate.All(valid => valid());
+    private bool CanStart => _hasExecution && Current < ExecutionStep && _validate.All(valid => valid());
 
     public bool CanVisit(int index) => Current < ExecutionStep && index >= 0 &&
-        index <= _lastVisited && index != Current;
+        index <= _lastVisited && index != Current && (_hasExecution || index < Current);
 
     public void Visit(int index)
     {

@@ -46,9 +46,11 @@ None.
 1. Start: database ▸ Tasks ▸ Import Flat File... (documented position: directly above Import
    Data).
 2. **Detection.** The reference uses a program-synthesis library to infer the format. TSDM
-   implements its own detector: encoding (BOM, UTF-8, fallback), delimiter among `, ; TAB |`
+   implements its own detector: encoding (Unicode BOM, otherwise UTF-8 with ISO-8859-1 fallback),
+   delimiter among `, ; TAB |`
    by consistency across the first 200 lines, quote character `"`, header row (first row all
-   non-numeric text while later rows are typed), fixed-width when no delimiter is consistent.
+   text labels while at least one later column has a non-text type), and fixed-width fields
+   separated by aligned padding of at least two spaces when no delimiter is consistent.
    Types by sampling up to 10,000 rows: bit, tinyint/smallint/int/bigint, decimal(p,s), float,
    date, time, datetime2, uniqueidentifier, else nvarchar(n) with n = max length rounded up to
    50/100/255/4000/MAX.
