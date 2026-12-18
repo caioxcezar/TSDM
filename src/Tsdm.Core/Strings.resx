@@ -543,4 +543,28 @@
     <value>[{0:yyyy-MM-dd HH:mm:ss.fff'Z'}] Failed {1} ({2:0.###} ms)</value>
     <comment>Object Explorer output for a failed query. {0} is a UTC timestamp, {1} is the tree node path, and {2} is the elapsed time in milliseconds.</comment>
   </data>
+  <data name="RegisteredServersStorageError" xml:space="preserve">
+    <value>Could not access registered servers: {0}</value>
+    <comment>Diagnostic when reading or writing registered-servers.json fails. {0} is the system error.</comment>
+  </data>
+  <data name="RegisteredServersNameRequired" xml:space="preserve">
+    <value>Enter a name.</value>
+    <comment>Registered Servers validation when a group or registered server name is empty.</comment>
+  </data>
+  <data name="RegisteredServersNameTooLong" xml:space="preserve">
+    <value>The name can have at most {0} characters.</value>
+    <comment>Registered Servers validation. {0} is the maximum name length.</comment>
+  </data>
+  <data name="RegisteredServersDuplicateName" xml:space="preserve">
+    <value>An item named '{0}' already exists in this group.</value>
+    <comment>Registered Servers validation when a sibling group or server has the same name. {0} is the name.</comment>
+  </data>
+  <data name="RegisteredServersMoveIntoSelf" xml:space="preserve">
+    <value>The group '{0}' cannot be moved into itself or one of its subgroups.</value>
+    <comment>Registered Servers Move To error. {0} is the group name.</comment>
+  </data>
+  <data name="RegisteredServersMissing" xml:space="preserve">
+    <value>The registered server or group no longer exists.</value>
+    <comment>Registered Servers error when the selected item was deleted meanwhile.</comment>
+  </data>
 </root>
