@@ -61,6 +61,13 @@ Editor context menu and Edit ▸ IntelliSense: `Insert Snippet...` (Ctrl+K, Ctrl
 1. **Insert Snippet** inserts the snippet body at the caret, indented to the caret column.
 2. **Surround With** lists only surround-with snippets (documented set: `Begin`, `If`, `While`)
    and wraps the selected lines in the block, re-indenting them one level.
+   TSDM ships them in a `Surround With` folder that Insert Snippet hides, because it has no
+   expansion snippet. The `Surround With:` picker lists them directly and then the user folders.
+   The lines the selection touches are wrapped; a selection that ends at the start of a line leaves
+   that line out, and with no selection the caret line is wrapped. The block starts at the first
+   line's indentation. The lines lose their shared indentation and gain one indent unit (a tab, or
+   spaces when Insert spaces is on). `If` and `While` start with the condition `1 = 1` selected as a
+   placeholder †.
 3. Snippet file format: the reference uses an XML `.snippet` schema with Title, Shortcut,
    Description, Author, SnippetTypes (Expansion / SurroundsWith), Declarations (Literal: ID,
    ToolTip, Default) and a Code element with `$ID$` markers, `$selected$` and `$end$`. TSDM
@@ -69,6 +76,13 @@ Editor context menu and Edit ▸ IntelliSense: `Insert Snippet...` (Ctrl+K, Ctrl
    `Editable="false"` inserts its default as plain text. Markers that name no declared literal stay as
    text, and a doubled delimiter (`$$`) inserts one delimiter.
 4. Invalid snippet files are skipped on import with a message naming the file and reason.
+   Import... copies valid files into the selected user folder, or My Code Snippets, replacing a file
+   of the same name †. One message lists every rejected file as `<file>: <reason>` †. Add...
+   records folders in `$XDG_DATA_HOME/tsdm/snippets/registered-folders.txt`, one path per line, and
+   lists each one after My Code Snippets under its folder name. Remove unregisters the selected added
+   folder and leaves its files on disk; shipped folders and My Code Snippets cannot be removed †.
+   Location shows the selected folder's path, or `(built into TSDM)` for shipped folders. The
+   Language list holds only `SQL`.
 5. Snippets work with or without a connection and in SQLCMD mode.
 6. Insertion is one undo step.
 

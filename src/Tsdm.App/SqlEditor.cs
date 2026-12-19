@@ -508,6 +508,7 @@ internal sealed partial class SqlEditor : TextEditor
         focus.Register(FileFormatCommands.Spaces, () => SetIndentation(useSpaces: true), () => CanEdit);
         focus.Register("FormatSql", FormatSql, () => CanEdit && FormatsSql);
         focus.Register("InsertSnippet", ShowSnippetPicker, () => CanEdit && FormatsSql);
+        focus.Register("SurroundWith", ShowSurroundWithPicker, () => CanEdit && FormatsSql);
         focus.Register("Uppercase", MakeUppercase, () => CanEdit);
         focus.Register("Lowercase", MakeLowercase, () => CanEdit);
         focus.Register("ToggleOutlining", Outlining.Toggle, () => Outlining.CanToggle);

@@ -12,12 +12,17 @@ public sealed class CodeSnippetPicker
 {
     private readonly IReadOnlyList<CodeSnippetFolder> _folders;
     private readonly Func<CodeSnippet, bool> _accepts;
+    private readonly bool _flattenShipped;
 
     /// <param name="library">Folders to offer.</param>
     /// <param name="accepts">Which snippets this picker lists (Insert Snippet: expansion snippets).</param>
-    public CodeSnippetPicker(CodeSnippetLibrary library, Func<CodeSnippet, bool>? accepts = null)
+    /// <param name="flattenShipped">List the shipped snippets at the first level instead of in their folders
+    /// (Surround With lists Begin, If, While directly).</param>
+    public CodeSnippetPicker(CodeSnippetLibrary library, Func<CodeSnippet, bool>? accepts = null, bool flattenShipped = false)
     {
+        ArgumentNullException.ThrowIfNull(library);
         _accepts = accepts ?? (snippet => snippet.IsExpansion);
+        _flattenShipped = flattenShipped;
         // Empty shipped folders are hidden; the user folder is always offered (P2-007 §4).
         _folders = library.Folders
             .Select(folder => folder with { Snippets = folder.Snippets.Where(_accepts).ToList() })
@@ -25,6 +30,14 @@ public sealed class CodeSnippetPicker
             .ToList();
         Refresh();
     }
+
+    /// <summary>P2-007 §7.2 Surround With: the surround-with snippets, shipped ones listed directly and the user's
+    /// folders after them.</summary>
+    public static CodeSnippetPicker ForSurroundWith(CodeSnippetLibrary library) =>
+        new(library, snippet => snippet.IsSurroundsWith, flattenShipped: true);
+
+    /// <summary>True for the Surround With picker (its prompt reads <c>Surround With:</c>).</summary>
+    public bool IsSurroundWith => _flattenShipped;
 
     /// <summary>The folder drilled into, or null at the first level.</summary>
     public CodeSnippetFolder? Folder { get; private set; }
@@ -98,9 +111,13 @@ public sealed class CodeSnippetPicker
 
     private void Refresh()
     {
-        IEnumerable<CodeSnippetPickerItem> all = Folder is null
-            ? _folders.Select(folder => new CodeSnippetPickerItem(folder.Name, folder, null))
-            : Folder.Snippets.Select(snippet => new CodeSnippetPickerItem(snippet.Title, null, snippet));
+        IEnumerable<CodeSnippetPickerItem> all = Folder is not null
+            ? Folder.Snippets.Select(snippet => new CodeSnippetPickerItem(snippet.Title, null, snippet))
+            : _flattenShipped
+                ? _folders.Where(folder => folder.IsShipped).SelectMany(folder => folder.Snippets)
+                    .Select(snippet => new CodeSnippetPickerItem(snippet.Title, null, snippet))
+                    .Concat(_folders.Where(folder => !folder.IsShipped).Select(folder => new CodeSnippetPickerItem(folder.Name, folder, null)))
+                : _folders.Select(folder => new CodeSnippetPickerItem(folder.Name, folder, null));
         Items = all.Where(item => item.Label.Contains(Filter, StringComparison.CurrentCultureIgnoreCase)).ToList();
 
         var prefix = Items.ToList().FindIndex(item => item.Label.StartsWith(Filter, StringComparison.CurrentCultureIgnoreCase));

@@ -662,6 +662,7 @@ public static class DefaultKeyBindings
         Bind("ContextMenu", "Shift+F10", KeyBindingScopes.Global);
         Bind("ContextMenu", "Menu", KeyBindingScopes.Global);
         Bind("NewQuery", "Ctrl+N", KeyBindingScopes.Global);
+        Bind("SnippetsManager", "Ctrl+K, Ctrl+B", KeyBindingScopes.Global);
         Bind("NewFile", "Ctrl+Alt+N", KeyBindingScopes.Global);
         Bind("NewProject", "Ctrl+Shift+N", KeyBindingScopes.Global);
         Bind("OpenFile", "Ctrl+O", KeyBindingScopes.Global);
@@ -851,6 +852,7 @@ public static class DefaultKeyBindings
         Bind("Lowercase", "Ctrl+Shift+L", KeyBindingScopes.TextEditor);
         Bind("FormatSql", "Ctrl+K, Ctrl+Q", KeyBindingScopes.TextEditor);
         Bind("InsertSnippet", "Ctrl+K, Ctrl+X", KeyBindingScopes.TextEditor);
+        Bind("SurroundWith", "Ctrl+K, Ctrl+S", KeyBindingScopes.TextEditor);
         Bind("TransposeLine", "Shift+Alt+T", KeyBindingScopes.TextEditor);
         Bind("DeleteWhitespace", "Ctrl+K, Ctrl+\\", KeyBindingScopes.TextEditor);
         Bind("MoveLinesUp", "Alt+Up", KeyBindingScopes.TextEditor);

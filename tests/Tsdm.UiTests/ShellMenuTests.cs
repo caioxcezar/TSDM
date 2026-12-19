@@ -120,13 +120,15 @@ public class ShellMenuTests
             // Close Solution stays disabled until a solution is open (P2-005).
             string[] keys = ["CloseSolution", "MergeExtendedEvents",
                 "FindInFiles", "ReplaceInFiles", "SurroundWith", "InsertSnippet",
-                "EstimatedPlan", "ActualPlan", "LiveStatistics", "SqlCmdMode", "SnippetsManager"];
+                "EstimatedPlan", "ActualPlan", "LiveStatistics", "SqlCmdMode"];
             foreach (var key in keys)
             {
                 var item = Find(menu, key);
                 Assert.True(item.IsVisible, key);
                 Assert.False(item.Command!.CanExecute(null), key);
             }
+            // P-22 (#94): Tools ▸ Code Snippets Manager... works without an editor.
+            Assert.True(Find(menu, "SnippetsManager").Command!.CanExecute(null));
 
             // P2-005 (#101), P2-003 (#140) and P2-004 (#100) implement these Phase 2 actions.
             foreach (var key in new[] { "NewProject", "OpenProject", "SolutionExplorer", "TemplateExplorer", "RegisteredServers" })
