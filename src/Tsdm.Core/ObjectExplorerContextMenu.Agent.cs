@@ -1,0 +1,138 @@
+namespace Tsdm.Core;
+
+/// <summary>SQL Server Agent context menus (P2-013 §6; OE-004 §6; C-AGENT, C-JOBS, C-JOB, C-JOBACTIVITY).
+/// Rows whose dialog belongs to a later backlog item use command names that are not registered yet, so they
+/// render disabled. Service Start / Stop / Restart are never offered (P2-013 §10).</summary>
+public static partial class ObjectExplorerContextMenuBuilder
+{
+    public const string StartAgentJobCommandName = "StartAgentJobAtStep";
+    public const string StopAgentJobCommandName = "StopAgentJob";
+    public const string EnableAgentJobCommandName = "EnableAgentJob";
+    public const string DisableAgentJobCommandName = "DisableAgentJob";
+    public const string NewAgentJobCommandName = "AgentNewJob";
+    public const string AgentJobPropertiesCommandName = "AgentJobProperties";
+    public const string AgentJobHistoryCommandName = "ViewAgentJobHistory";
+    public const string ViewJobActivityCommandName = "ViewJobActivity";
+
+    private static readonly ObjectExplorerDefaultAction AgentJobPropertiesDefaultAction = new(
+        ObjectExplorerDefaultActionKind.Properties,
+        Name: "ObjectExplorerProperties",
+        LabelKey: "ObjectExplorerProperties",
+        DefaultLabel: "Properties",
+        CommandName: AgentJobPropertiesCommandName);
+
+    private static readonly ObjectExplorerDefaultAction ViewJobActivityDefaultAction = new(
+        ObjectExplorerDefaultActionKind.ViewJobActivity,
+        Name: "ObjectExplorerViewJobActivity",
+        LabelKey: "ObjectExplorerViewJobActivity",
+        DefaultLabel: "View Job Activity",
+        CommandName: ViewJobActivityCommandName);
+
+    /// <summary>True for the Agent node, its folders and job nodes.</summary>
+    public static bool IsAgentNode(ObjectExplorerNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return node.FolderKind is ObjectExplorerFolderKind.Agent
+                or ObjectExplorerFolderKind.Jobs
+                or ObjectExplorerFolderKind.JobActivityMonitor
+                or ObjectExplorerFolderKind.AgentAlerts
+                or ObjectExplorerFolderKind.AgentOperators
+                or ObjectExplorerFolderKind.AgentProxies
+                or ObjectExplorerFolderKind.AgentErrorLogs
+            || ObjectExplorerAgent.IsJob(node);
+    }
+
+    private static List<ObjectExplorerContextMenuItem> BuildAgentMenu(ObjectExplorerNode node) => node.FolderKind switch
+    {
+        ObjectExplorerFolderKind.Agent => BuildAgentRootMenu(),
+        ObjectExplorerFolderKind.Jobs => BuildJobsFolderMenu(node),
+        ObjectExplorerFolderKind.JobActivityMonitor =>
+        [
+            DefaultActionItem(ViewJobActivityDefaultAction),
+            ObjectExplorerContextMenuItem.Separator(),
+            RefreshItem()
+        ],
+        ObjectExplorerFolderKind.AgentAlerts => BuildAgentObjectFolderMenu("ObjectExplorerNewAlert", "New Alert...", "AgentNewAlert"),
+        ObjectExplorerFolderKind.AgentOperators => BuildAgentObjectFolderMenu("ObjectExplorerNewOperator", "New Operator...", "AgentNewOperator"),
+        ObjectExplorerFolderKind.AgentProxies => BuildAgentObjectFolderMenu("ObjectExplorerNewProxy", "New Proxy...", "AgentNewProxy"),
+        ObjectExplorerFolderKind.AgentErrorLogs =>
+        [
+            Item("ObjectExplorerConfigureAgentErrorLogs", "Configure", "ConfigureAgentErrorLogs"),
+            Item("ObjectExplorerRecycleAgentErrorLog", "Recycle", "RecycleAgentErrorLog"),
+            ObjectExplorerContextMenuItem.Separator(),
+            RefreshItem()
+        ],
+        _ => BuildAgentJobMenu(node)
+    };
+
+    // OE-004 §6 (C-AGENT): New ▸, ---, Refresh, Properties. Multi Server Administration and the service
+    // Start / Stop / Restart rows are dropped.
+    private static List<ObjectExplorerContextMenuItem> BuildAgentRootMenu() =>
+    [
+        ObjectExplorerContextMenuItem.Submenu("ObjectExplorerNew", "ObjectExplorerNew", "New",
+        [
+            Item("ObjectExplorerNewAgentJobSubitem", "Job...", NewAgentJobCommandName),
+            Item("ObjectExplorerNewAgentScheduleSubitem", "Schedule...", "AgentNewSchedule"),
+            Item("ObjectExplorerNewAgentOperatorSubitem", "Operator...", "AgentNewOperator"),
+            Item("ObjectExplorerNewAgentAlertSubitem", "Alert...", "AgentNewAlert")
+        ]),
+        ObjectExplorerContextMenuItem.Separator(),
+        RefreshItem(),
+        Item("ObjectExplorerProperties", "Properties", "AgentProperties")
+    ];
+
+    // P2-013 §6 (C-JOBS): New Job... · Manage Job Categories · --- · View History · --- · Filter ▸ · --- · Refresh.
+    private static List<ObjectExplorerContextMenuItem> BuildJobsFolderMenu(ObjectExplorerNode node) =>
+    [
+        Item("ObjectExplorerNewAgentJob", "New Job...", NewAgentJobCommandName),
+        Item("ObjectExplorerManageJobCategories", "Manage Job Categories", "ManageAgentJobCategories"),
+        ObjectExplorerContextMenuItem.Separator(),
+        Item("ObjectExplorerViewHistory", "View History", AgentJobHistoryCommandName),
+        ObjectExplorerContextMenuItem.Separator(),
+        BuildFilterSubmenu(node),
+        ObjectExplorerContextMenuItem.Separator(),
+        RefreshItem()
+    ];
+
+    // P2-013 §6 (C-JOB): New Job... · Start Job at Step... · Stop Job · Script Job as ▸ · View History · ---
+    // · Enable / Disable · --- · Rename · Delete · --- · Refresh · Properties.
+    private static List<ObjectExplorerContextMenuItem> BuildAgentJobMenu(ObjectExplorerNode node)
+    {
+        var disabled = ObjectExplorerAgent.IsDisabledJob(node);
+        return
+        [
+            Item("ObjectExplorerNewAgentJob", "New Job...", NewAgentJobCommandName),
+            ObjectExplorerContextMenuItem.Separator(),
+            Item("ObjectExplorerStartAgentJob", "Start Job at Step...", StartAgentJobCommandName),
+            Item("ObjectExplorerStopAgentJob", "Stop Job", StopAgentJobCommandName),
+            ObjectExplorerContextMenuItem.Separator(),
+            ObjectExplorerContextMenuItem.Submenu("ObjectExplorerScriptJobAs", "ObjectExplorerScriptJobAs", "Script Job as",
+            [
+                ObjectExplorerContextMenuItem.Action("ScriptAsCreateTo", "ScriptAsCreateTo", "CREATE To", "ScriptAgentJobCreate"),
+                ObjectExplorerContextMenuItem.Action("ScriptAsDropTo", "ScriptAsDropTo", "DROP To", "ScriptAgentJobDrop"),
+                ObjectExplorerContextMenuItem.Action("ScriptAsDropAndCreateTo", "ScriptAsDropAndCreateTo", "DROP And CREATE To",
+                    "ScriptAgentJobDropAndCreate")
+            ]),
+            Item("ObjectExplorerViewHistory", "View History", AgentJobHistoryCommandName),
+            ObjectExplorerContextMenuItem.Separator(),
+            Item("ObjectExplorerEnable", "Enable", EnableAgentJobCommandName, isEnabled: disabled),
+            Item("ObjectExplorerDisable", "Disable", DisableAgentJobCommandName, isEnabled: !disabled),
+            ObjectExplorerContextMenuItem.Separator(),
+            RenameItem(),
+            DeleteItem(),
+            ObjectExplorerContextMenuItem.Separator(),
+            RefreshItem(),
+            DefaultActionItem(AgentJobPropertiesDefaultAction)
+        ];
+    }
+
+    private static List<ObjectExplorerContextMenuItem> BuildAgentObjectFolderMenu(string labelKey, string label, string commandName) =>
+    [
+        Item(labelKey, label, commandName),
+        ObjectExplorerContextMenuItem.Separator(),
+        RefreshItem()
+    ];
+
+    private static ObjectExplorerContextMenuItem DefaultActionItem(ObjectExplorerDefaultAction action) =>
+        ObjectExplorerContextMenuItem.Action(action.Name, action.LabelKey, action.DefaultLabel, action.CommandName, isDefault: true);
+}

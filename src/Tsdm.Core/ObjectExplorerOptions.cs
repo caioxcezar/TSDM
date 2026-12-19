@@ -261,6 +261,7 @@ public static class ObjectExplorerCommands
             case ObjectExplorerNodeKind.Agent:
             case ObjectExplorerNodeKind.StoppedAgent:
             case ObjectExplorerNodeKind.AgentJob:
+            case ObjectExplorerNodeKind.DisabledAgentJob:
             case ObjectExplorerNodeKind.ReturnValue:
                 return false;
 
