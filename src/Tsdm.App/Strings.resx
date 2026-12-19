@@ -14294,14 +14294,6 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>Backup Options</value>
     <comment>Back Up Database page list entry (P2-011 §4).</comment>
   </data>
-  <data name="BackupPageMediaOptionsPlaceholder" xml:space="preserve">
-    <value>Media options use the defaults: append to the existing backup set without verification.</value>
-    <comment>Placeholder for the Back Up Database Media Options page until its controls are implemented.</comment>
-  </data>
-  <data name="BackupPageBackupOptionsPlaceholder" xml:space="preserve">
-    <value>Backup set options use the defaults: the default backup set name, no expiration, the server compression setting and no encryption.</value>
-    <comment>Placeholder for the Back Up Database Backup Options page until its controls are implemented.</comment>
-  </data>
   <data name="BackupSourceHeader" xml:space="preserve">
     <value>Source</value>
     <comment>Back Up Database General page group heading (P2-011 §4).</comment>
@@ -14485,5 +14477,189 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
   <data name="SnippetPickerName" xml:space="preserve">
     <value>Snippets</value>
     <comment>Accessible name of the inline snippet picker list.</comment>
+  </data>
+  <data name="BackupMediaOverwriteHeader" xml:space="preserve">
+    <value>Overwrite media</value>
+    <comment>P2-011 §4 Media Options section header.</comment>
+  </data>
+  <data name="BackupMediaExistingLabel" xml:space="preserve">
+    <value>Back up to the existing media set</value>
+    <comment>P2-011 §4 Media Options choice.</comment>
+  </data>
+  <data name="BackupMediaAppendLabel" xml:space="preserve">
+    <value>Append to the existing backup set</value>
+    <comment>P2-011 §4 Media Options choice.</comment>
+  </data>
+  <data name="BackupMediaOverwriteLabel" xml:space="preserve">
+    <value>Overwrite all existing backup sets</value>
+    <comment>P2-011 §4 Media Options choice.</comment>
+  </data>
+  <data name="BackupMediaCheckLabel" xml:space="preserve">
+    <value>Check media set name and backup set expiration</value>
+    <comment>P2-011 §4 Media Options check box.</comment>
+  </data>
+  <data name="BackupMediaSetNameLabel" xml:space="preserve">
+    <value>Media set name:</value>
+    <comment>P2-011 §4 Media Options label.</comment>
+  </data>
+  <data name="BackupMediaNewLabel" xml:space="preserve">
+    <value>Back up to a new media set, and erase all existing backup sets</value>
+    <comment>P2-011 §4 Media Options choice.</comment>
+  </data>
+  <data name="BackupNewMediaSetNameLabel" xml:space="preserve">
+    <value>New media set name:</value>
+    <comment>P2-011 §4 Media Options label.</comment>
+  </data>
+  <data name="BackupNewMediaSetDescriptionLabel" xml:space="preserve">
+    <value>New media set description:</value>
+    <comment>P2-011 §4 Media Options label.</comment>
+  </data>
+  <data name="BackupReliabilityHeader" xml:space="preserve">
+    <value>Reliability</value>
+    <comment>P2-011 §4 Media Options section header.</comment>
+  </data>
+  <data name="BackupVerifyLabel" xml:space="preserve">
+    <value>Verify backup when finished</value>
+    <comment>P2-011 §4 Media Options check box.</comment>
+  </data>
+  <data name="BackupChecksumLabel" xml:space="preserve">
+    <value>Perform checksum before writing to media</value>
+    <comment>P2-011 §4 Media Options check box.</comment>
+  </data>
+  <data name="BackupContinueOnErrorLabel" xml:space="preserve">
+    <value>Continue on error</value>
+    <comment>P2-011 §4 Media Options check box.</comment>
+  </data>
+  <data name="BackupLogHeader" xml:space="preserve">
+    <value>Transaction log</value>
+    <comment>P2-011 §4 Media Options section header.</comment>
+  </data>
+  <data name="BackupLogTruncateLabel" xml:space="preserve">
+    <value>Truncate the transaction log</value>
+    <comment>P2-011 §4 Media Options choice.</comment>
+  </data>
+  <data name="BackupLogTailLabel" xml:space="preserve">
+    <value>Back up the tail of the log, and leave the database in the restoring state</value>
+    <comment>P2-011 §4 Media Options choice.</comment>
+  </data>
+  <data name="BackupSetHeader" xml:space="preserve">
+    <value>Backup set</value>
+    <comment>P2-011 §4 Backup Options section header.</comment>
+  </data>
+  <data name="BackupSetNameLabel" xml:space="preserve">
+    <value>Name:</value>
+    <comment>P2-011 §4 Backup Options label.</comment>
+  </data>
+  <data name="BackupSetDescriptionLabel" xml:space="preserve">
+    <value>Description:</value>
+    <comment>P2-011 §4 Backup Options label.</comment>
+  </data>
+  <data name="BackupExpireLabel" xml:space="preserve">
+    <value>Backup set will expire:</value>
+    <comment>P2-011 §4 Backup Options label.</comment>
+  </data>
+  <data name="BackupExpireAfterLabel" xml:space="preserve">
+    <value>After:</value>
+    <comment>P2-011 §4 Backup Options choice, followed by a number of days.</comment>
+  </data>
+  <data name="BackupExpireDays" xml:space="preserve">
+    <value>days</value>
+    <comment>Unit after the Backup set will expire After number.</comment>
+  </data>
+  <data name="BackupExpireDaysName" xml:space="preserve">
+    <value>Days until the backup set expires</value>
+    <comment>Accessible name of the expiration days box.</comment>
+  </data>
+  <data name="BackupExpireOnLabel" xml:space="preserve">
+    <value>On:</value>
+    <comment>P2-011 §4 Backup Options choice, followed by a date.</comment>
+  </data>
+  <data name="BackupCompressionHeader" xml:space="preserve">
+    <value>Compression</value>
+    <comment>P2-011 §4 Backup Options section header.</comment>
+  </data>
+  <data name="BackupCompressionLabel" xml:space="preserve">
+    <value>Set backup compression:</value>
+    <comment>P2-011 §4 Backup Options label.</comment>
+  </data>
+  <data name="BackupCompressionDefault" xml:space="preserve">
+    <value>Use the default server setting</value>
+    <comment>P2-011 §5 compression value.</comment>
+  </data>
+  <data name="BackupCompressionOn" xml:space="preserve">
+    <value>Compress backup</value>
+    <comment>P2-011 §5 compression value.</comment>
+  </data>
+  <data name="BackupCompressionOff" xml:space="preserve">
+    <value>Do not compress backup</value>
+    <comment>P2-011 §5 compression value.</comment>
+  </data>
+  <data name="BackupEncryptionHeader" xml:space="preserve">
+    <value>Encryption</value>
+    <comment>P2-011 §4 Backup Options section header.</comment>
+  </data>
+  <data name="BackupEncryptLabel" xml:space="preserve">
+    <value>Encrypt backup</value>
+    <comment>P2-011 §4 Backup Options check box.</comment>
+  </data>
+  <data name="BackupAlgorithmLabel" xml:space="preserve">
+    <value>Algorithm:</value>
+    <comment>P2-011 §4 Backup Options label.</comment>
+  </data>
+  <data name="BackupEncryptorLabel" xml:space="preserve">
+    <value>Certificate or key:</value>
+    <comment>P2-011 §4 Backup Options label.</comment>
+  </data>
+  <data name="BackupAlgorithmAes128" xml:space="preserve">
+    <value>AES 128</value>
+    <comment>P2-011 §5 encryption algorithm.</comment>
+  </data>
+  <data name="BackupAlgorithmAes192" xml:space="preserve">
+    <value>AES 192</value>
+    <comment>P2-011 §5 encryption algorithm.</comment>
+  </data>
+  <data name="BackupAlgorithmAes256" xml:space="preserve">
+    <value>AES 256</value>
+    <comment>P2-011 §5 encryption algorithm.</comment>
+  </data>
+  <data name="BackupAlgorithmTripleDes" xml:space="preserve">
+    <value>Triple DES</value>
+    <comment>P2-011 §5 encryption algorithm.</comment>
+  </data>
+  <data name="BackupEncryptionNewMediaSetOnly" xml:space="preserve">
+    <value>Encryption is available when backing up to a new media set (Media Options).</value>
+    <comment>Note shown while Encrypt backup is unavailable.</comment>
+  </data>
+  <data name="BackupValidationExpireDate" xml:space="preserve">
+    <value>Choose the date when the backup set expires.</value>
+    <comment>Validation message on Backup Options.</comment>
+  </data>
+  <data name="BackupValidationEncryptor" xml:space="preserve">
+    <value>Choose a certificate or asymmetric key to encrypt the backup.</value>
+    <comment>Validation message on Backup Options.</comment>
+  </data>
+  <data name="BackupVerifyNotFound" xml:space="preserve">
+    <value>Verify failed. Backup information for database '{0}' not found.</value>
+    <comment>Error the generated verification script raises when msdb has no backup. {0} is the database name.</comment>
+  </data>
+  <data name="BackupVerifyFailed" xml:space="preserve">
+    <value>The backup of database '{0}' completed, but its verification failed: {1}</value>
+    <comment>Error after Verify backup when finished fails (P2-011 §7.3). {0} is the database, {1} the server error.</comment>
+  </data>
+  <data name="BackupTailLogTitle" xml:space="preserve">
+    <value>Back Up the Tail of the Log</value>
+    <comment>Title of the tail-log confirmation (P2-011 §7.4).</comment>
+  </data>
+  <data name="BackupTailLogConfirm" xml:space="preserve">
+    <value>Backing up the tail of the log leaves database '{0}' in the restoring state. It cannot be used until it is restored. Continue?</value>
+    <comment>Tail-log confirmation (P2-011 §7.4). {0} is the database name.</comment>
+  </data>
+  <data name="BackupTailLogYes" xml:space="preserve">
+    <value>Yes</value>
+    <comment>Confirms the tail-log backup.</comment>
+  </data>
+  <data name="BackupTailLogNo" xml:space="preserve">
+    <value>No</value>
+    <comment>Cancels the tail-log backup.</comment>
   </data>
 </root>

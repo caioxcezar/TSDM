@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Tsdm.Core.Tests;
 
-public class BackupDatabaseModelTests
+public partial class BackupDatabaseModelTests
 {
     private static readonly BackupDatabaseDefaults Defaults = new(
     [

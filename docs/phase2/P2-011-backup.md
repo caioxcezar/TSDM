@@ -81,10 +81,23 @@ Script menu (DLG-002). Entry: database ▸ Tasks ▸ Back Up....
    from the progress messages; `Stop action now` cancels the statement.
 2. Success: message box "The backup of database '`<db>`' completed successfully." †, dialog
    closes.
-3. Verify on: a `RESTORE VERIFYONLY` follows; its failure is reported separately.
-4. Tail-log option leaves the database in RESTORING state; a confirmation warns about it.
-5. The Script button produces the exact statement (documented tutorial example).
-6. Errors per DLG-002.
+3. Verify on: a `RESTORE VERIFYONLY` follows; its failure is reported separately. TSDM runs it as a
+   second statement after the backup succeeds: it reads the newest backup set position for the
+   database from `msdb.dbo.backupset` and verifies that set on every destination (adding
+   `CHECKSUM` when Perform checksum is on). A failure shows "The backup of database '`<db>`'
+   completed, but its verification failed: `<server error>`" † in the error dialog, and the
+   dialog stays open. Script shows the backup statement, `GO`, then the verification batch.
+4. Tail-log option leaves the database in RESTORING state; a confirmation warns about it. TSDM asks
+   with Yes / No before running anything †; No keeps the dialog open.
+5. Media Options and Backup Options †: Check media set name applies only to the existing media set
+   (`NOSKIP`, plus `MEDIANAME` when a name is entered); otherwise `SKIP`. Encrypt backup is
+   available only with a new media set, and the page says so while it is unavailable. Backup set
+   Name follows `<db>-<Type> Database Backup` until edited; clearing it restores the default.
+   After `0` days means no `RETAINDAYS`; On a date writes `EXPIREDATE` as an ISO date. The engine
+   refuses to append a compressed backup to an uncompressed media set or the reverse; TSDM leaves
+   that error to the server, and a new media set avoids it.
+6. The Script button produces the exact statement (documented tutorial example).
+7. Errors per DLG-002.
 
 ## 8. Keyboard shortcuts
 DLG-002.
@@ -97,12 +110,14 @@ WITH NOFORMAT, NOINIT, NAME = N'Sales-Full Database Backup', SKIP, NOREWIND, NOU
 -- differential: WITH DIFFERENTIAL, …      log: BACKUP LOG [Sales] TO DISK = … [WITH NORECOVERY]
 -- copy-only: COPY_ONLY   overwrite: INIT   new media set: FORMAT, MEDIANAME = N'…'
 -- expiry: RETAINDAYS = n | EXPIREDATE = N'…'   encryption: ENCRYPTION(ALGORITHM = AES_256, SERVER CERTIFICATE = [c])
-RESTORE VERIFYONLY FROM DISK = N'…' WITH FILE = <position>, NOUNLOAD, NOREWIND;
+RESTORE VERIFYONLY FROM DISK = N'…' WITH FILE = <position>[, CHECKSUM];   -- Linux: no NOUNLOAD, NOREWIND
+-- reliability: CHECKSUM, CONTINUE_AFTER_ERROR   check media: NOSKIP [, MEDIANAME = N'…']
+-- description: DESCRIPTION = N'…'   new media set description: MEDIADESCRIPTION = N'…'
 ```
 Reads: `sys.databases` (recovery model), `SERVERPROPERTY('InstanceDefaultBackupPath')` (NULL before
 SQL Server 2019: falls back to the instance `BackupDirectory` registry value, then `InstanceDefaultDataPath`),
-`RESTORE HEADERONLY` (Contents), `sys.backup_devices`, `sys.certificates`,
-`sys.asymmetric_keys`.
+`RESTORE HEADERONLY` (Contents), `sys.backup_devices`, `master.sys.certificates`,
+`master.sys.asymmetric_keys` (excluding `##` system objects), `msdb.dbo.backupset` (verify).
 
 ## 10. Linux adaptation
 Destination paths are server paths chosen with the server file picker; tape controls ("Unload

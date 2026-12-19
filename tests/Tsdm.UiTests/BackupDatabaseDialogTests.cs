@@ -12,7 +12,7 @@ using Xunit;
 
 namespace Tsdm.UiTests;
 
-public class BackupDatabaseDialogTests
+public partial class BackupDatabaseDialogTests
 {
     [AvaloniaFact]
     public async Task P2011_1_TasksBackUpOpensDialogWithThreePagesAndDefaultDiskDestination()
@@ -354,6 +354,10 @@ public class BackupDatabaseDialogTests
 
         public Task<IReadOnlyList<ServerFileSystemEntry>?> ListDirectoryAsync(string path, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<ServerFileSystemEntry>?>([]);
+
+        public Task<IReadOnlyList<BackupEncryptor>> LoadEncryptorsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<BackupEncryptor>>(
+                [new BackupEncryptor(BackupEncryptorKind.Certificate, "BackupCert"), new BackupEncryptor(BackupEncryptorKind.AsymmetricKey, "BackupKey")]);
 
         public async Task ExecuteBackupAsync(string statement, IProgress<int> progress, CancellationToken cancellationToken = default)
         {
