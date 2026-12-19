@@ -63,8 +63,8 @@ Options
 | Source ▸ Device + `[...]` | Select backup devices dialog: media type `File`, list with Add (server file picker) / Remove / Contents. The Database list under it shows databases found in the selected files. |
 | Destination ▸ Database | Editable combo: existing databases or a new name (documented). |
 | Restore to / Timeline... | Default "last backup taken". Timeline dialog (could): slider over the backup interval to pick a point in time. |
-| Backup sets grid | Documented columns: Restore, Name, Component, Type, Server, Database, Position, First LSN, Last LSN, Checkpoint LSN, Full LSN, Start Date, Finish Date, Size, User Name, Expiration. Check boxes pick the sets; an invalid combination shows a banner error. |
-| Verify Backup Media | Runs verification on the checked sets and reports. |
+| Backup sets grid | Documented columns: Restore, Name, Component, Type, Server, Database, Position, First LSN, Last LSN, Checkpoint LSN, Full LSN, Start Date, Finish Date, Size, User Name, Expiration. Check boxes pick the sets; an invalid combination shows a banner error. TSDM's banner texts (no full backup, several full backups, differential not based on the full backup, broken log chain, file/partial sets) are best guesses †. |
+| Verify Backup Media | Runs `RESTORE VERIFYONLY` on each checked set and reports one line per set in a message box: `<name> (position n) on <device>: valid.` or `…: not valid. <server message>` †. |
 | Files grid | Restore As is editable (+ server file picker); "Relocate all files" rewrites every Restore As into the two folders. |
 | Recovery state | RESTORE WITH RECOVERY, RESTORE WITH NORECOVERY, RESTORE WITH STANDBY (enables Standby file). |
 

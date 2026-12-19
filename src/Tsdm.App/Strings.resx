@@ -6834,6 +6834,310 @@
     <value>Transaction Log...</value>
     <comment>Object Explorer Database -&gt; Tasks -&gt; Restore submenu item (OE-004, C-DATABASE-TASKS).</comment>
   </data>
+  <data name="RestoreDatabaseTitle" xml:space="preserve">
+    <value>Restore Database</value>
+    <comment>Restore Database task dialog title without a database (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreDatabaseTitleWithName" xml:space="preserve">
+    <value>Restore Database - {0}</value>
+    <comment>Restore Database task dialog title. {0} is the database name (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreDatabasePageGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>Restore Database page name (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreDatabasePageFiles" xml:space="preserve">
+    <value>Files</value>
+    <comment>Restore Database page name (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreDatabasePageOptions" xml:space="preserve">
+    <value>Options</value>
+    <comment>Restore Database page name (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreDatabaseOptionsPlaceholder" xml:space="preserve">
+    <value>Restore options, tail-log backup and connection handling will be added in a follow-up update. The restore overwrites nothing and ends WITH RECOVERY.</value>
+    <comment>Placeholder on the Restore Database Options page before P-31 (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreSourceSection" xml:space="preserve">
+    <value>Source</value>
+    <comment>Restore Database General page section caption (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreSourceDatabaseOption" xml:space="preserve">
+    <value>Database:</value>
+    <comment>Restore Database source option for backup history (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreSourceDeviceOption" xml:space="preserve">
+    <value>Device:</value>
+    <comment>Restore Database source option for backup files (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreBrowseDevices" xml:space="preserve">
+    <value>Select backup devices</value>
+    <comment>Tooltip and accessible name of the Device [...] button (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreDatabaseLabel" xml:space="preserve">
+    <value>Database:</value>
+    <comment>Database field label in the Restore Database Source and Destination sections (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreSourceDatabaseName" xml:space="preserve">
+    <value>Source database</value>
+    <comment>Accessible name of the database list under Device (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreDestinationSection" xml:space="preserve">
+    <value>Destination</value>
+    <comment>Restore Database General page section caption (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreDestinationDatabaseName" xml:space="preserve">
+    <value>Destination database</value>
+    <comment>Accessible name of the Destination database combo (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreDestinationRequired" xml:space="preserve">
+    <value>Enter a destination database name.</value>
+    <comment>Validation message when the destination database is empty (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreToLabel" xml:space="preserve">
+    <value>Restore to:</value>
+    <comment>Restore Database Destination field label (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreToLastBackup" xml:space="preserve">
+    <value>The last backup taken ({0})</value>
+    <comment>Restore to value. {0} is the finish date of the last planned backup (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreToLastBackupNone" xml:space="preserve">
+    <value>The last backup taken</value>
+    <comment>Restore to value before a plan exists (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreTimeline" xml:space="preserve">
+    <value>Timeline...</value>
+    <comment>Restore Database Timeline button (P2-012 §5).</comment>
+  </data>
+  <data name="RestorePlanSection" xml:space="preserve">
+    <value>Restore plan</value>
+    <comment>Restore Database General page section caption (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreBackupSetsLabel" xml:space="preserve">
+    <value>Backup sets to restore:</value>
+    <comment>Label of the backup sets grid (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreVerifyMedia" xml:space="preserve">
+    <value>Verify Backup Media</value>
+    <comment>Button that verifies the checked backup sets (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnRestore" xml:space="preserve">
+    <value>Restore</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnComponent" xml:space="preserve">
+    <value>Component</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnType" xml:space="preserve">
+    <value>Type</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnServer" xml:space="preserve">
+    <value>Server</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnDatabase" xml:space="preserve">
+    <value>Database</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnPosition" xml:space="preserve">
+    <value>Position</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnFirstLsn" xml:space="preserve">
+    <value>First LSN</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnLastLsn" xml:space="preserve">
+    <value>Last LSN</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnCheckpointLsn" xml:space="preserve">
+    <value>Checkpoint LSN</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnFullLsn" xml:space="preserve">
+    <value>Full LSN</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnStartDate" xml:space="preserve">
+    <value>Start Date</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnFinishDate" xml:space="preserve">
+    <value>Finish Date</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnSize" xml:space="preserve">
+    <value>Size</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnUserName" xml:space="preserve">
+    <value>User Name</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnExpiration" xml:space="preserve">
+    <value>Expiration</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreSetCheckName" xml:space="preserve">
+    <value>Restore {0} (position {1})</value>
+    <comment>Accessible name of a backup set check box. {0} is the set name, {1} its position (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreComponentDatabase" xml:space="preserve">
+    <value>Database</value>
+    <comment>Backup sets Component value (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreComponentFile" xml:space="preserve">
+    <value>File</value>
+    <comment>Backup sets Component value for file backups (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreTypeFull" xml:space="preserve">
+    <value>Full</value>
+    <comment>Backup set type (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreTypeDifferential" xml:space="preserve">
+    <value>Differential</value>
+    <comment>Backup set type (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreTypeLog" xml:space="preserve">
+    <value>Transaction Log</value>
+    <comment>Backup set type (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreTypeFile" xml:space="preserve">
+    <value>File</value>
+    <comment>Backup set type (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreTypeFileDifferential" xml:space="preserve">
+    <value>File Differential</value>
+    <comment>Backup set type (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreTypePartial" xml:space="preserve">
+    <value>Partial</value>
+    <comment>Backup set type (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreTypePartialDifferential" xml:space="preserve">
+    <value>Partial Differential</value>
+    <comment>Backup set type (P2-012 §5).</comment>
+  </data>
+  <data name="RestorePlanNoBackupSelected" xml:space="preserve">
+    <value>No backupset selected to be restored.</value>
+    <comment>Restore plan banner when no backup set is checked (P2-012 §5) †.</comment>
+  </data>
+  <data name="RestorePlanNoFullBackup" xml:space="preserve">
+    <value>Select a full database backup to start the restore plan.</value>
+    <comment>Restore plan banner when no full backup is checked (P2-012 §5) †.</comment>
+  </data>
+  <data name="RestorePlanMultipleFullBackups" xml:space="preserve">
+    <value>Select only one full database backup.</value>
+    <comment>Restore plan banner when several full backups are checked (P2-012 §5) †.</comment>
+  </data>
+  <data name="RestorePlanDifferentialNotBasedOnFull" xml:space="preserve">
+    <value>The selected differential backup is not based on the selected full backup.</value>
+    <comment>Restore plan banner for a mismatched differential (P2-012 §5) †.</comment>
+  </data>
+  <data name="RestorePlanLogChainBroken" xml:space="preserve">
+    <value>The selected transaction log backups do not form an unbroken log chain.</value>
+    <comment>Restore plan banner for a log chain gap (P2-012 §5) †.</comment>
+  </data>
+  <data name="RestorePlanUnsupportedComponent" xml:space="preserve">
+    <value>File, filegroup and partial backups cannot be restored with Restore Database.</value>
+    <comment>Restore plan banner for file or partial backup sets (P2-012 §7.7) †.</comment>
+  </data>
+  <data name="RestoreVerifyValid" xml:space="preserve">
+    <value>{0} (position {1}) on {2}: valid.</value>
+    <comment>Verify Backup Media result line. {0} set name, {1} position, {2} device path (P2-012 §5) †.</comment>
+  </data>
+  <data name="RestoreVerifyInvalid" xml:space="preserve">
+    <value>{0} (position {1}) on {2}: not valid. {3}</value>
+    <comment>Verify Backup Media failure line. {3} is the server message (P2-012 §5) †.</comment>
+  </data>
+  <data name="RestoreDatabaseSucceeded" xml:space="preserve">
+    <value>Database '{0}' restored successfully.</value>
+    <comment>Notice after a successful restore. {0} is the database name (P2-012 §7.5) †.</comment>
+  </data>
+  <data name="RestoreFilesLogicalName" xml:space="preserve">
+    <value>Logical File Name</value>
+    <comment>Restore Database Files grid column (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreFilesFileType" xml:space="preserve">
+    <value>File Type</value>
+    <comment>Restore Database Files grid column (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreFilesOriginalName" xml:space="preserve">
+    <value>Original File Name</value>
+    <comment>Restore Database Files grid column (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreFilesRestoreAs" xml:space="preserve">
+    <value>Restore As</value>
+    <comment>Restore Database Files grid column (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreFileTypeData" xml:space="preserve">
+    <value>Rows Data</value>
+    <comment>Restore Database file type (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreFileTypeLog" xml:space="preserve">
+    <value>Log</value>
+    <comment>Restore Database file type (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreFileTypeFilestream" xml:space="preserve">
+    <value>Filestream Data</value>
+    <comment>Restore Database file type (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreFileTypeFullText" xml:space="preserve">
+    <value>Full-Text Catalog</value>
+    <comment>Restore Database file type (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreSelectDevicesTitle" xml:space="preserve">
+    <value>Select backup devices</value>
+    <comment>Title of the Select backup devices dialog (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreMediaTypeLabel" xml:space="preserve">
+    <value>Backup media type:</value>
+    <comment>Select backup devices media type label (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreMediaTypeFile" xml:space="preserve">
+    <value>File</value>
+    <comment>Select backup devices media type; TSDM offers File only (P2-012 §10).</comment>
+  </data>
+  <data name="RestoreBackupMediaLabel" xml:space="preserve">
+    <value>Backup media:</value>
+    <comment>Select backup devices list label (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreDevicesAdd" xml:space="preserve">
+    <value>Add</value>
+    <comment>Select backup devices button (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreDevicesRemove" xml:space="preserve">
+    <value>Remove</value>
+    <comment>Select backup devices button (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreDevicesContents" xml:space="preserve">
+    <value>Contents</value>
+    <comment>Select backup devices button that lists a device's backup sets (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreDevicesContentsEmpty" xml:space="preserve">
+    <value>The backup media contains no backup sets.</value>
+    <comment>Contents report for an empty device (P2-012 §5) †.</comment>
+  </data>
+  <data name="RestoreDevicesContentsLine" xml:space="preserve">
+    <value>{0}. {1} ({2}, {3}, {4})</value>
+    <comment>Contents report line: position, name, type, database, finish date (P2-012 §5) †.</comment>
+  </data>
+  <data name="RestoreFilterBackupFiles" xml:space="preserve">
+    <value>Backup Files (*.bak)</value>
+    <comment>Server file picker filter for backup files (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreFilterLogBackupFiles" xml:space="preserve">
+    <value>Transaction Log Backup Files (*.trn)</value>
+    <comment>Server file picker filter for log backup files (P2-012 §5).</comment>
+  </data>
   <data name="ObjectExplorerGenerateScripts" xml:space="preserve">
     <value>Generate Scripts...</value>
     <comment>Object Explorer Database -&gt; Tasks menu item that opens the Generate Scripts wizard (OE-004, C-DATABASE-TASKS).</comment>

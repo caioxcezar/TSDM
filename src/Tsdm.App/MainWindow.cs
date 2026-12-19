@@ -181,6 +181,9 @@ public sealed partial class MainWindow : Window
     /// <summary>Test hook: opens the Login dialog session (login name null for Login - New).</summary>
     internal Func<ObjectExplorerNode, string?, CancellationToken, Task<TaskDialogSession<ILoginSession>>>? OpenLoginSession { get; set; }
 
+    /// <summary>Test hook: opens the Restore Database dialog session (P2-012).</summary>
+    internal Func<ObjectExplorerNode, CancellationToken, Task<TaskDialogSession<IRestoreDatabaseSession>>>? OpenRestoreDatabaseSession { get; set; }
+
     /// <summary>Test hook replacing the Table Designer save session (server root, database).</summary>
     internal Func<ObjectExplorerNode, string, CancellationToken, Task<ITableDesignerSession>>? OpenTableDesignerSession { get; set; }
 
@@ -397,6 +400,7 @@ public sealed partial class MainWindow : Window
         Commands.Global.Register("NodeProperties", OpenNodePropertiesDialog, CanOpenNodeProperties);
         Commands.Global.Register("DeleteObject", OpenDeleteObjectDialogForSelectedNode, CanDeleteSelectedNode);
         Commands.Global.Register("ViewDependencies", OpenViewDependenciesForSelectedNode, CanViewDependenciesForSelectedNode);
+        Commands.Global.Register("RestoreDatabase", OpenRestoreDatabaseDialog, CanOpenRestoreDatabase);
         var maintenanceDialogOpen = false;
         RegisterMaintenance("RebuildAllIndexes", "ObjectExplorerRebuildAll", ObjectExplorerMaintenanceAction.RebuildIndex, allIndexes: true);
         RegisterMaintenance("ReorganizeAllIndexes", "ObjectExplorerReorganizeAll", ObjectExplorerMaintenanceAction.ReorganizeIndex, allIndexes: true);
@@ -4137,6 +4141,48 @@ public sealed partial class MainWindow : Window
                 () => RefreshTablesFolder(node.ServerRoot, database));
             wizard.RequestedThemeVariant = RequestedThemeVariant;
             _ = wizard.ShowDialog(this);
+        }
+
+        // P2-012 §6: Databases / System Databases ▸ Restore Database...; database ▸ Tasks ▸ Restore ▸ Database....
+        bool CanOpenRestoreDatabase() =>
+            Explorer.SelectedNode is { } node &&
+            node.FolderKind is ObjectExplorerFolderKind.Databases or ObjectExplorerFolderKind.SystemDatabases
+                or ObjectExplorerFolderKind.Database &&
+            (OpenRestoreDatabaseSession is not null || node.ServerRoot.Connection is ObjectExplorerSession);
+
+        void OpenRestoreDatabaseDialog()
+        {
+            if (!CanOpenRestoreDatabase() || Explorer.SelectedNode is not { } node ||
+                node.ServerRoot.Connection is not { } serverConnection)
+                return;
+
+            var serverRoot = node.ServerRoot;
+            var facts = serverConnection.Facts;
+            var databaseName = node.FolderKind == ObjectExplorerFolderKind.Database
+                ? ObjectExplorerDatabaseAvailability.ResolveDatabaseName(node)
+                : null;
+            var dialog = RestoreDatabaseDialog.Create(
+                language,
+                facts.Server,
+                facts.Login,
+                databaseName,
+                openSession: token =>
+                {
+                    if (OpenRestoreDatabaseSession is { } customOpen)
+                        return customOpen(serverRoot, token);
+                    if (serverConnection is ObjectExplorerSession explorerSession)
+                        return SqlRestoreDatabaseSession.OpenAsync(explorerSession, token);
+                    throw new NotSupportedException(language["NewQueryConnectError"]);
+                },
+                onRestored: restored => _ = Explorer.RefreshAndSelectDatabaseAsync(serverRoot, restored));
+            dialog.OpenScriptInQueryWindow = async (sql, token) =>
+            {
+                IQuerySession? session = null;
+                if (serverConnection is IServerSession serverSession)
+                    session = await serverSession.OpenQuerySessionAsync(token);
+                await OpenScriptQueryAsync(sql, session);
+            };
+            dialog.Show(this);
         }
 
         bool CanGenerateScripts() =>
