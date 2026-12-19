@@ -230,7 +230,10 @@ public enum ObjectExplorerFolderKind
     SystemDataTypeCategory,
 
     /// <summary>Category folder of the static System Functions list (OE-002 §7.6).</summary>
-    SystemFunctionCategory
+    SystemFunctionCategory,
+
+    /// <summary>Server-level XEvent Profiler folder with the Standard and TSQL sessions (P2-014 §4).</summary>
+    XEventProfiler
 }
 
 /// <summary>One node in the Object Explorer tree (OE-001, OE-002).</summary>
@@ -750,7 +753,8 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         (ObjectExplorerFolderKind.Databases, "ObjectExplorerDatabases", "Databases", true),
         (ObjectExplorerFolderKind.Security, "ObjectExplorerSecurity", "Security", false),
         (ObjectExplorerFolderKind.ServerObjects, "ObjectExplorerServerObjects", "Server Objects", false),
-        (ObjectExplorerFolderKind.Management, "ObjectExplorerManagement", "Management", false)
+        (ObjectExplorerFolderKind.Management, "ObjectExplorerManagement", "Management", false),
+        (ObjectExplorerFolderKind.XEventProfiler, "ObjectExplorerXEventProfiler", "XEvent Profiler", false)
     ];
 
     private ObjectExplorerNode? _selectedNode;
