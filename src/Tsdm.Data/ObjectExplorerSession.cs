@@ -923,7 +923,7 @@ public sealed partial class ObjectExplorerSession : IServerSession
                 node,
                 AgentProxiesSql,
                 ReadAgentProxyEntry,
-                AgentProxies.CreateNodes,
+                AgentProxies.CreateFolders,
                 onChild,
                 cancellationToken),
             ObjectExplorerFolderKind.ErrorLogs => LoadServerScopedGroupAsync(

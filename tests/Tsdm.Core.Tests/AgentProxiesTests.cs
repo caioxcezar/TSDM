@@ -16,7 +16,7 @@ public class AgentProxiesTests
     };
 
     [Fact]
-    public async Task P2013_4_ProxiesFolderListsProxiesAToZWithMenuAndDefaultAction()
+    public async Task P2013_4_ProxiesFolderGroupsProxiesBySubsystemWithMenuAndDefaultAction()
     {
         var model = new ObjectExplorerModel();
         var (root, _) = model.ConnectServer(new ProxyConnection());
@@ -25,14 +25,49 @@ public class AgentProxiesTests
         var folder = agent.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.AgentProxies);
         await model.ExpandNodeAsync(folder);
 
-        Assert.Equal(["archive", "Backup runner"], folder.Children.Select(child => child.Text));
-        Assert.Equal("proxy.disabled", ObjectExplorerIcons.KeyFor(folder.Children[0].Kind));
-        Assert.Equal("proxy", ObjectExplorerIcons.KeyFor(folder.Children[1].Kind));
+        // Subsystems in subsystem_id order (an unknown one keeps its catalog name), then Unassigned Proxies.
+        Assert.Equal(["Operating system (CmdExec)", "PowerShell", "CustomSubsystem", "Unassigned Proxies"],
+            folder.Children.Select(child => child.Text));
+        Assert.All(folder.Children, child => Assert.True(AgentProxies.IsProxyGroup(child)));
+        var cmdExec = folder.Children[0];
+        Assert.Equal(["archive", "Backup runner"], cmdExec.Children.Select(child => child.Text));
+        Assert.Equal(["Backup runner"], folder.Children[1].Children.Select(child => child.Text));
+        Assert.Empty(folder.Children[2].Children);
+        Assert.Equal(["orphan"], folder.Children[3].Children.Select(child => child.Text));
+        Assert.All(folder.Children.SelectMany(group => group.Children), child => Assert.True(AgentProxies.IsProxy(child)));
+
+        Assert.Equal("proxy.disabled", ObjectExplorerIcons.KeyFor(cmdExec.Children[0].Kind));
+        Assert.Equal("proxy", ObjectExplorerIcons.KeyFor(cmdExec.Children[1].Kind));
+        Assert.Equal(["New Proxy...", "---", "Refresh"], ObjectExplorerContextMenuBuilder.Build(cmdExec).Select(item => item.DefaultLabel));
+        Assert.Equal(["New Proxy...", "---", "Refresh"], ObjectExplorerContextMenuBuilder.Build(folder.Children[3]).Select(item => item.DefaultLabel));
         Assert.Equal(
             ["New Proxy...", "---", "Script Proxy as", "---", "Rename", "Delete", "---", "Refresh", "Properties"],
-            ObjectExplorerContextMenuBuilder.Build(folder.Children[1]).Select(item => item.DefaultLabel));
+            ObjectExplorerContextMenuBuilder.Build(cmdExec.Children[1]).Select(item => item.DefaultLabel));
         Assert.Equal(ObjectExplorerContextMenuBuilder.AgentProxyPropertiesCommandName,
-            ObjectExplorerContextMenuBuilder.GetDefaultAction(folder.Children[1])?.CommandName);
+            ObjectExplorerContextMenuBuilder.GetDefaultAction(cmdExec.Children[1])?.CommandName);
+    }
+
+    [Fact]
+    public async Task P2013_4_RefreshOnASubsystemFolderReloadsProxiesAndSaveSelectsTheProxy()
+    {
+        var connection = new ProxyConnection();
+        var model = new ObjectExplorerModel();
+        var (root, _) = model.ConnectServer(connection);
+        var agent = ObjectExplorerModel.FindAgentNode(root)!;
+        await model.ExpandNodeAsync(agent);
+        var folder = agent.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.AgentProxies);
+        await model.ExpandNodeAsync(folder);
+        Assert.Equal(1, connection.ProxyLoads);
+
+        await model.RefreshNodeAsync(folder.Children[0]);
+        Assert.Equal(2, connection.ProxyLoads);
+
+        await model.RefreshAndSelectProxyAsync(root, "orphan");
+        Assert.Equal(3, connection.ProxyLoads);
+        var selected = Assert.IsType<ObjectExplorerNode>(model.SelectedNode);
+        Assert.Equal("orphan", selected.ObjectName);
+        Assert.Equal(ObjectExplorerFolderKind.AgentUnassignedProxies, selected.Parent?.FolderKind);
+        Assert.True(selected.Parent!.IsExpanded);
     }
 
     [Fact]
@@ -97,12 +132,27 @@ public class AgentProxiesTests
             var children = node.FolderKind switch
             {
                 ObjectExplorerFolderKind.Agent => ObjectExplorerAgent.CreateAgentChildren(),
-                ObjectExplorerFolderKind.AgentProxies => AgentProxies.CreateNodes([new("Backup runner", true), new("archive", false)]),
+                ObjectExplorerFolderKind.AgentProxies => LoadProxies(),
                 _ => []
             };
             foreach (var child in children)
                 onChild(child);
             return Task.CompletedTask;
+        }
+
+        public int ProxyLoads { get; private set; }
+
+        private IReadOnlyList<ObjectExplorerNodeDescriptor> LoadProxies()
+        {
+            ProxyLoads++;
+            return AgentProxies.CreateFolders(
+            [
+                new(12, "PowerShell", "Backup runner", true),
+                new(3, AgentProxies.CmdExecSubsystem, "Backup runner", true),
+                new(3, AgentProxies.CmdExecSubsystem, "archive", false),
+                new(40, "CustomSubsystem", null, false),
+                new(null, null, "orphan", true)
+            ]);
         }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;

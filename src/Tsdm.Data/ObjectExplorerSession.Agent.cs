@@ -30,11 +30,24 @@ public sealed partial class ObjectExplorerSession
         FROM msdb.dbo.sysoperators;
         """;
 
-    /// <summary>Proxies folder (P2-013 §9).</summary>
+    /// <summary>Proxies folder (P2-013 §4, §9): every subsystem but TSQL (job steps of that type cannot run as a proxy)
+    /// with the proxies active in it, then the proxies active in no subsystem.</summary>
     internal const string AgentProxiesSql = """
-        SELECT name,
-               enabled
-        FROM msdb.dbo.sysproxies;
+        SELECT s.subsystem_id,
+               s.subsystem,
+               p.name,
+               p.enabled
+        FROM msdb.dbo.syssubsystems AS s
+        LEFT JOIN msdb.dbo.sysproxysubsystem AS ps ON ps.subsystem_id = s.subsystem_id
+        LEFT JOIN msdb.dbo.sysproxies AS p ON p.proxy_id = ps.proxy_id
+        WHERE s.subsystem <> N'TSQL'
+        UNION ALL
+        SELECT NULL,
+               NULL,
+               p.name,
+               p.enabled
+        FROM msdb.dbo.sysproxies AS p
+        WHERE NOT EXISTS (SELECT 1 FROM msdb.dbo.sysproxysubsystem AS ps WHERE ps.proxy_id = p.proxy_id);
         """;
 
     internal const string UpdateAgentAlertProcedure = "msdb.dbo.sp_update_alert";
@@ -69,9 +82,11 @@ public sealed partial class ObjectExplorerSession
         Name: ReadString(reader, 0),
         IsEnabled: !reader.IsDBNull(1) && Convert.ToInt32(reader.GetValue(1), CultureInfo.InvariantCulture) == 1);
 
-    private static AgentProxyCatalogEntry ReadAgentProxyEntry(SqlDataReader reader) => new(
-        Name: ReadString(reader, 0),
-        IsEnabled: !reader.IsDBNull(1) && Convert.ToInt32(reader.GetValue(1), CultureInfo.InvariantCulture) == 1);
+    private static AgentProxyFolderEntry ReadAgentProxyEntry(SqlDataReader reader) => new(
+        SubsystemId: reader.IsDBNull(0) ? null : Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture),
+        Subsystem: reader.IsDBNull(1) ? null : ReadString(reader, 1),
+        ProxyName: reader.IsDBNull(2) ? null : ReadString(reader, 2),
+        IsEnabled: !reader.IsDBNull(3) && Convert.ToInt32(reader.GetValue(3), CultureInfo.InvariantCulture) == 1);
 
     public async Task<TaskDialogSession<IAgentProxySession>> OpenAgentProxySessionAsync(
         CancellationToken cancellationToken = default)

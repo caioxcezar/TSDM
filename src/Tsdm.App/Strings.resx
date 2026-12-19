@@ -13705,6 +13705,54 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>Proxies</value>
     <comment>Proxies folder under SQL Server Agent.</comment>
   </data>
+  <data name="ObjectExplorerAgentProxySubsystemActiveScripting" xml:space="preserve">
+    <value>ActiveX Script</value>
+    <comment>Agent subsystem folder under SQL Server Agent > Proxies.</comment>
+  </data>
+  <data name="ObjectExplorerAgentProxySubsystemCmdExec" xml:space="preserve">
+    <value>Operating system (CmdExec)</value>
+    <comment>Agent subsystem folder under SQL Server Agent > Proxies.</comment>
+  </data>
+  <data name="ObjectExplorerAgentProxySubsystemSnapshot" xml:space="preserve">
+    <value>Replication Snapshot</value>
+    <comment>Agent subsystem folder under SQL Server Agent > Proxies.</comment>
+  </data>
+  <data name="ObjectExplorerAgentProxySubsystemLogReader" xml:space="preserve">
+    <value>Replication Transaction-Log Reader</value>
+    <comment>Agent subsystem folder under SQL Server Agent > Proxies.</comment>
+  </data>
+  <data name="ObjectExplorerAgentProxySubsystemDistribution" xml:space="preserve">
+    <value>Replication Distributor</value>
+    <comment>Agent subsystem folder under SQL Server Agent > Proxies.</comment>
+  </data>
+  <data name="ObjectExplorerAgentProxySubsystemMerge" xml:space="preserve">
+    <value>Replication Merge</value>
+    <comment>Agent subsystem folder under SQL Server Agent > Proxies.</comment>
+  </data>
+  <data name="ObjectExplorerAgentProxySubsystemQueueReader" xml:space="preserve">
+    <value>Replication Queue Reader</value>
+    <comment>Agent subsystem folder under SQL Server Agent > Proxies.</comment>
+  </data>
+  <data name="ObjectExplorerAgentProxySubsystemAnalysisQuery" xml:space="preserve">
+    <value>SQL Server Analysis Services Query</value>
+    <comment>Agent subsystem folder under SQL Server Agent > Proxies.</comment>
+  </data>
+  <data name="ObjectExplorerAgentProxySubsystemAnalysisCommand" xml:space="preserve">
+    <value>SQL Server Analysis Services Command</value>
+    <comment>Agent subsystem folder under SQL Server Agent > Proxies.</comment>
+  </data>
+  <data name="ObjectExplorerAgentProxySubsystemSsis" xml:space="preserve">
+    <value>SQL Server Integration Services Package</value>
+    <comment>Agent subsystem folder under SQL Server Agent > Proxies.</comment>
+  </data>
+  <data name="ObjectExplorerAgentProxySubsystemPowerShell" xml:space="preserve">
+    <value>PowerShell</value>
+    <comment>Agent subsystem folder under SQL Server Agent > Proxies.</comment>
+  </data>
+  <data name="ObjectExplorerAgentUnassignedProxies" xml:space="preserve">
+    <value>Unassigned Proxies</value>
+    <comment>Folder under SQL Server Agent > Proxies listing proxies active in no subsystem.</comment>
+  </data>
   <data name="ObjectExplorerAgentErrorLogs" xml:space="preserve">
     <value>Error Logs</value>
     <comment>Agent error logs folder under SQL Server Agent.</comment>

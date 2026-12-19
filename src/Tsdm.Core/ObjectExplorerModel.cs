@@ -282,6 +282,12 @@ public enum ObjectExplorerFolderKind
     AgentAlerts,
     AgentOperators,
     AgentProxies,
+
+    /// <summary>One Agent subsystem under Proxies, listing the proxies active in it (P2-013 §4). Loaded with Proxies.</summary>
+    AgentProxySubsystem,
+
+    /// <summary>Unassigned Proxies under Proxies: proxies active in no subsystem (P2-013 §4). Loaded with Proxies.</summary>
+    AgentUnassignedProxies,
     AgentErrorLogs
 }
 
@@ -1140,6 +1146,10 @@ public sealed partial class ObjectExplorerModel : INotifyPropertyChanged
         // OE-002 §7.5: a schema subfolder has no query of its own; Refresh reloads the folder it groups.
         if (node.FolderKind == ObjectExplorerFolderKind.SchemaGroup && node.Parent is { } groupedFolder)
             return RefreshNodeAsync(groupedFolder);
+
+        // P2-013 §4: subsystem folders are filled by the Proxies query; Refresh reloads Proxies.
+        if (AgentProxies.IsProxyGroup(node) && node.Parent is { } proxies)
+            return RefreshNodeAsync(proxies);
 
         if (node.HasLazyChildren)
         {

@@ -33,10 +33,13 @@ public class AgentProxyUiTests
             await window.Explorer.ExpandNodeAsync(agent);
             var folder = Assert.Single(agent.Children, child => child.FolderKind == ObjectExplorerFolderKind.AgentProxies);
             await window.Explorer.ExpandNodeAsync(folder);
+            var cmdExec = Assert.Single(folder.Children, child => child.FolderKind == ObjectExplorerFolderKind.AgentProxySubsystem);
+            await window.Explorer.ExpandNodeAsync(cmdExec);
             Update(window);
-            var proxy = Assert.Single(folder.Children);
+            var proxy = Assert.Single(cmdExec.Children);
             Assert.Equal("proxy", proxy.IconKey);
             window.Explorer.SelectedNode = proxy;
+            Capture(window, dark ? "P-57-proxies-tree-dark.png" : "P-57-proxies-tree-light.png");
             var view = Assert.Single(window.GetVisualDescendants().OfType<ObjectExplorerView>());
             var item = Assert.Single(view.BuildNodeContextMenuItems(proxy).OfType<MenuItem>(), item => item.Name == "ObjectExplorerProperties");
             item.Command!.Execute(item.CommandParameter);
@@ -121,7 +124,7 @@ public class AgentProxyUiTests
             var children = node.FolderKind switch
             {
                 ObjectExplorerFolderKind.Agent => ObjectExplorerAgent.CreateAgentChildren(),
-                ObjectExplorerFolderKind.AgentProxies => AgentProxies.CreateNodes([new("Backup runner", true)]),
+                ObjectExplorerFolderKind.AgentProxies => AgentProxies.CreateFolders([new(3, AgentProxies.CmdExecSubsystem, "Backup runner", true)]),
                 _ => []
             };
             foreach (var child in children)

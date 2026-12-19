@@ -67,6 +67,8 @@ public static partial class ObjectExplorerContextMenuBuilder
                 or ObjectExplorerFolderKind.AgentAlerts
                 or ObjectExplorerFolderKind.AgentOperators
                 or ObjectExplorerFolderKind.AgentProxies
+                or ObjectExplorerFolderKind.AgentProxySubsystem
+                or ObjectExplorerFolderKind.AgentUnassignedProxies
                 or ObjectExplorerFolderKind.AgentErrorLogs
             || ObjectExplorerAgent.IsJob(node)
             || AgentAlerts.IsAlert(node)
@@ -86,7 +88,9 @@ public static partial class ObjectExplorerContextMenuBuilder
         ],
         ObjectExplorerFolderKind.AgentAlerts => BuildAgentObjectFolderMenu("ObjectExplorerNewAlert", "New Alert...", NewAgentAlertCommandName),
         ObjectExplorerFolderKind.AgentOperators => BuildAgentObjectFolderMenu("ObjectExplorerNewOperator", "New Operator...", NewAgentOperatorCommandName),
-        ObjectExplorerFolderKind.AgentProxies => BuildAgentObjectFolderMenu("ObjectExplorerNewProxy", "New Proxy...", NewAgentProxyCommandName),
+        ObjectExplorerFolderKind.AgentProxies
+            or ObjectExplorerFolderKind.AgentProxySubsystem
+            or ObjectExplorerFolderKind.AgentUnassignedProxies => BuildAgentObjectFolderMenu("ObjectExplorerNewProxy", "New Proxy...", NewAgentProxyCommandName),
         ObjectExplorerFolderKind.AgentErrorLogs =>
         [
             Item("ObjectExplorerConfigureAgentErrorLogs", "Configure", "ConfigureAgentErrorLogs"),

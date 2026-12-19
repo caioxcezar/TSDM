@@ -2,8 +2,13 @@ using System.Text;
 
 namespace Tsdm.Core;
 
-/// <summary>One row of the Proxies folder (P2-013 §4): <c>msdb.dbo.sysproxies</c> name and enabled flag.</summary>
+/// <summary>One proxy under a subsystem folder (P2-013 §4): <c>msdb.dbo.sysproxies</c> name and enabled flag.</summary>
 public sealed record AgentProxyCatalogEntry(string Name, bool IsEnabled);
+
+/// <summary>One row of the Proxies folder query (P2-013 §4): a <c>syssubsystems</c> row and one proxy active in it
+/// (<paramref name="ProxyName"/> null when the subsystem has none), or, with <paramref name="Subsystem"/> null, a proxy
+/// active in no subsystem.</summary>
+public sealed record AgentProxyFolderEntry(int? SubsystemId, string? Subsystem, string? ProxyName, bool IsEnabled);
 
 /// <summary>Kinds of principal the Principals page grants a proxy to (<c>sysproxylogin.flags</c> 0, 1, 2).</summary>
 public enum AgentProxyPrincipalKind
@@ -72,6 +77,24 @@ public static class AgentProxies
 
     public static IReadOnlyList<string> OfferedSubsystems { get; } = [CmdExecSubsystem];
 
+    /// <summary>Folder label resource key and English text for each <c>syssubsystems</c> name (P2-013 §4). A subsystem
+    /// not listed here shows its catalog name.</summary>
+    private static readonly Dictionary<string, (string LabelKey, string Label)> SubsystemLabels =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["ActiveScripting"] = ("ObjectExplorerAgentProxySubsystemActiveScripting", "ActiveX Script"),
+            [CmdExecSubsystem] = ("ObjectExplorerAgentProxySubsystemCmdExec", "Operating system (CmdExec)"),
+            ["Snapshot"] = ("ObjectExplorerAgentProxySubsystemSnapshot", "Replication Snapshot"),
+            ["LogReader"] = ("ObjectExplorerAgentProxySubsystemLogReader", "Replication Transaction-Log Reader"),
+            ["Distribution"] = ("ObjectExplorerAgentProxySubsystemDistribution", "Replication Distributor"),
+            ["Merge"] = ("ObjectExplorerAgentProxySubsystemMerge", "Replication Merge"),
+            ["QueueReader"] = ("ObjectExplorerAgentProxySubsystemQueueReader", "Replication Queue Reader"),
+            ["ANALYSISQUERY"] = ("ObjectExplorerAgentProxySubsystemAnalysisQuery", "SQL Server Analysis Services Query"),
+            ["ANALYSISCOMMAND"] = ("ObjectExplorerAgentProxySubsystemAnalysisCommand", "SQL Server Analysis Services Command"),
+            ["SSIS"] = ("ObjectExplorerAgentProxySubsystemSsis", "SQL Server Integration Services Package"),
+            ["PowerShell"] = ("ObjectExplorerAgentProxySubsystemPowerShell", "PowerShell")
+        };
+
     public static ObjectExplorerNodeDescriptor CreateNode(AgentProxyCatalogEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
@@ -87,9 +110,47 @@ public static class AgentProxies
         return entries.Select(CreateNode).OrderBy(node => node.Text, StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
+    /// <summary>Children of the Proxies folder (P2-013 §4): one folder per subsystem in <c>subsystem_id</c> order, each
+    /// listing the proxies active in it A–Z (a proxy appears under every subsystem it is active in), then
+    /// <c>Unassigned Proxies</c> with the proxies active in none.</summary>
+    public static IReadOnlyList<ObjectExplorerNodeDescriptor> CreateFolders(IEnumerable<AgentProxyFolderEntry> entries)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        var rows = entries.ToArray();
+        var folders = rows
+            .Where(row => !string.IsNullOrWhiteSpace(row.Subsystem))
+            .GroupBy(row => row.Subsystem!, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(group => group.Min(row => row.SubsystemId ?? int.MaxValue))
+            .ThenBy(group => group.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(group => SubsystemFolder(group.Key, ProxiesIn(group)))
+            .ToList();
+        folders.Add(new($"Folder:{ObjectExplorerFolderKind.AgentUnassignedProxies}", "Unassigned Proxies",
+            ObjectExplorerNodeKind.Folder, ObjectExplorerFolderKind.AgentUnassignedProxies,
+            LabelKey: "ObjectExplorerAgentUnassignedProxies",
+            StaticChildren: ProxiesIn(rows.Where(row => string.IsNullOrWhiteSpace(row.Subsystem)))));
+        return folders;
+    }
+
+    private static ObjectExplorerNodeDescriptor SubsystemFolder(string subsystem, IReadOnlyList<ObjectExplorerNodeDescriptor> proxies) =>
+        SubsystemLabels.TryGetValue(subsystem, out var label)
+            ? new($"ProxySubsystem:{subsystem}", label.Label, ObjectExplorerNodeKind.Folder,
+                ObjectExplorerFolderKind.AgentProxySubsystem, LabelKey: label.LabelKey, StaticChildren: proxies)
+            : new($"ProxySubsystem:{subsystem}", subsystem, ObjectExplorerNodeKind.Folder,
+                ObjectExplorerFolderKind.AgentProxySubsystem, StaticChildren: proxies);
+
+    private static IReadOnlyList<ObjectExplorerNodeDescriptor> ProxiesIn(IEnumerable<AgentProxyFolderEntry> rows) =>
+        CreateNodes(rows
+            .Where(row => !string.IsNullOrWhiteSpace(row.ProxyName))
+            .DistinctBy(row => row.ProxyName, StringComparer.OrdinalIgnoreCase)
+            .Select(row => new AgentProxyCatalogEntry(row.ProxyName!, row.IsEnabled)));
+
+    /// <summary>True for a subsystem folder or <c>Unassigned Proxies</c> under Proxies (P2-013 §4).</summary>
+    public static bool IsProxyGroup(ObjectExplorerNode? node) =>
+        node?.FolderKind is ObjectExplorerFolderKind.AgentProxySubsystem or ObjectExplorerFolderKind.AgentUnassignedProxies;
+
     public static bool IsProxy(ObjectExplorerNode? node) =>
         node is { Kind: ObjectExplorerNodeKind.AgentProxy or ObjectExplorerNodeKind.DisabledAgentProxy, ObjectName.Length: > 0 } &&
-        node.Parent?.FolderKind == ObjectExplorerFolderKind.AgentProxies;
+        IsProxyGroup(node.Parent);
 
     /// <summary>Returns the resource key of the first problem to fix, or null. <paramref name="original"/> is the
     /// stored proxy: <c>sp_update_proxy</c> treats an empty description as "keep", so it cannot be cleared.</summary>

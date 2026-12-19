@@ -65,8 +65,14 @@ public class AgentProxyIntegrationTests
             await model.ExpandNodeAsync(agent);
             var folder = agent.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.AgentProxies);
             await model.ExpandNodeAsync(folder);
-            Assert.DoesNotContain(folder.Children, child => child.Text == name);
-            Assert.All(folder.Children, child => Assert.True(AgentProxies.IsProxy(child)));
+            // P2-013 §4: one folder per subsystem but TSQL, CmdExec among them, then Unassigned Proxies.
+            Assert.All(folder.Children, child => Assert.True(AgentProxies.IsProxyGroup(child)));
+            Assert.Contains(folder.Children, child => child.NodeKey == $"ProxySubsystem:{AgentProxies.CmdExecSubsystem}");
+            Assert.DoesNotContain(folder.Children, child => child.NodeKey == "ProxySubsystem:TSQL");
+            Assert.Equal(ObjectExplorerFolderKind.AgentUnassignedProxies, folder.Children[^1].FolderKind);
+            var proxies = folder.Children.SelectMany(group => group.Children).ToArray();
+            Assert.DoesNotContain(proxies, child => child.Text == name);
+            Assert.All(proxies, child => Assert.True(AgentProxies.IsProxy(child)));
         }
         finally
         {
