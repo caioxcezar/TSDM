@@ -14702,4 +14702,160 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>The delay must be zero or more minutes and 0 to 59 seconds.</value>
     <comment>P2-013 Alert validation.</comment>
   </data>
+  <data name="ObjectExplorerScriptOperatorAs" xml:space="preserve">
+    <value>Script Operator as</value>
+    <comment>P2-013 Operator context menu submenu.</comment>
+  </data>
+  <data name="AgentOperatorNewTitle" xml:space="preserve">
+    <value>New Operator</value>
+    <comment>P2-013 Operator dialog title for a new operator.</comment>
+  </data>
+  <data name="AgentOperatorPropertiesTitle" xml:space="preserve">
+    <value>Operator Properties - {0}</value>
+    <comment>P2-013 Operator dialog title; {0} is the operator name.</comment>
+  </data>
+  <data name="AgentOperatorPageGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>P2-013 Operator dialog page.</comment>
+  </data>
+  <data name="AgentOperatorPageNotifications" xml:space="preserve">
+    <value>Notifications</value>
+    <comment>P2-013 Operator dialog page.</comment>
+  </data>
+  <data name="AgentOperatorNameLabel" xml:space="preserve">
+    <value>Name:</value>
+    <comment>P2-013 Operator General page label.</comment>
+  </data>
+  <data name="AgentOperatorEnabled" xml:space="preserve">
+    <value>Enabled</value>
+    <comment>P2-013 Operator General page check box.</comment>
+  </data>
+  <data name="AgentOperatorNotificationOptions" xml:space="preserve">
+    <value>Notification options</value>
+    <comment>P2-013 Operator General page section.</comment>
+  </data>
+  <data name="AgentOperatorEmailLabel" xml:space="preserve">
+    <value>E-mail name:</value>
+    <comment>P2-013 Operator e-mail address label.</comment>
+  </data>
+  <data name="AgentOperatorPagerLabel" xml:space="preserve">
+    <value>Pager e-mail name:</value>
+    <comment>P2-013 Operator pager address label.</comment>
+  </data>
+  <data name="AgentOperatorPagerSchedule" xml:space="preserve">
+    <value>Pager on duty schedule</value>
+    <comment>P2-013 Operator General page section.</comment>
+  </data>
+  <data name="AgentOperatorWorkdayBegin" xml:space="preserve">
+    <value>Workday begin</value>
+    <comment>P2-013 Operator schedule column.</comment>
+  </data>
+  <data name="AgentOperatorWorkdayEnd" xml:space="preserve">
+    <value>Workday end</value>
+    <comment>P2-013 Operator schedule column.</comment>
+  </data>
+  <data name="AgentOperatorMonday" xml:space="preserve">
+    <value>Monday</value>
+    <comment>P2-013 Operator pager day.</comment>
+  </data>
+  <data name="AgentOperatorTuesday" xml:space="preserve">
+    <value>Tuesday</value>
+    <comment>P2-013 Operator pager day.</comment>
+  </data>
+  <data name="AgentOperatorWednesday" xml:space="preserve">
+    <value>Wednesday</value>
+    <comment>P2-013 Operator pager day.</comment>
+  </data>
+  <data name="AgentOperatorThursday" xml:space="preserve">
+    <value>Thursday</value>
+    <comment>P2-013 Operator pager day.</comment>
+  </data>
+  <data name="AgentOperatorFriday" xml:space="preserve">
+    <value>Friday</value>
+    <comment>P2-013 Operator pager day.</comment>
+  </data>
+  <data name="AgentOperatorSaturday" xml:space="preserve">
+    <value>Saturday</value>
+    <comment>P2-013 Operator pager day.</comment>
+  </data>
+  <data name="AgentOperatorSunday" xml:space="preserve">
+    <value>Sunday</value>
+    <comment>P2-013 Operator pager day.</comment>
+  </data>
+  <data name="AgentOperatorMondayToFriday" xml:space="preserve">
+    <value>Monday – Friday</value>
+    <comment>P2-013 Operator schedule row for the shared weekday times.</comment>
+  </data>
+  <data name="AgentOperatorWeekdayBegin" xml:space="preserve">
+    <value>Weekday begin time</value>
+    <comment>P2-013 Accessible name of a time picker.</comment>
+  </data>
+  <data name="AgentOperatorWeekdayEnd" xml:space="preserve">
+    <value>Weekday end time</value>
+    <comment>P2-013 Accessible name of a time picker.</comment>
+  </data>
+  <data name="AgentOperatorSaturdayBegin" xml:space="preserve">
+    <value>Saturday begin time</value>
+    <comment>P2-013 Accessible name of a time picker.</comment>
+  </data>
+  <data name="AgentOperatorSaturdayEnd" xml:space="preserve">
+    <value>Saturday end time</value>
+    <comment>P2-013 Accessible name of a time picker.</comment>
+  </data>
+  <data name="AgentOperatorSundayBegin" xml:space="preserve">
+    <value>Sunday begin time</value>
+    <comment>P2-013 Accessible name of a time picker.</comment>
+  </data>
+  <data name="AgentOperatorSundayEnd" xml:space="preserve">
+    <value>Sunday end time</value>
+    <comment>P2-013 Accessible name of a time picker.</comment>
+  </data>
+  <data name="AgentOperatorNotificationsSentTo" xml:space="preserve">
+    <value>Notifications sent to this operator by:</value>
+    <comment>P2-013 Operator Notifications page label.</comment>
+  </data>
+  <data name="AgentOperatorShowAlerts" xml:space="preserve">
+    <value>Alerts</value>
+    <comment>P2-013 Operator Notifications page option.</comment>
+  </data>
+  <data name="AgentOperatorShowJobs" xml:space="preserve">
+    <value>Jobs</value>
+    <comment>P2-013 Operator Notifications page option.</comment>
+  </data>
+  <data name="AgentOperatorAlertColumn" xml:space="preserve">
+    <value>Alert name</value>
+    <comment>P2-013 Operator notification list column.</comment>
+  </data>
+  <data name="AgentOperatorJobColumn" xml:space="preserve">
+    <value>Job name</value>
+    <comment>P2-013 Operator notification list column.</comment>
+  </data>
+  <data name="AgentOperatorNoAlerts" xml:space="preserve">
+    <value>No alerts are defined on this server.</value>
+    <comment>P2-013 Operator alert list placeholder.</comment>
+  </data>
+  <data name="AgentOperatorNoJobs" xml:space="preserve">
+    <value>No jobs notify this operator.</value>
+    <comment>P2-013 Operator job list placeholder.</comment>
+  </data>
+  <data name="AgentOperatorJobsReadOnly" xml:space="preserve">
+    <value>Each job chooses the operators it notifies on its own Notifications page.</value>
+    <comment>P2-013 Operator Notifications page note.</comment>
+  </data>
+  <data name="AgentOperatorNotFound" xml:space="preserve">
+    <value>The operator '{0}' no longer exists.</value>
+    <comment>P2-013 Operator dialog load error; {0} is the operator name.</comment>
+  </data>
+  <data name="AgentOperatorNameRequired" xml:space="preserve">
+    <value>Enter a name for the operator.</value>
+    <comment>P2-013 Operator validation.</comment>
+  </data>
+  <data name="AgentOperatorNameTooLong" xml:space="preserve">
+    <value>The operator name can be at most 128 characters.</value>
+    <comment>P2-013 Operator validation.</comment>
+  </data>
+  <data name="AgentOperatorAddressTooLong" xml:space="preserve">
+    <value>E-mail and pager names can be at most 100 characters.</value>
+    <comment>P2-013 Operator validation.</comment>
+  </data>
 </root>

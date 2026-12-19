@@ -74,6 +74,8 @@ public enum ObjectExplorerNodeKind
     DisabledAgentJob,
     AgentAlert,
     DisabledAgentAlert,
+    AgentOperator,
+    DisabledAgentOperator,
 }
 
 /// <summary>State flags used to resolve OE-003 node icons and overlay badges (OE-003 §5, §7; OQ-012).</summary>
@@ -356,6 +358,8 @@ public static class ObjectExplorerIcons
         ObjectExplorerNodeKind.DisabledAgentJob => "agent.stopped",
         ObjectExplorerNodeKind.AgentAlert => "alert",
         ObjectExplorerNodeKind.DisabledAgentAlert => "alert.disabled",
+        ObjectExplorerNodeKind.AgentOperator => "user",
+        ObjectExplorerNodeKind.DisabledAgentOperator => "user.disabled",
         _ => "object"
     };
 }

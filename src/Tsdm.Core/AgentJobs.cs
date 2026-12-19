@@ -63,7 +63,7 @@ public static class ObjectExplorerAgent
             : (AgentLabelKey, AgentDefaultLabel);
 
     /// <summary>Children of the Agent node in P2-013 §4 order: Jobs, Job Activity Monitor, Alerts,
-    /// Operators, Proxies, Error Logs. Jobs and Alerts load contents; the other folders are filled by
+    /// Operators, Proxies, Error Logs. Jobs, Alerts and Operators load contents; the other folders are filled by
     /// their own backlog items.</summary>
     public static IReadOnlyList<ObjectExplorerNodeDescriptor> CreateAgentChildren() =>
     [
@@ -73,7 +73,8 @@ public static class ObjectExplorerAgent
             ObjectExplorerFolderKind.JobActivityMonitor, LabelKey: "ObjectExplorerJobActivityMonitor"),
         new($"Folder:{ObjectExplorerFolderKind.AgentAlerts}", "Alerts", ObjectExplorerNodeKind.Folder,
             ObjectExplorerFolderKind.AgentAlerts, LabelKey: "ObjectExplorerAgentAlerts", HasLazyChildren: true),
-        Folder(ObjectExplorerFolderKind.AgentOperators, "ObjectExplorerAgentOperators", "Operators"),
+        new($"Folder:{ObjectExplorerFolderKind.AgentOperators}", "Operators", ObjectExplorerNodeKind.Folder,
+            ObjectExplorerFolderKind.AgentOperators, LabelKey: "ObjectExplorerAgentOperators", HasLazyChildren: true),
         Folder(ObjectExplorerFolderKind.AgentProxies, "ObjectExplorerAgentProxies", "Proxies"),
         Folder(ObjectExplorerFolderKind.AgentErrorLogs, "ObjectExplorerAgentErrorLogs", "Error Logs")
     ];

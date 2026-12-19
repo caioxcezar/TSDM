@@ -61,6 +61,11 @@ public interface IServerSession : IObjectExplorerConnection
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Agent alert session is not supported by this session.");
 
+    /// <summary>Opens a dedicated connection for New Operator / Operator Properties (P2-013 §9).</summary>
+    Task<TaskDialogSession<IAgentOperatorSession>> OpenAgentOperatorSessionAsync(
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Agent operator session is not supported by this session.");
+
     /// <summary>Opens a dedicated connection in <paramref name="databaseName"/> for Table Designer saves
     /// (DLG-008 §7 Save and change script 10).</summary>
     Task<ITableDesignerSession> OpenTableDesignerSessionAsync(
@@ -900,6 +905,13 @@ public sealed partial class ObjectExplorerSession : IServerSession
                 AgentAlertsSql,
                 ReadAgentAlertEntry,
                 AgentAlerts.CreateNodes,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.AgentOperators => LoadServerScopedGroupAsync(
+                node,
+                AgentOperatorsSql,
+                ReadAgentOperatorEntry,
+                AgentOperators.CreateNodes,
                 onChild,
                 cancellationToken),
             ObjectExplorerFolderKind.ErrorLogs => LoadServerScopedGroupAsync(

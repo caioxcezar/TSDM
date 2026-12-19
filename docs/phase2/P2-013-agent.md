@@ -143,6 +143,15 @@ Pages **General**, **Notifications**, **History** (documented). General: Name, E
 name, Pager e-mail name, Pager on duty schedule (Monday…Sunday check boxes with Workday begin /
 Workday end times). Notifications: `(•) Alerts ( ) Jobs` and a list with E-mail / Pager check
 boxes. The reference's Net send address and net send notifications are omitted.
+- TSDM †: the five weekday boxes share one Workday begin / end row (`Monday – Friday`); Saturday and
+  Sunday have their own; times are enabled for checked days and saved as `HHMMSS`. Notifications ▸
+  Alerts lists every alert and edits its E-mail / Pager boxes (`sp_add_notification` /
+  `sp_update_notification` / `sp_delete_notification`); Notifications ▸ Jobs lists the jobs that e-mail or
+  page the operator read-only, since each job picks its operators on its own Notifications page. OK and
+  Script use `sp_add_operator` or `sp_update_operator` (`@new_name` on rename, `N''` clears an
+  address) in one transaction; the History page is not shown yet. Operators list A–Z with the user icon
+  (disabled badge when disabled); the item menu is New Operator... · Script Operator as ▸ · Rename ·
+  Delete · Refresh · Properties, with Script, Rename and Delete disabled until their items land.
 
 ### Proxy Account Properties (could)
 Pages **General**, **Principals**, **References** (documented). General: Proxy name, Credential

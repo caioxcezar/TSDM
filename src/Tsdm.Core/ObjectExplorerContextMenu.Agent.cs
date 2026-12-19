@@ -17,6 +17,15 @@ public static partial class ObjectExplorerContextMenuBuilder
     public const string AgentAlertPropertiesCommandName = "AgentAlertProperties";
     public const string EnableAgentAlertCommandName = "EnableAgentAlert";
     public const string DisableAgentAlertCommandName = "DisableAgentAlert";
+    public const string NewAgentOperatorCommandName = "AgentNewOperator";
+    public const string AgentOperatorPropertiesCommandName = "AgentOperatorProperties";
+
+    private static readonly ObjectExplorerDefaultAction AgentOperatorPropertiesDefaultAction = new(
+        ObjectExplorerDefaultActionKind.Properties,
+        Name: "ObjectExplorerProperties",
+        LabelKey: "ObjectExplorerProperties",
+        DefaultLabel: "Properties",
+        CommandName: AgentOperatorPropertiesCommandName);
 
     private static readonly ObjectExplorerDefaultAction AgentAlertPropertiesDefaultAction = new(
         ObjectExplorerDefaultActionKind.Properties,
@@ -51,7 +60,8 @@ public static partial class ObjectExplorerContextMenuBuilder
                 or ObjectExplorerFolderKind.AgentProxies
                 or ObjectExplorerFolderKind.AgentErrorLogs
             || ObjectExplorerAgent.IsJob(node)
-            || AgentAlerts.IsAlert(node);
+            || AgentAlerts.IsAlert(node)
+            || AgentOperators.IsOperator(node);
     }
 
     private static List<ObjectExplorerContextMenuItem> BuildAgentMenu(ObjectExplorerNode node) => node.FolderKind switch
@@ -65,7 +75,7 @@ public static partial class ObjectExplorerContextMenuBuilder
             RefreshItem()
         ],
         ObjectExplorerFolderKind.AgentAlerts => BuildAgentObjectFolderMenu("ObjectExplorerNewAlert", "New Alert...", NewAgentAlertCommandName),
-        ObjectExplorerFolderKind.AgentOperators => BuildAgentObjectFolderMenu("ObjectExplorerNewOperator", "New Operator...", "AgentNewOperator"),
+        ObjectExplorerFolderKind.AgentOperators => BuildAgentObjectFolderMenu("ObjectExplorerNewOperator", "New Operator...", NewAgentOperatorCommandName),
         ObjectExplorerFolderKind.AgentProxies => BuildAgentObjectFolderMenu("ObjectExplorerNewProxy", "New Proxy...", "AgentNewProxy"),
         ObjectExplorerFolderKind.AgentErrorLogs =>
         [
@@ -75,6 +85,7 @@ public static partial class ObjectExplorerContextMenuBuilder
             RefreshItem()
         ],
         _ when AgentAlerts.IsAlert(node) => BuildAgentAlertMenu(node),
+        _ when AgentOperators.IsOperator(node) => BuildAgentOperatorMenu(),
         _ => BuildAgentJobMenu(node)
     };
 
@@ -114,7 +125,7 @@ public static partial class ObjectExplorerContextMenuBuilder
         [
             Item("ObjectExplorerNewAgentJobSubitem", "Job...", NewAgentJobCommandName),
             Item("ObjectExplorerNewAgentScheduleSubitem", "Schedule...", "AgentNewSchedule"),
-            Item("ObjectExplorerNewAgentOperatorSubitem", "Operator...", "AgentNewOperator"),
+            Item("ObjectExplorerNewAgentOperatorSubitem", "Operator...", NewAgentOperatorCommandName),
             Item("ObjectExplorerNewAgentAlertSubitem", "Alert...", "AgentNewAlert")
         ]),
         ObjectExplorerContextMenuItem.Separator(),
@@ -166,6 +177,27 @@ public static partial class ObjectExplorerContextMenuBuilder
             DefaultActionItem(AgentJobPropertiesDefaultAction)
         ];
     }
+
+    // P2-013 §6: operator item — New Operator... · --- · Script Operator as ▸ · --- · Rename · Delete · --- · Refresh ·
+    // Properties. Script, Rename and Delete stay disabled until their backlog items land.
+    private static List<ObjectExplorerContextMenuItem> BuildAgentOperatorMenu() =>
+    [
+        Item("ObjectExplorerNewOperator", "New Operator...", NewAgentOperatorCommandName),
+        ObjectExplorerContextMenuItem.Separator(),
+        ObjectExplorerContextMenuItem.Submenu("ObjectExplorerScriptOperatorAs", "ObjectExplorerScriptOperatorAs", "Script Operator as",
+        [
+            ObjectExplorerContextMenuItem.Action("ScriptAsCreateTo", "ScriptAsCreateTo", "CREATE To", "ScriptAgentOperatorCreate"),
+            ObjectExplorerContextMenuItem.Action("ScriptAsDropTo", "ScriptAsDropTo", "DROP To", "ScriptAgentOperatorDrop"),
+            ObjectExplorerContextMenuItem.Action("ScriptAsDropAndCreateTo", "ScriptAsDropAndCreateTo", "DROP And CREATE To",
+                "ScriptAgentOperatorDropAndCreate")
+        ]),
+        ObjectExplorerContextMenuItem.Separator(),
+        Item("ObjectExplorerRename", "Rename", "RenameAgentOperator"),
+        Item("ObjectExplorerDelete", "Delete", "DeleteAgentOperator"),
+        ObjectExplorerContextMenuItem.Separator(),
+        RefreshItem(),
+        DefaultActionItem(AgentOperatorPropertiesDefaultAction)
+    ];
 
     private static List<ObjectExplorerContextMenuItem> BuildAgentObjectFolderMenu(string labelKey, string label, string commandName) =>
     [

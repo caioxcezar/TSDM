@@ -56,7 +56,16 @@ public sealed partial class ObjectExplorerModel
 
     /// <summary>After New Alert / Alert Properties OK: expands SQL Server Agent ▸ Alerts, reloads it and
     /// selects <paramref name="alertName"/> (P2-013 §4).</summary>
-    public async Task RefreshAndSelectAlertAsync(ObjectExplorerNode serverRoot, string alertName)
+    public Task RefreshAndSelectAlertAsync(ObjectExplorerNode serverRoot, string alertName) =>
+        RefreshAndSelectAgentObjectAsync(serverRoot, ObjectExplorerFolderKind.AgentAlerts, "Alert", alertName);
+
+    /// <summary>After New Operator / Operator Properties OK: reloads SQL Server Agent ▸ Operators and selects
+    /// <paramref name="operatorName"/> (P2-013 §4).</summary>
+    public Task RefreshAndSelectOperatorAsync(ObjectExplorerNode serverRoot, string operatorName) =>
+        RefreshAndSelectAgentObjectAsync(serverRoot, ObjectExplorerFolderKind.AgentOperators, "Operator", operatorName);
+
+    private async Task RefreshAndSelectAgentObjectAsync(ObjectExplorerNode serverRoot, ObjectExplorerFolderKind folderKind,
+        string keyPrefix, string alertName)
     {
         ArgumentNullException.ThrowIfNull(serverRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(alertName);
@@ -67,14 +76,14 @@ public sealed partial class ObjectExplorerModel
         if (agent.NeedsLoadOnExpand)
             await StartFolderLoadAsync(agent, isRefresh: false, restore: null).ConfigureAwait(false);
         agent.SetExpandedSilently(true);
-        if (agent.Children.FirstOrDefault(child => child.FolderKind == ObjectExplorerFolderKind.AgentAlerts) is not { } alerts)
+        if (agent.Children.FirstOrDefault(child => child.FolderKind == folderKind) is not { } alerts)
             return;
 
         alerts.SetExpandedSilently(true);
         var restore = new RefreshRestoreState
         {
             Expanded = CaptureExpandedBranches(alerts),
-            SelectedPath = [$"Alert:{alertName}"],
+            SelectedPath = [$"{keyPrefix}:{alertName}"],
             FallbackSelectionNode = alerts,
             RestoreSelection = true
         };
