@@ -1,0 +1,131 @@
+using System.Data;
+using System.Globalization;
+using Microsoft.Data.SqlClient;
+using Tsdm.Core;
+
+namespace Tsdm.Data;
+
+/// <summary>SQL Server Agent reads and job commands (P2-013 §9).</summary>
+public sealed partial class ObjectExplorerSession
+{
+    /// <summary>Jobs folder (P2-013 §9). <c>sysjobs_view</c> limits the list to the jobs the login may see
+    /// through the msdb Agent roles.</summary>
+    internal const string AgentJobsSql = """
+        SELECT name,
+               enabled
+        FROM msdb.dbo.sysjobs_view;
+        """;
+
+    internal const string StartAgentJobProcedure = "msdb.dbo.sp_start_job";
+    internal const string StopAgentJobProcedure = "msdb.dbo.sp_stop_job";
+    internal const string UpdateAgentJobProcedure = "msdb.dbo.sp_update_job";
+    internal const string HelpJobStepProcedure = "msdb.dbo.sp_help_jobstep";
+    internal const string HelpJobActivityProcedure = "msdb.dbo.sp_help_jobactivity";
+
+    private static AgentJobCatalogEntry ReadAgentJobEntry(SqlDataReader reader) => new(
+        Name: ReadString(reader, 0),
+        IsEnabled: !reader.IsDBNull(1) && Convert.ToInt32(reader.GetValue(1), CultureInfo.InvariantCulture) == 1);
+
+    public async Task<IReadOnlyList<AgentJobStep>> LoadAgentJobStepsAsync(
+        string jobName,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(jobName);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        await using var connection = await _openPooled(cancellationToken).ConfigureAwait(false);
+        await using var command = CreateAgentProcedure(connection, HelpJobStepProcedure, jobName);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var steps = new List<AgentJobStep>();
+        var idOrdinal = reader.GetOrdinal("step_id");
+        var nameOrdinal = reader.GetOrdinal("step_name");
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            steps.Add(new AgentJobStep(
+                Convert.ToInt32(reader.GetValue(idOrdinal), CultureInfo.InvariantCulture),
+                ReadString(reader, nameOrdinal)));
+        }
+        return steps.OrderBy(step => step.Id).ToArray();
+    }
+
+    public async Task StartAgentJobAsync(
+        string jobName,
+        string? stepName,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(jobName);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        await using var connection = await _openPooled(cancellationToken).ConfigureAwait(false);
+        await using var command = CreateAgentProcedure(connection, StartAgentJobProcedure, jobName);
+        if (!string.IsNullOrEmpty(stepName))
+            command.Parameters.Add(new SqlParameter("@step_name", SqlDbType.NVarChar, 128) { Value = stepName });
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task StopAgentJobAsync(
+        string jobName,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(jobName);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        await using var connection = await _openPooled(cancellationToken).ConfigureAwait(false);
+        await using var command = CreateAgentProcedure(connection, StopAgentJobProcedure, jobName);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task SetAgentJobEnabledAsync(
+        string jobName,
+        bool enabled,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(jobName);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        await using var connection = await _openPooled(cancellationToken).ConfigureAwait(false);
+        await using var command = CreateAgentProcedure(connection, UpdateAgentJobProcedure, jobName);
+        command.Parameters.Add(new SqlParameter("@enabled", SqlDbType.TinyInt) { Value = enabled ? (byte)1 : (byte)0 });
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<AgentJobActivity?> ReadAgentJobActivityAsync(
+        string jobName,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(jobName);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        await using var connection = await _openPooled(cancellationToken).ConfigureAwait(false);
+        await using var command = CreateAgentProcedure(connection, HelpJobActivityProcedure, jobName);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            return null;
+
+        return new AgentJobActivity(
+            RunRequested: ReadDate(reader, "run_requested_date"),
+            StartExecution: ReadDate(reader, "start_execution_date"),
+            StopExecution: ReadDate(reader, "stop_execution_date"),
+            RunStatus: reader.GetOrdinal("run_status") is var status && !reader.IsDBNull(status)
+                ? Convert.ToInt32(reader.GetValue(status), CultureInfo.InvariantCulture)
+                : null,
+            Message: reader.GetOrdinal("message") is var message && !reader.IsDBNull(message)
+                ? Convert.ToString(reader.GetValue(message), CultureInfo.InvariantCulture)
+                : null);
+
+        static DateTime? ReadDate(SqlDataReader reader, string column)
+        {
+            var ordinal = reader.GetOrdinal(column);
+            return reader.IsDBNull(ordinal) ? null : reader.GetDateTime(ordinal);
+        }
+    }
+
+    private static SqlCommand CreateAgentProcedure(SqlConnection connection, string procedure, string jobName)
+    {
+        var command = connection.CreateCommand();
+        command.CommandType = CommandType.StoredProcedure;
+        command.CommandText = procedure;
+        command.Parameters.Add(new SqlParameter("@job_name", SqlDbType.NVarChar, 128) { Value = jobName });
+        return command;
+    }
+}

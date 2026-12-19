@@ -143,8 +143,16 @@ separators when saving .csv results` here (RS-002).
 
 ### Results ▸ Multiserver
 A property grid (no `Reset to Default`), category `Misc`: `InsertLoginNameColumn` False,
-`InsertServerNameColumn` True, `MergeResults` True, with a description pane. Used only by P2-004
-multi-server queries; TSDM shows this page only once P2-004 exists.
+`InsertServerNameColumn` True, `MergeResults` True, with a description pane. TSDM fills the
+description pane with the matching Tools ▸ Options description. The values start from Tools ▸
+Options ▸ Query Results ▸ Multiserver Results, and each row's Reset goes back to that default.
+They apply only to P2-004 multi-server queries (P2-004 §7 rule 7):
+- `InsertServerNameColumn` adds a leading `Server Name` column.
+- `InsertLoginNameColumn` adds a `Login Name` column after it †.
+- `MergeResults` combines the n-th result set of every server into one grid, in server order. Sets
+  whose columns differ (name or count, case-insensitive) stay in separate grids, one per column
+  layout †.
+- With `MergeResults` off, each server's result sets are shown separately, grouped by server.
 ## 6. Menus & context menus
 None. Opened from: Query ▸ Query Options..., editor context menu ▸ Query Options..., SQL Editor
 toolbar button; the defaults version from Tools ▸ Options ▸ Query Execution / Query Results
@@ -197,7 +205,7 @@ Execution time-out and batch separator are client-side.
 None.
 
 ## 11. Acceptance criteria
-- [ ] The dialog shows the tree Execution (General, Advanced, ANSI) and Results (Grid, Text), plus Multiserver once P2-004 exists, and opens on Execution ▸ General.
+- [ ] The dialog shows the tree Execution (General, Advanced, ANSI) and Results (Grid, Text, Multiserver) and opens on Execution ▸ General.
 - [ ] General shows SET ROWCOUNT 0, SET TEXTSIZE 2147483647, Execution time-out 0, Batch separator GO by default.
 - [ ] Setting SET ROWCOUNT to 5 makes `SELECT * FROM sys.objects` return 5 rows in that editor only.
 - [ ] Changing the batch separator to `RUN` makes `RUN` split batches and `GO` an ordinary (invalid) token.

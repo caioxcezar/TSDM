@@ -52,13 +52,18 @@ Parameter and Type read-only):
 - Template: `Open` · `Edit` · `---` · `Cut` · `Copy` · `Delete` · `Rename`.
 - Folder: `New ▸ Folder`, `New ▸ Template` (documented) · `Paste` · `Delete` · `Rename` ·
   `Search...` †.
+- Shipped templates and folders are read-only: Cut, Delete and Rename are disabled on them; Copy
+  works and pastes into the user folder †. `Search...` asks for text and selects the first template
+  below the folder whose name contains it; no match shows a message †.
 
 ## 7. Behavior
 1. **Open** creates a new query editor (asks for a connection like New Query) containing a
    *copy* of the template text; the tab is an unsaved `SQLQuery<n>.sql`.
-2. **Edit** opens the template file itself; Ctrl+S saves the template (documented).
+2. **Edit** opens the template file itself; Ctrl+S saves the template (documented). The editor
+   opens disconnected †; a shipped template is first copied to the user folder (item 5).
 3. **New ▸ Template** creates an empty template in the folder with an editable name, then Edit
-   to add text.
+   to add text. New items start as `New Folder` / `New Template` (then `(2)`, `(3)`…) with the name
+   in an in-place editor; Enter or leaving the box keeps the typed name, Escape keeps the default †.
 4. **Ctrl+Shift+M** (Query ▸ Specify Values for Template Parameters…, toolbar button) scans the
    active editor for `<parameter_name, data_type, default_value>` tokens (documented format),
    shows the dialog, and on OK replaces every occurrence of each token with its value. No
@@ -88,7 +93,9 @@ None.
 
 ## 10. Linux adaptation
 User templates live in `$XDG_DATA_HOME/tsdm/templates/sql/` (default
-`~/.local/share/tsdm/templates/sql/`); shipped ones under the application's data directory.
+`~/.local/share/tsdm/templates/sql/`). Shipped ones are read-only resources embedded in the
+application, so no install directory can go stale; a user file at the same relative path replaces
+the shipped template in the tree.
 
 ## 11. Acceptance criteria
 - [ ] Ctrl+Alt+T shows the Template Browser with a folder tree and a recently used list.

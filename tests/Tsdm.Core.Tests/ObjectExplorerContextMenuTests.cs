@@ -23,6 +23,8 @@ public class ObjectExplorerContextMenuTests
                 "---",
                 "Activity Monitor",
                 "---",
+                "Reports",
+                "---",
                 "Refresh",
                 "Properties"
             ],
@@ -34,7 +36,7 @@ public class ObjectExplorerContextMenuTests
         Assert.False(FindByName(items, "ObjectExplorerRegister").IsEnabled);
         Assert.True(FindByName(items, "ObjectExplorerNewQuery").IsEnabled);
         Assert.Equal(ObjectExplorerContextMenuBuilder.NewQueryCommandName, FindByName(items, "ObjectExplorerNewQuery").CommandName);
-        Assert.False(FindByName(items, "ObjectExplorerActivityMonitor").IsEnabled);
+        Assert.True(FindByName(items, "ObjectExplorerActivityMonitor").IsEnabled);
         Assert.True(FindByName(items, "Refresh").IsEnabled);
         Assert.True(FindByName(items, "ObjectExplorerProperties").IsEnabled);
     }
@@ -103,6 +105,8 @@ public class ObjectExplorerContextMenuTests
                 "Script Database as",
                 "---",
                 "Tasks",
+                "---",
+                "Reports",
                 "---",
                 "Rename",
                 "Delete",
@@ -188,6 +192,8 @@ public class ObjectExplorerContextMenuTests
                 "Script Database as",
                 "---",
                 "Tasks",
+                "---",
+                "Reports",
                 "---",
                 "Refresh",
                 "Properties"

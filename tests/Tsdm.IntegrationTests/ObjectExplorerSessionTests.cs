@@ -1064,7 +1064,7 @@ public class ObjectExplorerSessionTests
 
             Assert.Equal(
                 ["Databases", "Security", "Server Objects", "Management"],
-                root.Children.Select(child => child.Text));
+                root.Children.Take(4).Select(child => child.Text));
 
             var security = root.Children[1];
             await model.ExpandNodeAsync(security);

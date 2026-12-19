@@ -68,7 +68,8 @@ Parameters. `Test` and `Save` replace `Connect` and `Options` (documented).
 7. **Multi-server query** (could): New Query on a group opens one editor that runs each batch on
    every server in the group and merges results with a leading `Server Name` column; the status
    bar turns pink † and shows the group name (documented feature "execute statements against
-   multiple servers").
+   multiple servers"). The editor's Query Options ▸ Results ▸ Multiserver choices (QE-008 §5)
+   control the `Server Name` and `Login Name` columns and the merging.
 8. Storage: `$XDG_CONFIG_HOME/tsdm/registered-servers.json`.
 
 ## 8. Keyboard shortcuts
