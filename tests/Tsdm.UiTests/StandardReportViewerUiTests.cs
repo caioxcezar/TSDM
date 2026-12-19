@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -180,7 +181,10 @@ public class StandardReportViewerUiTests
             await view.ExportAsync(ReportExportKind.Csv);
             var csv = await File.ReadAllBytesAsync(path);
             Assert.Equal([0xEF, 0xBB, 0xBF], csv[..3]);
-            Assert.StartsWith("Top Connections\r\nLogin Name,Host Name,", System.Text.Encoding.UTF8.GetString(csv[3..]), StringComparison.Ordinal);
+            // The CSV uses the regional list separator, the same rule as the results grid.
+            var separator = GridResultExport.CsvSeparator(CultureInfo.CurrentCulture);
+            Assert.StartsWith($"Top Connections\r\nLogin Name{separator}Host Name{separator}",
+                System.Text.Encoding.UTF8.GetString(csv[3..]), StringComparison.Ordinal);
         }
         finally
         {
