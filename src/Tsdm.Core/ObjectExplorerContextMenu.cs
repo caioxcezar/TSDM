@@ -141,6 +141,15 @@ public static class ObjectExplorerContextMenuBuilder
             node.Kind == ObjectExplorerNodeKind.OfflineDatabase;
     }
 
+    /// <summary>Tasks ▸ Back Up... (P2-011 §6): any online database except tempdb and snapshots, which cannot be backed up.</summary>
+    public static bool CanBackUpDatabase(ObjectExplorerNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return node.FolderKind == ObjectExplorerFolderKind.Database &&
+            !IsOfflineDatabase(node) && !IsDatabaseSnapshot(node) &&
+            !string.Equals(ObjectExplorerDatabaseAvailability.ResolveDatabaseName(node), "tempdb", StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>Returns true when <paramref name="node"/> represents a database snapshot.</summary>
     public static bool IsDatabaseSnapshot(ObjectExplorerNode node)
     {
@@ -474,7 +483,7 @@ public static class ObjectExplorerContextMenuBuilder
                 [
                     shrinkSubmenu,
                     ObjectExplorerContextMenuItem.Separator(),
-                    ObjectExplorerContextMenuItem.Action("ObjectExplorerBackUp", "ObjectExplorerBackUp", "Back Up...", "BackUpDatabase", isEnabled: false),
+                    ObjectExplorerContextMenuItem.Action("ObjectExplorerBackUp", "ObjectExplorerBackUp", "Back Up...", "BackUpDatabase", isEnabled: CanBackUpDatabase(node)),
                     ObjectExplorerContextMenuItem.Separator(),
                     ObjectExplorerContextMenuItem.Action("ObjectExplorerGenerateScripts", "ObjectExplorerGenerateScripts", "Generate Scripts...", "GenerateScripts")
                 ]));
@@ -504,7 +513,7 @@ public static class ObjectExplorerContextMenuBuilder
                 ObjectExplorerContextMenuItem.Separator(),
                 shrinkSubmenu,
                 ObjectExplorerContextMenuItem.Separator(),
-                ObjectExplorerContextMenuItem.Action("ObjectExplorerBackUp", "ObjectExplorerBackUp", "Back Up...", "BackUpDatabase", isEnabled: false),
+                ObjectExplorerContextMenuItem.Action("ObjectExplorerBackUp", "ObjectExplorerBackUp", "Back Up...", "BackUpDatabase", isEnabled: CanBackUpDatabase(node)),
                 restoreSubmenu,
                 ObjectExplorerContextMenuItem.Separator(),
                 ObjectExplorerContextMenuItem.Action("ObjectExplorerGenerateScripts", "ObjectExplorerGenerateScripts", "Generate Scripts...", "GenerateScripts"),

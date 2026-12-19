@@ -66,7 +66,7 @@ Backup Options
 | Backup component | Database | Files and filegroups opens a check tree of filegroups/files. |
 | Back up to | Disk | Tape and URL are not offered (out of scope). |
 | Add... | — | Select Backup Destination: `File name:` + server file picker (DLG-005 picker in file mode, filter `*.bak;*.trn`) or `Backup device:` list. Up to 64 destinations. |
-| Remove / Contents | — | Contents lists the backup sets already in the selected file (name, type, date, size, position). |
+| Remove / Contents | — | Contents lists the backup sets already in the selected file (name, type, date, size, position) in a `Backup Media Contents` † window. |
 | Set backup compression | Use the default server setting / Compress backup / Do not compress backup | Documented values. |
 | Algorithm | AES 128, AES 192, AES 256, Triple DES | Encryption requires "new media set" (the box is disabled otherwise). |
 | Name | `<db>-<Type> Database Backup` | |
@@ -99,7 +99,8 @@ WITH NOFORMAT, NOINIT, NAME = N'Sales-Full Database Backup', SKIP, NOREWIND, NOU
 -- expiry: RETAINDAYS = n | EXPIREDATE = N'…'   encryption: ENCRYPTION(ALGORITHM = AES_256, SERVER CERTIFICATE = [c])
 RESTORE VERIFYONLY FROM DISK = N'…' WITH FILE = <position>, NOUNLOAD, NOREWIND;
 ```
-Reads: `sys.databases` (recovery model), `SERVERPROPERTY('InstanceDefaultBackupPath')`,
+Reads: `sys.databases` (recovery model), `SERVERPROPERTY('InstanceDefaultBackupPath')` (NULL before
+SQL Server 2019: falls back to the instance `BackupDirectory` registry value, then `InstanceDefaultDataPath`),
 `RESTORE HEADERONLY` (Contents), `sys.backup_devices`, `sys.certificates`,
 `sys.asymmetric_keys`.
 
