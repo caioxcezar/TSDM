@@ -42,7 +42,7 @@ public partial class QueryDocumentTests
             Assert.Equal(["Execution", "Results"], roots.Select(r => r.Header?.ToString()));
             Assert.Equal(["General", "Advanced", "ANSI"],
                 roots[0].ItemsSource!.Cast<TreeViewItem>().Select(c => c.Header?.ToString()));
-            Assert.Equal(["Grid", "Text"],
+            Assert.Equal(["Grid", "Text", "Multiserver"],
                 roots[1].ItemsSource!.Cast<TreeViewItem>().Select(c => c.Header?.ToString()));
 
             var selected = Assert.IsType<TreeViewItem>(tree.SelectedItem);
