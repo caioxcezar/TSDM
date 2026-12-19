@@ -1,0 +1,132 @@
+using System.Data;
+using Microsoft.Data.SqlClient;
+using Tsdm.Core;
+
+namespace Tsdm.Data;
+
+/// <summary>The database side of the Import and Export Wizard (P2-010 §9) for one server and database.</summary>
+public sealed class SqlImportExportCatalog(string database, Func<CancellationToken, Task<SqlConnection>> openConnection)
+    : IImportExportCatalog
+{
+    public async Task<IReadOnlyList<ImportExportTable>> ListTablesAndViewsAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT s.name, t.name, CONVERT(bit, 0) FROM sys.tables AS t JOIN sys.schemas AS s ON s.schema_id = t.schema_id
+            WHERE t.is_ms_shipped = 0
+            UNION ALL
+            SELECT s.name, v.name, CONVERT(bit, 1) FROM sys.views AS v JOIN sys.schemas AS s ON s.schema_id = v.schema_id
+            WHERE v.is_ms_shipped = 0
+            ORDER BY 1, 2;
+            """;
+        var tables = new List<ImportExportTable>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            tables.Add(new ImportExportTable(reader.GetString(0), reader.GetString(1), reader.GetBoolean(2)));
+        return tables;
+    }
+
+    public async Task<ImportExportParseResult> ParseQueryAsync(string query, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(query);
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "sys.sp_describe_first_result_set";
+        command.CommandType = CommandType.StoredProcedure;
+        command.CommandTimeout = ImportExportSource.ParseTimeoutSeconds;
+        command.Parameters.Add("@tsql", SqlDbType.NVarChar, -1).Value = query;
+        var columns = new List<ImportExportColumn>();
+        try
+        {
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            var hidden = reader.GetOrdinal("is_hidden");
+            var name = reader.GetOrdinal("name");
+            var type = reader.GetOrdinal("system_type_name");
+            var nullable = reader.GetOrdinal("is_nullable");
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                if (reader.GetBoolean(hidden))
+                    continue;
+                columns.Add(new ImportExportColumn(
+                    reader.IsDBNull(name) ? string.Empty : reader.GetString(name),
+                    reader.IsDBNull(type) ? string.Empty : reader.GetString(type),
+                    reader.IsDBNull(nullable) ? null : reader.GetBoolean(nullable)));
+            }
+        }
+        catch (SqlException error) when (!cancellationToken.IsCancellationRequested)
+        {
+            return ImportExportParseResult.Failed(error.Message);
+        }
+
+        // A statement without a result set (for example UPDATE) has nothing to copy.
+        return columns.Count == 0 ? ImportExportParseResult.NoResultSet : new ImportExportParseResult(columns);
+    }
+
+    public async Task<long> ReadAsync(ImportExportSource source, int? maxRows,
+        Action<IReadOnlyList<ImportExportColumn>> onColumns, Action<object?[]> onRow, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(onColumns);
+        ArgumentNullException.ThrowIfNull(onRow);
+        if (maxRows is < 0)
+            throw new ArgumentOutOfRangeException(nameof(maxRows));
+
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = source.SelectStatement;
+        command.CommandTimeout = 0;
+        await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken)
+            .ConfigureAwait(false);
+        // The first statement that returns columns is the source; row counts of earlier statements are skipped.
+        while (reader.FieldCount == 0)
+        {
+            if (!await reader.NextResultAsync(cancellationToken).ConfigureAwait(false))
+            {
+                onColumns([]);
+                return 0;
+            }
+        }
+
+        var columns = new ImportExportColumn[reader.FieldCount];
+        for (var index = 0; index < columns.Length; index++)
+            columns[index] = new ImportExportColumn(reader.GetName(index), reader.GetDataTypeName(index));
+        onColumns(columns);
+
+        long rows = 0;
+        while ((maxRows is null || rows < maxRows) && await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var values = new object?[columns.Length];
+            for (var index = 0; index < values.Length; index++)
+            {
+                var value = await reader.IsDBNullAsync(index, cancellationToken).ConfigureAwait(false)
+                    ? null
+                    : reader.GetValue(index);
+                values[index] = value;
+            }
+            onRow(values);
+            rows++;
+        }
+
+        // Preview stops early: cancel the rest of the result instead of draining it.
+        if (maxRows is not null && rows == maxRows)
+            command.Cancel();
+        return rows;
+    }
+
+    private async Task<SqlConnection> OpenAsync(CancellationToken cancellationToken)
+    {
+        var connection = await openConnection(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!string.Equals(database, connection.Database, StringComparison.Ordinal))
+                await connection.ChangeDatabaseAsync(database, cancellationToken).ConfigureAwait(false);
+            return connection;
+        }
+        catch
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+}
