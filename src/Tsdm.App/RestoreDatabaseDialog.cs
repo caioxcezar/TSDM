@@ -11,8 +11,8 @@ using Tsdm.Core;
 namespace Tsdm.App;
 
 /// <summary>Builds the Restore Database task dialog (P2-012) on top of <see cref="TaskDialogWindow{TSession}"/>.
-/// P-30 covers the device source, the plan grid, Verify Backup Media and execution; the Files page
-/// lists the backup's files and the Options page is completed by P-31.</summary>
+/// P-30 covers the device source, the plan grid, Verify Backup Media and execution; P-31 the Files
+/// page (relocation, Restore As) and the Options page (REPLACE, recovery state, connections).</summary>
 internal static class RestoreDatabaseDialog
 {
     internal static readonly Uri GeneralHelpUri =
@@ -34,19 +34,42 @@ internal static class RestoreDatabaseDialog
     {
         var model = new RestoreDatabaseModel(databaseName);
         TaskDialogWindow<IRestoreDatabaseSession>? window = null;
-        var filesPage = new RestoreDatabaseFilesPage(language);
-        var generalPage = new RestoreDatabaseGeneralPage(language, model, server,
-            action => window?.RunPageActionAsync(action) ?? Task.CompletedTask,
-            () => window!, filesPage);
+        Func<Func<IRestoreDatabaseSession, CancellationToken, Task>, Task> run =
+            action => window?.RunPageActionAsync(action) ?? Task.CompletedTask;
+        var filesPage = new RestoreDatabaseFilesPage(language, model, server, run, () => window!);
+        var optionsPage = new RestoreDatabaseOptionsPage(language, model, server, run, () => window!);
+        var generalPage = new RestoreDatabaseGeneralPage(language, model, server, run, () => window!);
         var restoredName = string.Empty;
+        RestoreBackupSet? stoppedBefore = null;
 
         var workflow = new TaskDialogWorkflow<IRestoreDatabaseSession>(
             open: openSession,
             apply: async (session, progress, cancellationToken) =>
             {
                 restoredName = model.DestinationDatabase.Trim();
+                stoppedBefore = null;
                 progress.Report(0);
-                await session.RestoreAsync(model.BuildBatches(), progress, cancellationToken);
+                var steps = model.BuildSteps();
+                var restored = 0;
+                for (var index = 0; index < steps.Count; index++)
+                {
+                    var step = steps[index];
+                    // P2-012 §7.3: "Prompt before restoring each backup" asks between steps.
+                    if (model.PromptBeforeEachBackup && step.Set is { } set && restored > 0 &&
+                        !await ConfirmNextBackupAsync(window!, language, set))
+                    {
+                        stoppedBefore = set;
+                        break;
+                    }
+
+                    var stepIndex = index;
+                    await session.RestoreAsync([step.Sql],
+                        new StepProgress(progress, percent => RestorePlan.OverallPercent(stepIndex, steps.Count, percent)),
+                        cancellationToken);
+                    if (step.Set is not null)
+                        restored++;
+                }
+
                 progress.Report(100);
             },
             hasChanges: () => model.HasChanges,
@@ -69,10 +92,14 @@ internal static class RestoreDatabaseDialog
             new(
                 Title: language["RestoreDatabasePageFiles"],
                 Content: filesPage,
+                Validate: filesPage.Validate,
+                FocusInvalid: filesPage.FocusInvalid,
                 HelpUri: FilesHelpUri),
             new(
                 Title: language["RestoreDatabasePageOptions"],
-                Content: CreatePlaceholderPage(language, "RestoreDatabaseOptionsPlaceholder"),
+                Content: optionsPage,
+                Validate: optionsPage.Validate,
+                FocusInvalid: optionsPage.FocusInvalid,
                 HelpUri: OptionsHelpUri)
         };
 
@@ -88,10 +115,13 @@ internal static class RestoreDatabaseDialog
         {
             Name = "RestoreDatabaseDialog"
         };
-        window.AfterApplyAsync = () => window.IsVisible
-            ? ShowNoticeAsync(window, language, "RestoreDatabaseSucceededNotice",
-                language.Format("RestoreDatabaseSucceeded", restoredName))
-            : Task.CompletedTask;
+        window.AfterApplyAsync = () => !window.IsVisible
+            ? Task.CompletedTask
+            : stoppedBefore is { } stopped
+                ? ShowNoticeAsync(window, language, "RestoreDatabaseStoppedNotice",
+                    language.Format("RestoreDatabaseStopped", restoredName, SetLabel(language, stopped), stopped.Position))
+                : ShowNoticeAsync(window, language, "RestoreDatabaseSucceededNotice",
+                    language.Format("RestoreDatabaseSucceeded", restoredName));
         model.Changed += (_, _) => window.RefreshActionState();
         return window;
     }
@@ -118,11 +148,32 @@ internal static class RestoreDatabaseDialog
         return notice.ShowDialog(owner);
     }
 
-    private static Control CreatePlaceholderPage(Localizer language, string resourceKey)
+    /// <summary>Yes / No before the next backup set when "Prompt before restoring each backup" is on.</summary>
+    internal static async Task<bool> ConfirmNextBackupAsync(Window owner, Localizer language, RestoreBackupSet set)
     {
-        var text = new TextBlock { Name = "RestoreDatabaseOptionsPlaceholder", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4) };
-        text.Bind(TextBlock.TextProperty, LocExtension.Bind(language, resourceKey));
-        return text;
+        var text = language.Format("RestorePromptNextMessage", SetLabel(language, set), set.Position, set.DevicePath);
+        var message = new TextBlock { Name = "RestorePromptNextText", Text = text, TextWrapping = TextWrapping.Wrap };
+        var dialog = LoginDialog.CreatePicker(language, "RestorePromptNextTitle", message, "RestorePromptNextYes",
+            "RestorePromptNextNo", "RestorePromptNextConfirm", out var yes);
+        dialog.Name = "RestorePromptNextDialog";
+        AutomationProperties.SetName(dialog, text);
+        var confirmed = false;
+        yes.Click += (_, _) =>
+        {
+            confirmed = true;
+            dialog.Close();
+        };
+        await dialog.ShowDialog(owner);
+        return confirmed;
+    }
+
+    internal static string SetLabel(Localizer language, RestoreBackupSet set) =>
+        string.IsNullOrWhiteSpace(set.Name) ? FormatType(language, set.Type) : set.Name;
+
+    /// <summary>Maps one statement's STATS percent onto the overall progress bar.</summary>
+    private sealed class StepProgress(IProgress<int> inner, Func<int, int> map) : IProgress<int>
+    {
+        public void Report(int value) => inner.Report(map(value));
     }
 
     internal static TextBlock Label(Localizer language, string key)
@@ -196,7 +247,6 @@ internal sealed class RestoreDatabaseGeneralPage : Grid
     private readonly string _server;
     private readonly Func<Func<IRestoreDatabaseSession, CancellationToken, Task>, Task> _run;
     private readonly Func<Window> _owner;
-    private readonly RestoreDatabaseFilesPage _filesPage;
     private readonly TextBox _device = new() { Name = "RestoreDevicePath", IsReadOnly = true };
     private readonly Button _browse = new() { Name = "RestoreDeviceBrowse", Content = "...", MinWidth = 32 };
     private readonly ComboBox _sourceDatabase = new() { Name = "RestoreSourceDatabase", HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -211,15 +261,13 @@ internal sealed class RestoreDatabaseGeneralPage : Grid
     private bool _updating;
 
     public RestoreDatabaseGeneralPage(Localizer language, RestoreDatabaseModel model, string server,
-        Func<Func<IRestoreDatabaseSession, CancellationToken, Task>, Task> run, Func<Window> owner,
-        RestoreDatabaseFilesPage filesPage)
+        Func<Func<IRestoreDatabaseSession, CancellationToken, Task>, Task> run, Func<Window> owner)
     {
         _language = language;
         _model = model;
         _server = server;
         _run = run;
         _owner = owner;
-        _filesPage = filesPage;
         RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto,Auto,Auto,*,Auto");
         RowSpacing = 6;
 
@@ -300,6 +348,9 @@ internal sealed class RestoreDatabaseGeneralPage : Grid
     public async Task LoadAsync(IRestoreDatabaseSession session, CancellationToken cancellationToken)
     {
         var databases = await session.ListDatabasesAsync(cancellationToken);
+        var (dataFolder, logFolder) = await session.LoadDefaultFileFoldersAsync(cancellationToken);
+        _model.SetExistingDatabases(databases);
+        _model.SetDefaultFolders(dataFolder, logFolder);
         _updating = true;
         _destination.ItemsSource = databases;
         _destination.Text = _model.DestinationDatabase;
@@ -350,7 +401,7 @@ internal sealed class RestoreDatabaseGeneralPage : Grid
         if (key == _filesFor)
             return;
         _filesFor = key;
-        _filesPage.SetFiles(full is null ? [] : await session.ReadFileListAsync(full, token));
+        _model.SetFiles(full is null ? [] : await session.ReadFileListAsync(full, token));
     }
 
     private async Task VerifyAsync() => await _run(async (session, token) =>
@@ -486,78 +537,6 @@ internal sealed class RestoreDatabaseGeneralPage : Grid
         SetRow(control, row);
         SetColumn(control, column);
         grid.Children.Add(control);
-    }
-}
-
-/// <summary>Files page: the backup's database files from RESTORE FILELISTONLY (P2-012 §4). Relocation
-/// and editing Restore As are P-31.</summary>
-internal sealed class RestoreDatabaseFilesPage : Grid
-{
-    private static readonly string[] HeaderKeys =
-        ["RestoreFilesLogicalName", "RestoreFilesFileType", "RestoreFilesOriginalName", "RestoreFilesRestoreAs"];
-
-    private readonly Localizer _language;
-    private readonly Grid _files = new() { Name = "RestoreFiles", ColumnDefinitions = new ColumnDefinitions("150,100,*,*") };
-
-    public RestoreDatabaseFilesPage(Localizer language)
-    {
-        _language = language;
-        AutomationProperties.SetName(_files, language["RestoreDatabasePageFiles"]);
-        var scroller = new ScrollViewer { Content = _files, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
-        Children.Add(scroller);
-        SetFiles([]);
-    }
-
-    public IReadOnlyList<RestoreBackupFile> Files { get; private set; } = [];
-
-    public void SetFiles(IReadOnlyList<RestoreBackupFile> files)
-    {
-        Files = files;
-        _files.Children.Clear();
-        _files.RowDefinitions.Clear();
-        _files.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-        for (var column = 0; column < HeaderKeys.Length; column++)
-        {
-            var header = RestoreDatabaseDialog.Caption(_language, HeaderKeys[column]);
-            header.Margin = new Thickness(4, 2);
-            Add(header, 0, column);
-        }
-
-        for (var index = 0; index < files.Count; index++)
-        {
-            var file = files[index];
-            _files.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-            string[] cells =
-            [
-                file.LogicalName,
-                _language[file.Type switch
-                {
-                    'L' => "RestoreFileTypeLog",
-                    'S' => "RestoreFileTypeFilestream",
-                    'F' => "RestoreFileTypeFullText",
-                    _ => "RestoreFileTypeData"
-                }],
-                file.PhysicalName,
-                file.PhysicalName
-            ];
-            for (var column = 0; column < cells.Length; column++)
-            {
-                Add(new TextBlock
-                {
-                    Name = "RestoreFileCell",
-                    Text = cells[column],
-                    Margin = new Thickness(4, 2),
-                    TextTrimming = TextTrimming.CharacterEllipsis
-                }, index + 1, column);
-            }
-        }
-    }
-
-    private void Add(Control control, int row, int column)
-    {
-        SetRow(control, row);
-        SetColumn(control, column);
-        _files.Children.Add(control);
     }
 }
 

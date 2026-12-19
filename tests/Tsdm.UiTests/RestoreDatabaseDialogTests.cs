@@ -12,7 +12,7 @@ using Xunit;
 
 namespace Tsdm.UiTests;
 
-public class RestoreDatabaseDialogTests
+public partial class RestoreDatabaseDialogTests
 {
     private const string Device = "/var/opt/mssql/backup/Sales.bak";
 
@@ -82,8 +82,8 @@ public class RestoreDatabaseDialogTests
         Assert.Equal((Device, 1), harness.Session.FileListRead);
         Find<ListBox>(dialog, "TaskPages").SelectedIndex = 1;
         await IdleAsync();
-        var files = Find<Grid>(dialog, "RestoreFiles").Children.OfType<TextBlock>()
-            .Where(text => Grid.GetRow(text) == 1).OrderBy(Grid.GetColumn).Select(text => text.Text ?? "");
+        var row = Find<Grid>(dialog, "RestoreFiles").Children.Where(cell => Grid.GetRow(cell) == 1).OrderBy(Grid.GetColumn).ToList();
+        var files = row.OfType<TextBlock>().Select(text => text.Text ?? "").Concat(row.OfType<TextBox>().Select(box => box.Text ?? ""));
         Assert.Equal(["Sales", "Rows Data", "/var/opt/mssql/data/Sales.mdf", "/var/opt/mssql/data/Sales.mdf"], files);
         Find<ListBox>(dialog, "TaskPages").SelectedIndex = 0;
         await IdleAsync();
@@ -119,7 +119,10 @@ public class RestoreDatabaseDialogTests
 
         Assert.Equal(
             [
-                $"RESTORE DATABASE [Sales_copy] FROM DISK = N'{Device}' WITH FILE = 1, NORECOVERY, STATS = 5;",
+                // P2012 §7.2: a new name restores the files under new names in the default folders.
+                $"RESTORE DATABASE [Sales_copy] FROM DISK = N'{Device}' WITH FILE = 1,{Environment.NewLine}" +
+                $"    MOVE N'Sales' TO N'/var/opt/mssql/data/Sales_copy.mdf',{Environment.NewLine}" +
+                $"    MOVE N'Sales_log' TO N'/var/opt/mssql/log/Sales_copy_log.ldf', NORECOVERY, STATS = 5;",
                 $"RESTORE DATABASE [Sales_copy] FROM DISK = N'{Device}' WITH FILE = 2, NORECOVERY, STATS = 5;",
                 $"RESTORE LOG [Sales_copy] FROM DISK = N'{Device}' WITH FILE = 3, RECOVERY, STATS = 5;"
             ],
@@ -309,6 +312,9 @@ public class RestoreDatabaseDialogTests
             };
             return Task.FromResult<IReadOnlyList<ServerFileSystemEntry>?>(entries);
         }
+
+        public Task<(string DataFolder, string LogFolder)> LoadDefaultFileFoldersAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(("/var/opt/mssql/data", "/var/opt/mssql/log"));
 
         public Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<string>>(["ExistingDb"]);

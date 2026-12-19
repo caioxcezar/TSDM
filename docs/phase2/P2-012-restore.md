@@ -65,8 +65,11 @@ Options
 | Restore to / Timeline... | Default "last backup taken". Timeline dialog (could): slider over the backup interval to pick a point in time. |
 | Backup sets grid | Documented columns: Restore, Name, Component, Type, Server, Database, Position, First LSN, Last LSN, Checkpoint LSN, Full LSN, Start Date, Finish Date, Size, User Name, Expiration. Check boxes pick the sets; an invalid combination shows a banner error. TSDM's banner texts (no full backup, several full backups, differential not based on the full backup, broken log chain, file/partial sets) are best guesses †. |
 | Verify Backup Media | Runs `RESTORE VERIFYONLY` on each checked set and reports one line per set in a message box: `<name> (position n) on <device>: valid.` or `…: not valid. <server message>` †. |
-| Files grid | Restore As is editable (+ server file picker); "Relocate all files" rewrites every Restore As into the two folders. |
-| Recovery state | RESTORE WITH RECOVERY, RESTORE WITH NORECOVERY, RESTORE WITH STANDBY (enables Standby file). |
+| Files grid | Restore As is editable (+ server folder picker that keeps the file name); "Relocate all files" rewrites every Restore As into the two folders. An edited Restore As wins until the destination name, relocation or the folders change. Empty or duplicate Restore As paths block OK † ("Every file needs a Restore As path." / "Two files cannot be restored to the same path."). |
+| Recovery state | RESTORE WITH RECOVERY, RESTORE WITH NORECOVERY, RESTORE WITH STANDBY (enables Standby file; OK needs a file: "Enter a standby file for RESTORE WITH STANDBY." †). NORECOVERY disables Preserve the replication settings, which cannot be combined with it. |
+| Tail-Log backup | Shown disabled until the could-priority tail-log feature lands; the tooltip suggests backing up the log first †. |
+| Close existing connections | Runs only when the destination already exists. |
+| Prompt before restoring each backup | Yes / No before every backup set after the first: "Restore backup set '`<name>`' (position n) from `<device>`?" †. No stops; the notice reads "The restore of database '`<db>`' stopped before backup set '`<name>`' (position n). The database is left in the Restoring state." †. |
 
 ## 6. Menus & context menus
 Script menu. Entries: Databases ▸ Restore Database...; database ▸ Tasks ▸ Restore ▸ Database....
@@ -76,7 +79,12 @@ Script menu. Entries: Databases ▸ Restore Database...; database ▸ Tasks ▸ 
    based on it, then the log chain up to the target time.
 2. When the destination name differs from the source and Restore As paths collide with existing
    files, a banner warns; "Relocate all files" or editing paths resolves it. New-name restores
-   default Restore As to `<default data/log path>/<new name>[_log].mdf|ldf`.
+   default Restore As to `<default data/log path>/<new name>[_log].mdf|ldf`. TSDM names further
+   files `<new name>_1.ndf`… and `<new name>_log1.ldf`…, and FILESTREAM / full-text containers
+   `<new name>_<logical name>` †. The banner appears when a Restore As path is a file of the
+   source database while that database exists on the server: "Restore As uses files of database
+   '`<db>`' (`<path>`). The restore fails while that database is online; relocate the files or
+   edit Restore As." †
 3. OK executes the `RESTORE` statements in order with `STATS = 5`, showing overall progress;
    all but the last use NORECOVERY. "Prompt before restoring each backup" asks between steps.
 4. Restoring over an existing database without REPLACE fails with the server's error; with
@@ -102,20 +110,25 @@ WHERE bs.database_name = @db ORDER BY bs.backup_finish_date;
 -- device
 RESTORE HEADERONLY FROM DISK = N'…';   RESTORE FILELISTONLY FROM DISK = N'…' WITH FILE = n;
 -- restore
+USE [master];
 ALTER DATABASE [Sales_copy] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;      -- close connections
 RESTORE DATABASE [Sales_copy] FROM DISK = N'…/Sales.bak' WITH FILE = 1,
     MOVE N'Sales' TO N'/var/opt/mssql/data/Sales_copy.mdf',
     MOVE N'Sales_log' TO N'/var/opt/mssql/data/Sales_copy_log.ldf',
     NORECOVERY, REPLACE, STATS = 5;
 RESTORE DATABASE [Sales_copy] FROM DISK = N'…/Sales_diff.bak' WITH FILE = 1, RECOVERY, STATS = 5;
+-- MOVE (files whose Restore As differs), REPLACE and RESTRICTED_USER go on the first statement;
+-- KEEP_REPLICATION and RECOVERY | NORECOVERY | STANDBY = N'…' on the last; all others NORECOVERY.
+SELECT SERVERPROPERTY('InstanceDefaultDataPath'), SERVERPROPERTY('InstanceDefaultLogPath');
 RESTORE VERIFYONLY FROM DISK = N'…' WITH FILE = n;
 ```
 
 ## 10. Linux adaptation
 All file paths are server paths; when restoring a backup taken on a Windows-hosted engine onto
 a Linux-hosted one (or the reverse), the original file names use the other OS's syntax, so
-"Relocate all files to folder" is pre-checked with the server's default folders †. No tape or
-URL media.
+"Relocate all files to folder" is pre-checked with the server's default folders †. TSDM treats a
+path with a drive letter or a `\\` prefix as Windows syntax and compares it with the server's
+default data folder. No tape or URL media.
 
 ## 11. Acceptance criteria
 - [ ] Restore Database... opens the dialog with pages General, Files, Options.
