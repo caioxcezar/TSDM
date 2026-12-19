@@ -457,6 +457,7 @@ internal sealed class ObjectExplorerView : DockPanel
             else if (definition.CommandName != null)
             {
                 menuItem.Command = _commands[definition.CommandName];
+                menuItem.CommandParameter = definition.CommandParameter;
             }
 
             return menuItem;

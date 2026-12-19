@@ -390,8 +390,8 @@ internal sealed partial class ObjectExplorerDetailsView : DockPanel
                         Model.SelectedItem = targetNode;
                         Model.Synchronize();
                         var command = _commands[commandName];
-                        if (command.CanExecute(null))
-                            command.Execute(null);
+                        if (command.CanExecute(definition.CommandParameter))
+                            command.Execute(definition.CommandParameter);
                     },
                     hasHandler);
             }
