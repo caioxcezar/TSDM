@@ -48,6 +48,15 @@ internal sealed class ReportDocumentView : DockPanel
         exportMenu.Items.Add(ExportItem("ReportExportHtml", "ReportExportHtml", () => ExportAsync(ReportExportKind.Html)));
         exportMenu.Items.Add(ExportItem("ReportExportPdf", "ReportExportPdf", () => ExportAsync(ReportExportKind.Pdf)));
         exportMenu.Items.Add(ExportItem("ReportExportCsv", "ReportExportCsv", () => ExportAsync(ReportExportKind.Csv)));
+        var exportLabel = new TextBlock();
+        exportLabel.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "ReportExport"));
+        ExportButton.Content = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 4,
+            Children = { exportLabel, new TextBlock { Text = "▾" } }
+        };
+        ExportButton.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ReportExport"));
         ExportButton.Flyout = exportMenu;
         ExportMenu = exportMenu;
 
@@ -81,7 +90,8 @@ internal sealed class ReportDocumentView : DockPanel
         SetDock(LoadingPanel, Avalonia.Controls.Dock.Top);
         Children.Add(LoadingPanel);
 
-        TitleText = new TextBlock { Name = "ReportTitle", FontSize = 20, FontWeight = FontWeight.SemiBold };
+        TitleText = new TextBlock { Name = "ReportTitle", FontWeight = FontWeight.SemiBold };
+        TitleText.Bind(TextBlock.FontSizeProperty, new DynamicResourceExtension("WizardTitleFontSize"));
         DatabaseText = new TextBlock { Name = "ReportDatabase", HorizontalAlignment = HorizontalAlignment.Right };
         SubtitleText = new TextBlock { Name = "ReportSubtitle", Margin = new Thickness(0, 2, 0, 12), Opacity = 0.8 };
         var header = new DockPanel();
@@ -250,13 +260,7 @@ internal sealed class ReportDocumentView : DockPanel
     {
         Control body = block.Kind switch
         {
-            ReportBlockKind.Heading => new TextBlock
-            {
-                Text = block.Title,
-                FontSize = 16,
-                FontWeight = FontWeight.SemiBold,
-                Margin = new Thickness(0, 8, 0, 0)
-            },
+            ReportBlockKind.Heading => Heading(block.Title),
             ReportBlockKind.KeyValue => RenderPairs(block),
             ReportBlockKind.Table => RenderTable(block, index),
             _ => RenderPie(block)
@@ -280,6 +284,13 @@ internal sealed class ReportDocumentView : DockPanel
             Spacing = 4,
             Children = { new TextBlock { Text = block.Title, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) }, body }
         };
+    }
+
+    private static TextBlock Heading(string? text)
+    {
+        var heading = new TextBlock { Text = text, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) };
+        heading.Bind(TextBlock.FontSizeProperty, new DynamicResourceExtension("DockDialogTitleFontSize"));
+        return heading;
     }
 
     private static Control RenderPairs(ReportPageBlock block)

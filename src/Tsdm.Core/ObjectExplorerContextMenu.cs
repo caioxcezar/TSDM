@@ -433,7 +433,7 @@ public static class ObjectExplorerContextMenuBuilder
     ];
 
     /// <summary>OE-004 §6.2 (C-SYSDATABASES): Restore Database..., Restore Files and Filegroups...,
-    /// ---, Refresh. Reports ▸ hidden before P2-016.</summary>
+    /// ---, Refresh. Reports ▸ is hidden: only server and database nodes have Standard Reports (P2-016 §4).</summary>
     private static List<ObjectExplorerContextMenuItem> BuildSystemDatabasesFolderMenu() =>
     [
         ObjectExplorerContextMenuItem.Action("ObjectExplorerRestoreDatabase", "ObjectExplorerRestoreDatabase", "Restore Database...", "RestoreDatabase", isEnabled: false),
@@ -442,7 +442,7 @@ public static class ObjectExplorerContextMenuBuilder
         ObjectExplorerContextMenuItem.Action("Refresh", "Refresh", "Refresh", "RefreshObjectExplorer")
     ];
 
-    /// <summary>OE-004 §6.2 (C-SNAPSHOTS): Refresh. Reports ▸ hidden before P2-016.</summary>
+    /// <summary>OE-004 §6.2 (C-SNAPSHOTS): Refresh. Reports ▸ is hidden (P2-016 §4).</summary>
     private static List<ObjectExplorerContextMenuItem> BuildDatabaseSnapshotsFolderMenu() =>
     [
         ObjectExplorerContextMenuItem.Action("Refresh", "Refresh", "Refresh", "RefreshObjectExplorer")

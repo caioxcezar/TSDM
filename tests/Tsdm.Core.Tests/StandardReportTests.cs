@@ -158,7 +158,7 @@ public class StandardReportTests
 
         Assert.Contains("Index Usage Statistics  [Sales]", text, StringComparison.Ordinal);
         Assert.Contains("User Reads: 1", text, StringComparison.Ordinal);
-        Assert.Contains("x,y: 2.00 (0.2%)", text, StringComparison.Ordinal);
+        Assert.Contains("x,y: 2 (0.2%)", text, StringComparison.Ordinal);
         Assert.Contains("Object Name  Reads", text, StringComparison.Ordinal);
     }
 

@@ -76,7 +76,8 @@ public sealed record ReportPage(
                         if (!ReportValueFormatter.TryNumber(value, out var number) || number <= 0)
                             continue;
                         slices.Add(new(ReportValueFormatter.Format(table.Value(row, block.LabelColumn!), ReportValueFormat.Text, culture),
-                            (double)number, ReportValueFormatter.Format(value, ReportValueFormat.Decimal, culture)));
+                            (double)number, ReportValueFormatter.Format(value,
+                            number == decimal.Truncate(number) ? ReportValueFormat.Integer : ReportValueFormat.Decimal, culture)));
                     }
                     blocks.Add(new(block, blockTitle, [], [], [], slices));
                     break;
