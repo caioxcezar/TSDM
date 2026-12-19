@@ -237,6 +237,67 @@ public class XEventProfilerUiTests
     }
 
     [AvaloniaFact]
+    public async Task P2014_3_4_RowsShowTextAndDurationAndSelectingOneFillsDetails()
+    {
+        var session = new XEventServerSession();
+        var window = new MainWindow { Width = 1100, Height = 640 };
+        window.Show();
+        try
+        {
+            var folder = await ExpandProfilerAsync(window, session);
+            window.Explorer.SelectedNode = folder.Children[0];
+            session.Pending.Enqueue([
+                Event(1, "sql_batch_completed", "SELECT * FROM dbo.Customers", "1532"),
+                Event(2, "rpc_completed", "exec sp_who", "210")]);
+            window.Commands[XEventProfiler.LaunchSessionCommandName].Execute(null);
+            var view = await WaitForViewerAsync(window);
+            await WaitUntilAsync(window, () => view.Grid.RowCount == 2);
+
+            Assert.Contains("batch_text", view.Definition.DefaultColumns);
+            Assert.Contains("duration", view.Definition.DefaultColumns);
+            Assert.Equal("SELECT * FROM dbo.Customers", ReadCell(view, 0, "batch_text"));
+            Assert.Equal("1532", ReadCell(view, 0, "duration"));
+            Assert.True(view.AutoScroll.IsChecked);
+
+            view.Grid.Surface.MoveCurrentCell(1, 0);
+            Update(window);
+            Assert.Equal("rpc_completed", view.Details.Items.Cast<KeyValuePair<string, string>>().First().Value);
+            view.Grid.Surface.MoveCurrentCell(0, 0);
+            Update(window);
+            Assert.Equal(
+                ["name", "timestamp", "batch_text", "duration", "cpu_time", "client_app_name", "session_id"],
+                view.Details.Items.Cast<KeyValuePair<string, string>>().Select(field => field.Key));
+            Assert.Equal("SELECT * FROM dbo.Customers",
+                view.Details.Items.Cast<KeyValuePair<string, string>>().Single(field => field.Key == "batch_text").Value);
+            var captureDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_DIR");
+            if (!string.IsNullOrWhiteSpace(captureDir))
+                Capture(window, captureDir, "P-39");
+
+            // Auto Scroll keeps the newest row visible as events arrive; off, the grid stays where it is.
+            session.Pending.Enqueue([.. Enumerable.Range(3, 80).Select(i => Event(i, "sql_batch_completed", $"SELECT {i}", "1"))]);
+            await view.PollAsync();
+            await WaitUntilAsync(window, () => view.Grid.Surface.FirstRow > 0 && view.Grid.Surface.FirstRow == view.Grid.Surface.MaxFirstRow);
+            view.AutoScroll.IsChecked = false;
+            view.Grid.Surface.FirstRow = 0;
+            session.Pending.Enqueue([Event(90, "sql_batch_completed", "SELECT 90", "1")]);
+            await view.PollAsync();
+            Update(window);
+            Assert.Equal(0, view.Grid.Surface.FirstRow);
+
+            // Clear empties the Details pane too.
+            view.Clear();
+            Assert.Empty(view.Details.Items);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static string? ReadCell(XEventViewerView view, int row, string column) =>
+        view.Buffer.Events[row].GetValue(column);
+
+    [AvaloniaFact]
     public async Task P2014_7_7_LaunchFailureShowsErrorBoxAndOpensNoViewer()
     {
         var session = new XEventServerSession { LaunchFailure = new InvalidOperationException("ALTER ANY EVENT SESSION permission denied.") };
