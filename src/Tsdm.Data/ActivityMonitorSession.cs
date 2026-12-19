@@ -19,6 +19,18 @@ public interface IActivityMonitorSession : IAsyncDisposable
 
     /// <summary>Reads one sample of the Overview counters (P2-002 §9 Overview row).</summary>
     Task<ActivityMonitorOverviewSample> ReadOverviewAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>The monitor connection's own session id, which Kill refuses (P2-002 §7.4).</summary>
+    Task<int> ReadOwnSessionIdAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Reads the Processes pane rows (P2-002 §9 Processes row); head blockers are marked.</summary>
+    Task<IReadOnlyList<ActivityMonitorProcess>> ReadProcessesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>The last T-SQL batch of a session for Details, or empty when the session is gone (P2-002 §6).</summary>
+    Task<string> ReadLastBatchAsync(int sessionId, CancellationToken cancellationToken = default);
+
+    /// <summary>Runs <c>KILL</c> on a session; needs ALTER ANY CONNECTION (P2-002 §7.4).</summary>
+    Task KillAsync(int sessionId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>SqlClient implementation of <see cref="IActivityMonitorSession"/>.</summary>
@@ -49,6 +61,97 @@ public sealed class SqlActivityMonitorSession(SqlConnection connection) : IActiv
              WHERE pc.counter_name = N'Batch Requests/sec'
                AND pc.[object_name] LIKE N'%SQL Statistics%'), 0) AS batch_requests;
         """;
+
+    // One row per session. The longest wait of each session's tasks gives the wait columns; Task State is
+    // the request status (blank for idle sessions) †. Memory is in 8 KB pages.
+    internal const string ProcessesSql = """
+        SELECT
+            s.session_id,
+            s.is_user_process,
+            ISNULL(s.login_name, N''),
+            ISNULL(DB_NAME(COALESCE(r.database_id, s.database_id)), N''),
+            ISNULL(UPPER(r.status), N''),
+            ISNULL(r.command, N''),
+            ISNULL(s.program_name, N''),
+            wt.wait_duration_ms,
+            ISNULL(wt.wait_type, N''),
+            ISNULL(wt.resource_description, N''),
+            COALESCE(NULLIF(r.blocking_session_id, 0), wt.blocking_session_id),
+            CAST(s.memory_usage AS bigint) * 8,
+            ISNULL(s.host_name, N''),
+            ISNULL(wg.name, N'')
+        FROM sys.dm_exec_sessions AS s
+        LEFT JOIN sys.dm_exec_requests AS r ON r.session_id = s.session_id
+        OUTER APPLY (
+            SELECT TOP (1) w.wait_duration_ms, w.wait_type, w.resource_description,
+                NULLIF(w.blocking_session_id, w.session_id) AS blocking_session_id
+            FROM sys.dm_os_waiting_tasks AS w
+            WHERE w.session_id = s.session_id
+            ORDER BY w.wait_duration_ms DESC) AS wt
+        LEFT JOIN sys.dm_resource_governor_workload_groups AS wg ON wg.group_id = s.group_id
+        ORDER BY s.session_id;
+        """;
+
+    // The most recent batch of the session's connection; sessions without one (system sessions, or a
+    // connection that has not sent a batch yet) fall back to the input buffer.
+    internal const string LastBatchSql = """
+        SELECT COALESCE(
+            (SELECT TOP (1) t.text
+             FROM sys.dm_exec_connections AS c
+             CROSS APPLY sys.dm_exec_sql_text(c.most_recent_sql_handle) AS t
+             WHERE c.session_id = @session_id),
+            (SELECT TOP (1) b.event_info FROM sys.dm_exec_input_buffer(@session_id, NULL) AS b),
+            N'');
+        """;
+
+    public async Task<int> ReadOwnSessionIdAsync(CancellationToken cancellationToken = default)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT CAST(@@SPID AS int);";
+        return (int)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
+    }
+
+    public async Task<IReadOnlyList<ActivityMonitorProcess>> ReadProcessesAsync(CancellationToken cancellationToken = default)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = ProcessesSql;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var rows = new List<ActivityMonitorProcess>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            rows.Add(new ActivityMonitorProcess(
+                reader.GetInt16(0),
+                reader.GetBoolean(1),
+                reader.GetString(2),
+                reader.GetString(3),
+                reader.GetString(4),
+                reader.GetString(5),
+                reader.GetString(6),
+                reader.IsDBNull(7) ? null : reader.GetInt64(7),
+                reader.GetString(8),
+                reader.GetString(9),
+                reader.IsDBNull(10) ? null : Convert.ToInt32(reader.GetValue(10), System.Globalization.CultureInfo.InvariantCulture),
+                reader.GetInt64(11),
+                reader.GetString(12),
+                reader.GetString(13)));
+        }
+        return ActivityMonitorProcesses.MarkHeadBlockers(rows);
+    }
+
+    public async Task<string> ReadLastBatchAsync(int sessionId, CancellationToken cancellationToken = default)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = LastBatchSql;
+        command.Parameters.Add(new SqlParameter("@session_id", System.Data.SqlDbType.Int) { Value = sessionId });
+        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) as string ?? "";
+    }
+
+    public async Task KillAsync(int sessionId, CancellationToken cancellationToken = default)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = ActivityMonitorProcesses.KillStatement(sessionId);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
 
     public async Task<bool> HasViewServerStateAsync(CancellationToken cancellationToken = default)
     {

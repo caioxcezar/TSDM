@@ -19,7 +19,7 @@ using Xunit;
 
 namespace Tsdm.UiTests;
 
-public class ActivityMonitorTests
+public partial class ActivityMonitorTests
 {
     [AvaloniaFact]
     public void P2002_1_CtrlAltA_OpensServerTabWithSixPanesInOrder()
@@ -353,6 +353,32 @@ public class ActivityMonitorTests
             var sample = new ActivityMonitorOverviewSample(12 + Reads % 5 * 7, Reads % 3, Reads * 10L * 1024 * 1024, 1_000 + Reads * 1_200L);
             Reads++;
             return Task.FromResult(sample);
+        }
+
+        public int OwnSessionId { get; set; } = 61;
+        public List<ActivityMonitorProcess> Processes { get; } = [];
+        public int ProcessReads { get; private set; }
+        public List<int> Killed { get; } = [];
+        public Exception? KillFailure { get; set; }
+
+        public Task<int> ReadOwnSessionIdAsync(CancellationToken cancellationToken = default) => Task.FromResult(OwnSessionId);
+
+        public Task<IReadOnlyList<ActivityMonitorProcess>> ReadProcessesAsync(CancellationToken cancellationToken = default)
+        {
+            ProcessReads++;
+            return Task.FromResult(ActivityMonitorProcesses.MarkHeadBlockers(Processes));
+        }
+
+        public Task<string> ReadLastBatchAsync(int sessionId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(FormattableString.Invariant($"UPDATE dbo.Orders SET Status = 2; -- session {sessionId}"));
+
+        public Task KillAsync(int sessionId, CancellationToken cancellationToken = default)
+        {
+            if (KillFailure != null)
+                return Task.FromException(KillFailure);
+            Killed.Add(sessionId);
+            Processes.RemoveAll(row => row.SessionId == sessionId);
+            return Task.CompletedTask;
         }
 
         public ValueTask DisposeAsync()
