@@ -48,8 +48,15 @@ public static class SqlTokenizer
 {
     /// <summary>Computes only the end-of-line lexical state without allocating tokens, for fast
     /// incremental state propagation across large scripts.</summary>
-    public static SqlLexState ScanLineState(ReadOnlySpan<char> line, SqlLexState startState)
+    public static SqlLexState ScanLineState(ReadOnlySpan<char> line, SqlLexState startState) =>
+        ScanLineState(line, startState, sqlCmdMode: false);
+
+    /// <summary>As <see cref="ScanLineState(ReadOnlySpan{char}, SqlLexState)"/>; in SQLCMD mode a
+    /// command line leaves the state unchanged (P2-008 §7.2).</summary>
+    public static SqlLexState ScanLineState(ReadOnlySpan<char> line, SqlLexState startState, bool sqlCmdMode)
     {
+        if (sqlCmdMode && startState == SqlLexState.Initial && SqlCmdScript.CommandStart(line) >= 0)
+            return SqlLexState.Initial;
         var mode = startState.Mode;
         var depth = startState.CommentDepth;
         var i = 0;
@@ -118,11 +125,22 @@ public static class SqlTokenizer
     /// ending <see cref="SqlLexState"/>.</summary>
     public static SqlLexState TokenizeLine(ReadOnlySpan<char> line, SqlLexState startState,
         SqlVocabulary vocabulary, List<SqlToken> tokens, string batchSeparator = BatchSplitter.DefaultSeparator,
-        bool recognizeTemplateParameters = true)
+        bool recognizeTemplateParameters = true, bool sqlCmdMode = false)
     {
         ArgumentNullException.ThrowIfNull(vocabulary);
         ArgumentNullException.ThrowIfNull(tokens);
         tokens.Clear();
+
+        // P2-008 §4: in SQLCMD mode a command line, from its ':' or '!!' to the end, is one token
+        // shaded as a SQLCMD command; any comments before it keep their own color.
+        if (sqlCmdMode && startState == SqlLexState.Initial && SqlCmdScript.CommandStart(line) is var command and >= 0)
+        {
+            if (command > 0 && !line[..command].IsWhiteSpace())
+                TokenizeLine(line[..command], SqlLexState.Initial, vocabulary, tokens, batchSeparator,
+                    recognizeTemplateParameters);
+            tokens.Add(new SqlToken(command, line.Length - command, SqlTokenKind.SqlCmdCommand));
+            return SqlLexState.Initial;
+        }
 
         if (startState == SqlLexState.Initial &&
             !string.IsNullOrWhiteSpace(batchSeparator) &&

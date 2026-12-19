@@ -1,0 +1,54 @@
+{
+  "id": "ActivityTopConnections",
+  "scope": "server",
+  "title": "ReportActivityTopConnections",
+  "permission": "VIEW SERVER STATE",
+  "parameters": [],
+  "queries": [
+    {
+      "name": "summary",
+      "sql": "SELECT COUNT(*) AS connection_count, COUNT(DISTINCT s.login_name) AS login_count, COUNT(DISTINCT s.host_name) AS host_count FROM sys.dm_exec_connections AS c JOIN sys.dm_exec_sessions AS s ON s.session_id = c.session_id;"
+    },
+    {
+      "name": "byLogin",
+      "sql": "SELECT TOP (10) s.login_name, COUNT(*) AS connection_count FROM sys.dm_exec_connections AS c JOIN sys.dm_exec_sessions AS s ON s.session_id = c.session_id GROUP BY s.login_name ORDER BY connection_count DESC, s.login_name;"
+    },
+    {
+      "name": "connections",
+      "sql": "SELECT TOP (100) s.login_name, s.host_name, s.program_name, COUNT(*) AS connection_count, SUM(CAST(c.num_reads AS bigint)) AS reads, SUM(CAST(c.num_writes AS bigint)) AS writes, MIN(c.connect_time) AS first_connect_time FROM sys.dm_exec_connections AS c JOIN sys.dm_exec_sessions AS s ON s.session_id = c.session_id GROUP BY s.login_name, s.host_name, s.program_name ORDER BY connection_count DESC, s.login_name, s.host_name, s.program_name;"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "keyValue",
+      "query": "summary",
+      "fields": [
+        { "label": "ReportConnections", "column": "connection_count", "format": "integer" },
+        { "label": "ReportLogins", "column": "login_count", "format": "integer" },
+        { "label": "ReportHosts", "column": "host_count", "format": "integer" }
+      ]
+    },
+    {
+      "type": "pieChart",
+      "title": "ReportConnectionsByLogin",
+      "query": "byLogin",
+      "labelColumn": "login_name",
+      "valueColumn": "connection_count"
+    },
+    {
+      "type": "table",
+      "title": "ReportTopConnections",
+      "query": "connections",
+      "collapsible": true,
+      "fields": [
+        { "label": "ReportLoginName", "column": "login_name" },
+        { "label": "ReportHostName", "column": "host_name" },
+        { "label": "ReportProgramName", "column": "program_name" },
+        { "label": "ReportConnections", "column": "connection_count", "format": "integer" },
+        { "label": "ReportReads", "column": "reads", "format": "integer" },
+        { "label": "ReportWrites", "column": "writes", "format": "integer" },
+        { "label": "ReportFirstConnectTime", "column": "first_connect_time", "format": "dateTime" }
+      ]
+    }
+  ]
+}

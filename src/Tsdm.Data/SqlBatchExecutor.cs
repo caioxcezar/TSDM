@@ -24,6 +24,10 @@ public static class SqlBatchExecutor
     /// <summary>The server's "Changed database context to ..." message, sent after each <c>USE</c>.</summary>
     private const int ChangedDatabaseContext = 5701;
 
+    /// <summary>The single column of the result set SQL Server returns for a showplan
+    /// (<c>SET SHOWPLAN_XML</c> and <c>SET STATISTICS XML</c>; P2-001 §9).</summary>
+    internal const string ShowplanColumn = "Microsoft SQL Server 2005 XML Showplan";
+
     /// <summary>Runs one verbatim batch on the caller's open, exclusively held connection.
     /// Events are delivered serially off the calling thread. The returned result describes
     /// the outcome and whether the same session can run another batch.</summary>
@@ -32,6 +36,14 @@ public static class SqlBatchExecutor
         int? commandTimeoutSeconds = null) =>
         Task.Run(() => Execute(connection, sql, receive, cancellationToken, parseOnly: false, commandTimeoutSeconds));
 
+    /// <summary>Runs one batch like <see cref="ExecuteAsync"/>, but publishes each showplan result set
+    /// TSDM requested as <see cref="BatchEvent.Plan"/> events instead of columns and rows (P2-001 §7).
+    /// <paramref name="planOnly"/> tells the cancel probe that the session compiles without executing.</summary>
+    internal static Task<BatchResult> ExecuteCapturingPlansAsync(SqlConnection connection, string sql,
+        Action<BatchEvent> receive, CancellationToken cancellationToken, int? commandTimeoutSeconds, bool planOnly) =>
+        Task.Run(() => Execute(connection, sql, receive, cancellationToken, parseOnly: false, commandTimeoutSeconds,
+            capturePlans: true, rowlessProbe: planOnly));
+
     internal static Task<BatchResult> ParseAsync(SqlConnection connection, string sql,
         Action<BatchEvent> receive, CancellationToken cancellationToken,
         int? commandTimeoutSeconds = null) =>
@@ -39,8 +51,9 @@ public static class SqlBatchExecutor
 
     private static async Task<BatchResult> Execute(SqlConnection connection, string sql,
         Action<BatchEvent> receive, CancellationToken cancellationToken, bool parseOnly,
-        int? commandTimeoutSeconds)
+        int? commandTimeoutSeconds, bool capturePlans = false, bool rowlessProbe = false)
     {
+        rowlessProbe |= parseOnly;
         var sessionId = connection.ClientConnectionId;
         // A closed connection reports its initial catalog, not the session's last database, so a
         // batch that starts on a closed connection reports no database and sends nothing (QE-003 §7).
@@ -106,7 +119,18 @@ public static class SqlBatchExecutor
             foreach (SqlError error in args.Errors) Report(error);
         }
 
-        command.StatementCompleted += (_, args) => Observe(new BatchEvent.RowCount(statement++, args.RecordCount));
+        // The DONE token of a showplan result set reports its own row count, which is not a user
+        // statement; it is the first count raised while that result set is read (P2-001 §7).
+        int? planRows = null;
+        command.StatementCompleted += (_, args) =>
+        {
+            if (planRows is { } rows && args.RecordCount == rows)
+            {
+                planRows = null;
+                return;
+            }
+            Observe(new BatchEvent.RowCount(statement++, args.RecordCount));
+        };
         connection.InfoMessage += OnInfo;
         try
         {
@@ -119,6 +143,12 @@ public static class SqlBatchExecutor
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (reader.FieldCount == 0) continue;
+                if (capturePlans && reader.FieldCount == 1 &&
+                    string.Equals(reader.GetName(0), ShowplanColumn, StringComparison.Ordinal))
+                {
+                    ReadPlans(reader);
+                    continue;
+                }
                 var schema = reader.GetColumnSchema();
                 var columns = schema.Select(c => new ResultColumn(
                     c.ColumnName,
@@ -189,7 +219,7 @@ public static class SqlBatchExecutor
         bool canReuse = outcome switch
         {
             BatchOutcome.Canceled or BatchOutcome.TimedOut =>
-                await VerifySessionAsync(connection, sessionId, parseOnly).ConfigureAwait(false),
+                await VerifySessionAsync(connection, sessionId, rowlessProbe).ConfigureAwait(false),
             BatchOutcome.ConnectionLost => false,
             _ => connection.State == ConnectionState.Open && connection.ClientConnectionId == sessionId
         };
@@ -216,6 +246,44 @@ public static class SqlBatchExecutor
         // A reusable session reports its own database; a lost one needs the result to carry it.
         return new BatchResult(outcome, canReuse,
             canReuse || databaseUnknown || string.IsNullOrEmpty(liveDatabase) ? null : liveDatabase, databaseUnknown);
+
+        // A showplan result set holds one XML document per row; it is not a user result set.
+        void ReadPlans(SqlDataReader reader)
+        {
+            planRows = 0;
+            try
+            {
+                ReadPlanRows(reader);
+            }
+            finally
+            {
+                planRows = null;
+            }
+        }
+
+        void ReadPlanRows(SqlDataReader reader)
+        {
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                reading = true;
+                bool hasRow;
+                try
+                {
+                    hasRow = reader.Read();
+                }
+                finally
+                {
+                    reading = false;
+                    foreach (var item in readAhead) Publish(item);
+                    readAhead.Clear();
+                }
+                if (!hasRow) break;
+                planRows++;
+                if (!reader.IsDBNull(0))
+                    Publish(new BatchEvent.Plan(reader.GetString(0)));
+            }
+        }
     }
 
     /// <summary>True when a lost batch may have changed the database after its last confirmed
@@ -229,7 +297,7 @@ public static class SqlBatchExecutor
         return mayRunUnlisted || confirmedDatabaseChanges != count;
     }
 
-    private static async Task<bool> VerifySessionAsync(SqlConnection connection, Guid sessionId, bool parseOnly)
+    private static async Task<bool> VerifySessionAsync(SqlConnection connection, Guid sessionId, bool rowlessProbe)
     {
         if (connection.State != ConnectionState.Open || connection.ClientConnectionId != sessionId) return false;
         using var probe = connection.CreateCommand();
@@ -241,9 +309,9 @@ public static class SqlBatchExecutor
             connection.StatisticsEnabled = false;
         try
         {
-            if (parseOnly)
+            if (rowlessProbe)
             {
-                // The same probe can be parsed but will not return a row until cleanup.
+                // The same probe can be parsed (or only compiled) but will not return a row until cleanup.
                 await probe.ExecuteNonQueryAsync().ConfigureAwait(false);
                 return connection.ClientConnectionId == sessionId;
             }

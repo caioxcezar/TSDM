@@ -19,14 +19,15 @@ public class ObjectExplorerServerSecurityTests
 
         // OE-002 #2: A connected server shows Databases, Security, Server Objects, Management in that order.
         Assert.Equal(
-            ["Databases", "Security", "Server Objects", "Management"],
+            ["Databases", "Security", "Server Objects", "Management", "XEvent Profiler"],
             root.Children.Select(child => child.Text));
         Assert.Equal(
             [
                 ObjectExplorerFolderKind.Databases,
                 ObjectExplorerFolderKind.Security,
                 ObjectExplorerFolderKind.ServerObjects,
-                ObjectExplorerFolderKind.Management
+                ObjectExplorerFolderKind.Management,
+                ObjectExplorerFolderKind.XEventProfiler
             ],
             root.Children.Select(child => child.FolderKind));
 

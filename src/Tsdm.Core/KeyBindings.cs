@@ -24,6 +24,7 @@ public static class KeyBindingScopes
     public const string ResultsGrid = "ResultsGrid";
     public const string ObjectExplorer = "ObjectExplorer";
     public const string ObjectExplorerDetails = "ObjectExplorerDetails";
+    public const string Report = "Report";
 }
 
 /// <summary>A single keystroke (key plus modifiers) independent of UI toolkit types.</summary>
@@ -910,6 +911,9 @@ public static class DefaultKeyBindings
         Bind("CopyWithNames", "Ctrl+Shift+C", KeyBindingScopes.ObjectExplorerDetails);
         Bind("NextPane", "F6", KeyBindingScopes.ObjectExplorerDetails);
         Bind("PreviousPane", "Shift+F6", KeyBindingScopes.ObjectExplorerDetails);
+
+        // P2-016 §8 report viewer
+        Bind("Refresh", "F5", KeyBindingScopes.Report);
 
         return entries;
     }

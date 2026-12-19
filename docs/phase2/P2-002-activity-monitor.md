@@ -47,6 +47,12 @@ Overview is expanded and the others collapsed on open †. Grid column sets are
 ## 6. Menus & context menus
 - Overview (right-click): `Refresh Interval ▸` 1 s, 5 s, **10 s** (default), 30 s, 1 min, 5 min,
   15 min, 1 hour · `Pause` · `Resume` · `Refresh`.
+  TSDM spells the intervals out as `1 second`, `5 seconds`, `10 seconds`, `30 seconds`,
+  `1 minute`, `5 minutes`, `15 minutes`, `1 hour` †, shown as radio items with the current
+  interval checked. `Pause` is enabled while running and `Resume` while paused; `Refresh` polls
+  once even while paused. A failed refresh pauses with a message above the panes. A login without
+  VIEW SERVER STATE sees an explanation above the panes, which stay empty with no polling. The
+  connection is not opened again until the tab is reopened.
 - Processes row: `Details` (last T-SQL batch text dialog with a Kill Process button) ·
   `Kill Process` (confirmation: "Are you sure you want to kill process `<id>`?") · `Show Blocking
   Sessions` † (filters to the blocking chain).

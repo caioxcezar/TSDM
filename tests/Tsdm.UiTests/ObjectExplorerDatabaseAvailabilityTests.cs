@@ -79,7 +79,7 @@ public partial class ObjectExplorerDatabaseAvailabilityTests
             Assert.False(bringOnline.IsEnabled);
             Assert.False(shrink.IsEnabled);
             Assert.True(backUp.IsEnabled);
-            Assert.False(restore.IsEnabled);
+            Assert.True(restore.IsEnabled);
             Assert.True(generateScripts.IsEnabled);
             Assert.True(generateScripts.Command!.CanExecute(null));
             Assert.True(importFlatFile.IsEnabled);

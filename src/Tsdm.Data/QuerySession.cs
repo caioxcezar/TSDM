@@ -81,6 +81,19 @@ public interface IQuerySession : IAsyncDisposable
     Task<BatchResult> ParseAsync(IReadOnlyList<ScriptBatch> batches, Action<BatchEvent> receive,
         int firstLine = 1, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
+
+    /// <summary>Compiles each batch with <c>SET SHOWPLAN_XML ON</c>, so nothing executes, and publishes
+    /// one <see cref="BatchEvent.Plan"/> per batch plus any diagnostics (P2-001 §7.1, §9).</summary>
+    Task<BatchResult> DisplayEstimatedPlanAsync(IReadOnlyList<ScriptBatch> batches, Action<BatchEvent> receive,
+        int firstLine = 1, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    /// <summary>Runs the script with <c>SET STATISTICS XML ON</c>, publishing results as usual plus one
+    /// <see cref="BatchEvent.Plan"/> per statement, and optionally one client statistics snapshot
+    /// (P2-001 §7.2, §9).</summary>
+    Task<BatchResult> ExecuteWithActualPlanAsync(IReadOnlyList<ScriptBatch> batches, Action<BatchEvent> receive,
+        bool collectStatistics, int firstLine = 1, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
 }
 
 public sealed class QuerySession : IQuerySession
@@ -354,44 +367,145 @@ public sealed class QuerySession : IQuerySession
 
     public Task<BatchResult> ExecuteWithStatisticsAsync(IReadOnlyList<ScriptBatch> batches, Action<BatchEvent> receive,
         int firstLine = 1, CancellationToken cancellationToken = default) =>
-        RunExclusiveAsync(async () =>
+        RunExclusiveAsync(() => RunWithStatisticsCoreAsync(batches, () => BatchScriptRunner.RunAsync(ExecuteCoreAsync,
+            batches, receive, firstLine, repeatBatches: true, cancellationToken), cancellationToken), cancellationToken);
+
+    private async Task<BatchResult> RunWithStatisticsCoreAsync(IReadOnlyList<ScriptBatch> batches,
+        Func<Task<BatchResult>> run, CancellationToken cancellationToken)
+    {
+        var wasEnabled = _connection.StatisticsEnabled;
+        _connection.StatisticsEnabled = true;
+        try
         {
-            var wasEnabled = _connection.StatisticsEnabled;
-            _connection.StatisticsEnabled = true;
+            _connection.ResetStatistics();
+            var result = await run().ConfigureAwait(false);
+            if (batches.Count == 0 || cancellationToken.IsCancellationRequested)
+                return result;
+
+            var counters = _connection.RetrieveStatistics();
+            long Read(string name) => counters[name] is long value ? value : 0;
+            return result with
+            {
+                Statistics = new ClientStatistics
+                {
+                    IduStatements = Read("IduCount"),
+                    IduRows = Read("IduRows"),
+                    SelectStatements = Read("SelectCount"),
+                    SelectRows = Read("SelectRows"),
+                    Transactions = Read("Transactions"),
+                    RoundTrips = Read("ServerRoundtrips"),
+                    PacketsSent = Read("BuffersSent"),
+                    PacketsReceived = Read("BuffersReceived"),
+                    BytesSent = Read("BytesSent"),
+                    BytesReceived = Read("BytesReceived"),
+                    ExecutionMilliseconds = Read("ExecutionTime"),
+                    ServerWaitMilliseconds = Read("NetworkServerTime")
+                }
+            };
+        }
+        finally
+        {
+            _connection.StatisticsEnabled = wasEnabled;
+        }
+    }
+
+    internal const string ShowplanXmlOnSql = "SET SHOWPLAN_XML ON;";
+    internal const string ShowplanXmlOffSql = "SET SHOWPLAN_XML OFF;";
+    internal const string StatisticsXmlOnSql = "SET STATISTICS XML ON;";
+    internal const string StatisticsXmlOffSql = "SET STATISTICS XML OFF;";
+
+    public Task<BatchResult> DisplayEstimatedPlanAsync(IReadOnlyList<ScriptBatch> batches, Action<BatchEvent> receive,
+        int firstLine = 1, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(batches);
+        ArgumentNullException.ThrowIfNull(receive);
+        // SHOWPLAN_XML must be the only statement in its batch, so it is sent on its own (P2-001 §9).
+        return RunExclusiveAsync(() => RunPlanModeCoreAsync(ShowplanXmlOnSql, ShowplanXmlOffSql, receive,
+            () => BatchScriptRunner.RunAsync(EstimateBatchAsync, batches, receive, firstLine,
+                repeatBatches: false, cancellationToken), cancellationToken), cancellationToken);
+
+        Task<BatchResult> EstimateBatchAsync(string sql, Action<BatchEvent> publish, CancellationToken token) =>
+            SqlBatchExecutor.ExecuteCapturingPlansAsync(_connection, sql, publish, token, CommandTimeoutSeconds,
+                planOnly: true);
+    }
+
+    public Task<BatchResult> ExecuteWithActualPlanAsync(IReadOnlyList<ScriptBatch> batches, Action<BatchEvent> receive,
+        bool collectStatistics, int firstLine = 1, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(batches);
+        ArgumentNullException.ThrowIfNull(receive);
+        return RunExclusiveAsync(() => collectStatistics
+            ? RunWithStatisticsCoreAsync(batches, RunAsync, cancellationToken)
+            : RunAsync(), cancellationToken);
+
+        Task<BatchResult> RunAsync() => RunPlanModeCoreAsync(StatisticsXmlOnSql, StatisticsXmlOffSql, receive,
+            () => BatchScriptRunner.RunAsync(ExecuteBatchAsync, batches, receive, firstLine,
+                repeatBatches: true, cancellationToken), cancellationToken);
+
+        Task<BatchResult> ExecuteBatchAsync(string sql, Action<BatchEvent> publish, CancellationToken token) =>
+            SqlBatchExecutor.ExecuteCapturingPlansAsync(_connection, sql, publish, token, CommandTimeoutSeconds,
+                planOnly: false);
+    }
+
+    /// <summary>Turns a showplan option on, runs <paramref name="run"/> and turns it off again. The off
+    /// statement runs even after cancellation; a session whose option cannot be reset is closed so the
+    /// editor never reuses it with plans still on.</summary>
+    private async Task<BatchResult> RunPlanModeCoreAsync(string onSql, string offSql, Action<BatchEvent> receive,
+        Func<Task<BatchResult>> run, CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return new BatchResult(BatchOutcome.Canceled, true);
+        bool reset = false;
+        BatchResult result;
+        try
+        {
+            result = await RunSetupAsync(onSql, cancellationToken).ConfigureAwait(false);
+            if (result is { Outcome: BatchOutcome.Succeeded, CanReuseConnection: true })
+                result = await run().ConfigureAwait(false);
+        }
+        finally
+        {
             try
             {
-                _connection.ResetStatistics();
-                var result = await BatchScriptRunner.RunAsync(ExecuteCoreAsync, batches, receive, firstLine,
-                    repeatBatches: true, cancellationToken).ConfigureAwait(false);
-                if (batches.Count == 0 || cancellationToken.IsCancellationRequested)
-                    return result;
-
-                var counters = _connection.RetrieveStatistics();
-                long Read(string name) => counters[name] is long value ? value : 0;
-                return result with
+                if (_connection.State == ConnectionState.Open)
                 {
-                    Statistics = new ClientStatistics
-                    {
-                        IduStatements = Read("IduCount"),
-                        IduRows = Read("IduRows"),
-                        SelectStatements = Read("SelectCount"),
-                        SelectRows = Read("SelectRows"),
-                        Transactions = Read("Transactions"),
-                        RoundTrips = Read("ServerRoundtrips"),
-                        PacketsSent = Read("BuffersSent"),
-                        PacketsReceived = Read("BuffersReceived"),
-                        BytesSent = Read("BytesSent"),
-                        BytesReceived = Read("BytesReceived"),
-                        ExecutionMilliseconds = Read("ExecutionTime"),
-                        ServerWaitMilliseconds = Read("NetworkServerTime")
-                    }
-                };
+                    var cleanup = await RunSetupAsync(offSql, CancellationToken.None).ConfigureAwait(false);
+                    reset = cleanup is { Outcome: BatchOutcome.Succeeded, CanReuseConnection: true };
+                }
             }
             finally
             {
-                _connection.StatisticsEnabled = wasEnabled;
+                if (!reset)
+                    await _connection.CloseAsync().ConfigureAwait(false);
             }
-        }, cancellationToken);
+        }
+        // A run that already lost its session keeps the state it reported; one lost only by the
+        // failed reset is reported as a lost connection.
+        if (reset || !result.CanReuseConnection)
+            return result;
+        return new BatchResult(BatchOutcome.ConnectionLost, false);
+
+        // The SET statements are infrastructure, outside the user's measured script.
+        async Task<BatchResult> RunSetupAsync(string sql, CancellationToken token)
+        {
+            var collecting = _connection.StatisticsEnabled;
+            if (collecting)
+                _connection.StatisticsEnabled = false;
+            try
+            {
+                return await ExecuteCoreAsync(sql, item =>
+                {
+                    if (item is BatchEvent.Diagnostic diagnostic)
+                        receive(diagnostic with { Line = 0 });
+                }, token).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (collecting)
+                    _connection.StatisticsEnabled = true;
+            }
+        }
+    }
 
     public Task<BatchResult> ParseAsync(IReadOnlyList<ScriptBatch> batches, Action<BatchEvent> receive,
         int firstLine = 1, CancellationToken cancellationToken = default)
