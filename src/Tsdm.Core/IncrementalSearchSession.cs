@@ -23,6 +23,15 @@ public sealed class SearchSessionState
     /// <summary>Most recent non-empty search text recalled when pressing Ctrl+I or Ctrl+Shift+I
     /// immediately after starting incremental search.</summary>
     public string LastSearchText { get; set; } = string.Empty;
+
+    /// <summary>Match whole word setting of the Quick Find panel (P2-006 §4).</summary>
+    public bool WholeWord { get; set; }
+
+    /// <summary>Find what history, most recent first (P2-006 §5, 20 entries).</summary>
+    public List<string> FindHistory { get; } = [];
+
+    /// <summary>Replace with history, most recent first (P2-006 §5, 20 entries).</summary>
+    public List<string> ReplaceHistory { get; } = [];
 }
 
 /// <summary>Immutable view of the current incremental search state.</summary>

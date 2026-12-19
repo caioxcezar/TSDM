@@ -879,6 +879,12 @@ public static class DefaultKeyBindings
         Bind("ClearBookmarks", "Ctrl+K, Ctrl+L", KeyBindingScopes.TextEditor);
 
         // SH-007 §7.8 Search (S)
+        Bind("QuickFind", "Ctrl+F", KeyBindingScopes.TextEditor);
+        Bind("QuickReplace", "Ctrl+H", KeyBindingScopes.TextEditor);
+        Bind("FindNext", "F3", KeyBindingScopes.TextEditor);
+        Bind("FindPrevious", "Shift+F3", KeyBindingScopes.TextEditor);
+        Bind("FindNextSelected", "Ctrl+F3", KeyBindingScopes.TextEditor);
+        Bind("FindPreviousSelected", "Ctrl+Shift+F3", KeyBindingScopes.TextEditor);
         Bind("IncrementalSearch", "Ctrl+I", KeyBindingScopes.TextEditor);
         Bind("ReverseIncrementalSearch", "Ctrl+Shift+I", KeyBindingScopes.TextEditor);
 
