@@ -13061,4 +13061,204 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>Data row {0:N0} could not be loaded. Values: {1}. Check the column types and constraints, or allow nulls in Modify Columns.</value>
     <comment>Import error. {0} is the one-based data record number excluding the header and {1} is a preview of the row values.</comment>
   </data>
+  <data name="BackupTitle" xml:space="preserve">
+    <value>Back Up Database - {0}</value>
+    <comment>Window title of the Back Up Database task dialog (P2-011 §4). {0} is the database name.</comment>
+  </data>
+  <data name="BackupPageGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>Back Up Database page list entry (P2-011 §4).</comment>
+  </data>
+  <data name="BackupPageMediaOptions" xml:space="preserve">
+    <value>Media Options</value>
+    <comment>Back Up Database page list entry (P2-011 §4).</comment>
+  </data>
+  <data name="BackupPageBackupOptions" xml:space="preserve">
+    <value>Backup Options</value>
+    <comment>Back Up Database page list entry (P2-011 §4).</comment>
+  </data>
+  <data name="BackupPageMediaOptionsPlaceholder" xml:space="preserve">
+    <value>Media options use the defaults: append to the existing backup set without verification.</value>
+    <comment>Placeholder for the Back Up Database Media Options page until its controls are implemented.</comment>
+  </data>
+  <data name="BackupPageBackupOptionsPlaceholder" xml:space="preserve">
+    <value>Backup set options use the defaults: the default backup set name, no expiration, the server compression setting and no encryption.</value>
+    <comment>Placeholder for the Back Up Database Backup Options page until its controls are implemented.</comment>
+  </data>
+  <data name="BackupSourceHeader" xml:space="preserve">
+    <value>Source</value>
+    <comment>Back Up Database General page group heading (P2-011 §4).</comment>
+  </data>
+  <data name="BackupDestinationHeader" xml:space="preserve">
+    <value>Destination</value>
+    <comment>Back Up Database General page group heading (P2-011 §4).</comment>
+  </data>
+  <data name="BackupDatabaseLabel" xml:space="preserve">
+    <value>Database:</value>
+    <comment>Back Up Database General page label for the database drop-down (P2-011 §4).</comment>
+  </data>
+  <data name="BackupRecoveryModelLabel" xml:space="preserve">
+    <value>Recovery model:</value>
+    <comment>Back Up Database General page label for the read-only recovery model (P2-011 §4).</comment>
+  </data>
+  <data name="BackupTypeLabel" xml:space="preserve">
+    <value>Backup type:</value>
+    <comment>Back Up Database General page label for the backup type drop-down (P2-011 §4).</comment>
+  </data>
+  <data name="BackupTypeFull" xml:space="preserve">
+    <value>Full</value>
+    <comment>Backup type choice (P2-011 §5). Also used in the default backup set name.</comment>
+  </data>
+  <data name="BackupTypeDifferential" xml:space="preserve">
+    <value>Differential</value>
+    <comment>Backup type choice (P2-011 §5). Also used in the default backup set name.</comment>
+  </data>
+  <data name="BackupTypeTransactionLog" xml:space="preserve">
+    <value>Transaction Log</value>
+    <comment>Backup type choice (P2-011 §5). Also used in the default backup set name.</comment>
+  </data>
+  <data name="BackupCopyOnlyLabel" xml:space="preserve">
+    <value>Copy-only backup</value>
+    <comment>Back Up Database General page check box (P2-011 §4).</comment>
+  </data>
+  <data name="BackupComponentLabel" xml:space="preserve">
+    <value>Backup component:</value>
+    <comment>Back Up Database General page label for the component radio buttons (P2-011 §4).</comment>
+  </data>
+  <data name="BackupComponentDatabaseLabel" xml:space="preserve">
+    <value>Database</value>
+    <comment>Back Up Database backup component radio button (P2-011 §4).</comment>
+  </data>
+  <data name="BackupComponentFilesLabel" xml:space="preserve">
+    <value>Files and filegroups</value>
+    <comment>Back Up Database backup component radio button (P2-011 §4).</comment>
+  </data>
+  <data name="BackupToLabel" xml:space="preserve">
+    <value>Back up to:</value>
+    <comment>Back Up Database General page label for the destination type drop-down (P2-011 §4).</comment>
+  </data>
+  <data name="BackupToDisk" xml:space="preserve">
+    <value>Disk</value>
+    <comment>Only destination type offered on Linux (P2-011 §5, §10).</comment>
+  </data>
+  <data name="BackupDestinationsLabel" xml:space="preserve">
+    <value>Backup destinations</value>
+    <comment>Accessible name of the Back Up Database destination list (P2-011 §4).</comment>
+  </data>
+  <data name="BackupAdd" xml:space="preserve">
+    <value>Add...</value>
+    <comment>Back Up Database button that adds a destination (P2-011 §4).</comment>
+  </data>
+  <data name="BackupRemove" xml:space="preserve">
+    <value>Remove</value>
+    <comment>Back Up Database button that removes the selected destination (P2-011 §4).</comment>
+  </data>
+  <data name="BackupContentsButton" xml:space="preserve">
+    <value>Contents</value>
+    <comment>Back Up Database button that lists the backup sets in the selected destination (P2-011 §4).</comment>
+  </data>
+  <data name="BackupValidationDatabase" xml:space="preserve">
+    <value>Select a database to back up.</value>
+    <comment>Back Up Database validation message when no database is selected.</comment>
+  </data>
+  <data name="BackupValidationDestination" xml:space="preserve">
+    <value>Add at least one backup destination.</value>
+    <comment>Back Up Database validation message when the destination list is empty.</comment>
+  </data>
+  <data name="BackupCompleted" xml:space="preserve">
+    <value>The backup of database '{0}' completed successfully.</value>
+    <comment>Back Up Database success message (P2-011 §7.2, best guess). {0} is the database name.</comment>
+  </data>
+  <data name="BackupSelectDestinationTitle" xml:space="preserve">
+    <value>Select Backup Destination</value>
+    <comment>Window title of the dialog opened by Add... on the Back Up Database General page (P2-011 §5).</comment>
+  </data>
+  <data name="BackupSelectDestinationPrompt" xml:space="preserve">
+    <value>Select the file or backup device for the backup destination.</value>
+    <comment>Prompt in Select Backup Destination (P2-011 §5, best guess).</comment>
+  </data>
+  <data name="BackupDestinationFileLabel" xml:space="preserve">
+    <value>File name:</value>
+    <comment>Select Backup Destination radio button for a server file (P2-011 §5).</comment>
+  </data>
+  <data name="BackupDestinationDeviceLabel" xml:space="preserve">
+    <value>Backup device:</value>
+    <comment>Select Backup Destination radio button for a backup device (P2-011 §5).</comment>
+  </data>
+  <data name="BackupDestinationBrowse" xml:space="preserve">
+    <value>Browse for a backup file on the server</value>
+    <comment>Accessible name of the ... button in Select Backup Destination.</comment>
+  </data>
+  <data name="BackupFileFilter" xml:space="preserve">
+    <value>Backup Files (*.bak;*.trn)</value>
+    <comment>File type filter in the server file picker opened from Select Backup Destination (P2-011 §5).</comment>
+  </data>
+  <data name="BackupContentsTitle" xml:space="preserve">
+    <value>Backup Media Contents</value>
+    <comment>Window title of the Contents list (P2-011 §5, best guess).</comment>
+  </data>
+  <data name="BackupContentsHeading" xml:space="preserve">
+    <value>Backup sets in {0}:</value>
+    <comment>Heading of the Contents list. {0} is the backup file or device name.</comment>
+  </data>
+  <data name="BackupContentsName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Contents column header (P2-011 §5).</comment>
+  </data>
+  <data name="BackupContentsType" xml:space="preserve">
+    <value>Type</value>
+    <comment>Contents column header (P2-011 §5).</comment>
+  </data>
+  <data name="BackupContentsDatabase" xml:space="preserve">
+    <value>Database</value>
+    <comment>Contents column header.</comment>
+  </data>
+  <data name="BackupContentsDate" xml:space="preserve">
+    <value>Date</value>
+    <comment>Contents column header (P2-011 §5).</comment>
+  </data>
+  <data name="BackupContentsSize" xml:space="preserve">
+    <value>Size</value>
+    <comment>Contents column header (P2-011 §5).</comment>
+  </data>
+  <data name="BackupContentsPosition" xml:space="preserve">
+    <value>Position</value>
+    <comment>Contents column header (P2-011 §5).</comment>
+  </data>
+  <data name="BackupContentsSizeValue" xml:space="preserve">
+    <value>{0:N2} MB</value>
+    <comment>Contents backup set size. {0} is the size in megabytes.</comment>
+  </data>
+  <data name="BackupContentsEmpty" xml:space="preserve">
+    <value>The destination contains no backup sets.</value>
+    <comment>Contents message when the file or device holds no backup sets.</comment>
+  </data>
+  <data name="BackupContentsTypeFull" xml:space="preserve">
+    <value>Full</value>
+    <comment>Contents backup set type for a full database backup.</comment>
+  </data>
+  <data name="BackupContentsTypeLog" xml:space="preserve">
+    <value>Transaction Log</value>
+    <comment>Contents backup set type for a log backup.</comment>
+  </data>
+  <data name="BackupContentsTypeFile" xml:space="preserve">
+    <value>File</value>
+    <comment>Contents backup set type for a file backup.</comment>
+  </data>
+  <data name="BackupContentsTypeDifferential" xml:space="preserve">
+    <value>Differential</value>
+    <comment>Contents backup set type for a differential database backup.</comment>
+  </data>
+  <data name="BackupContentsTypeDifferentialFile" xml:space="preserve">
+    <value>Differential File</value>
+    <comment>Contents backup set type for a differential file backup.</comment>
+  </data>
+  <data name="BackupContentsTypePartial" xml:space="preserve">
+    <value>Partial</value>
+    <comment>Contents backup set type for a partial backup.</comment>
+  </data>
+  <data name="BackupContentsTypeDifferentialPartial" xml:space="preserve">
+    <value>Differential Partial</value>
+    <comment>Contents backup set type for a differential partial backup.</comment>
+  </data>
 </root>

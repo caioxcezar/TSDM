@@ -24,7 +24,7 @@ using Tsdm.Scripting;
 
 namespace Tsdm.App;
 
-public sealed class MainWindow : Window
+public sealed partial class MainWindow : Window
 {
     [DllImport("libc", EntryPoint = "geteuid")]
     private static extern uint GetEffectiveUserId();
@@ -359,6 +359,7 @@ public sealed class MainWindow : Window
         Commands.Global.Register("BringDatabaseOnline", () => _ = BringSelectedDatabaseOnlineAsync(), CanBringSelectedDatabaseOnline);
         Commands.Global.Register("ImportFlatFile", OpenFlatFileImport, CanOpenFlatFileImport);
         Commands.Global.Register("GenerateScripts", OpenGenerateScriptsWizard, CanGenerateScripts);
+        Commands.Global.Register("BackUpDatabase", () => OpenBackupDatabaseDialog(), CanOpenBackupDatabase);
         Commands.Global.Register("NodeProperties", OpenNodePropertiesDialog, CanOpenNodeProperties);
         Commands.Global.Register("DeleteObject", OpenDeleteObjectDialogForSelectedNode, CanDeleteSelectedNode);
         Commands.Global.Register("ViewDependencies", OpenViewDependenciesForSelectedNode, CanViewDependenciesForSelectedNode);
