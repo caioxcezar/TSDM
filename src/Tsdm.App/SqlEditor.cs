@@ -9,6 +9,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
@@ -57,6 +58,7 @@ internal sealed partial class SqlEditor : TextEditor
     private bool _applyingOptions;
     // SH-002 §6 Set Indentation: the per-document choice, keyed by the buffer both split panes share.
     private static readonly ConditionalWeakTable<TextDocument, StrongBox<bool>> IndentationChoices = new();
+    private AvaloniaEdit.Search.SearchPanel? _removedSearchPanel;
     private int? _engineMajorVersion;
     private string _batchSeparator = BatchSplitter.DefaultSeparator;
     private bool _sqlCmdMode;
@@ -143,6 +145,10 @@ internal sealed partial class SqlEditor : TextEditor
         EditorRectangularSelection.InstallClipboardHandlers(this);
         IncrementalSearch = new EditorIncrementalSearch(this);
         InstallSnippetHandlers();
+        // P2-006: TSDM's own localized Quick Find panel replaces AvaloniaEdit's built-in search panel.
+        QuickFind = new QuickFindPanel(this, language);
+        LogicalChildren.Add(QuickFind);
+        RemoveBuiltInSearchPanel();
 
         ApplyOptions(EditorOptions.FromSettings(_settings));
         RefreshTypography();
@@ -164,6 +170,7 @@ internal sealed partial class SqlEditor : TextEditor
     public Control OutliningMargin => Outlining.Margin;
     internal EditorOutlining Outlining { get; }
     internal EditorIncrementalSearch IncrementalSearch { get; }
+    internal QuickFindPanel QuickFind { get; }
 
     internal void AttachBookmarks(BookmarkStore? store, Func<string?>? documentKeyProvider) =>
         IndicatorMargin.Attach(store, documentKeyProvider);
@@ -518,6 +525,12 @@ internal sealed partial class SqlEditor : TextEditor
         focus.Register("ViewWhitespace", ToggleWhitespace, () => Document != null);
         focus.RegisterParameterized("GoToLine", ExecuteGoToLine, _ => Document != null);
         focus.Register("IncrementalSearch", () => IncrementalSearch.StartOrFindNext(IncrementalSearchDirection.Forward), () => Document != null);
+        focus.Register("QuickFind", () => QuickFind.Open(replace: false), () => Document != null);
+        focus.Register("QuickReplace", () => QuickFind.Open(replace: true), () => Document != null);
+        focus.Register("FindNext", () => QuickFind.RepeatLastSearch(forward: true), () => Document != null);
+        focus.Register("FindPrevious", () => QuickFind.RepeatLastSearch(forward: false), () => Document != null);
+        focus.Register("FindNextSelected", () => QuickFind.FindSelected(forward: true), () => Document != null);
+        focus.Register("FindPreviousSelected", () => QuickFind.FindSelected(forward: false), () => Document != null);
         focus.Register("ReverseIncrementalSearch", () => IncrementalSearch.StartOrFindNext(IncrementalSearchDirection.Reverse), () => Document != null);
         Outlining.Changed += refresh;
         TextArea.SelectionChanged += (_, _) => refresh();
@@ -668,6 +681,37 @@ internal sealed partial class SqlEditor : TextEditor
 
         _ = ShowGoToLineDialogAsync();
     }
+
+    protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
+    {
+        base.OnApplyTemplate(e);
+        RemoveBuiltInSearchPanel();
+        // Keep the panel above the template so it overlays the top-right corner of the text.
+        VisualChildren.Remove(QuickFind);
+        VisualChildren.Add(QuickFind);
+    }
+
+    protected override void OnGotFocus(FocusChangedEventArgs e)
+    {
+        // TextEditor forwards any focus inside it to the text area; the panel's boxes keep theirs.
+        if (IsFromQuickFind(e))
+            return;
+        base.OnGotFocus(e);
+    }
+
+    private void RemoveBuiltInSearchPanel()
+    {
+        if (SearchPanel is { } panel && !ReferenceEquals(panel, _removedSearchPanel))
+        {
+            panel.Uninstall();
+            _removedSearchPanel = panel;
+        }
+    }
+
+    /// <summary>True when a routed event comes from the Quick Find panel, whose keys and drops
+    /// belong to its boxes rather than to the editor text.</summary>
+    internal bool IsFromQuickFind(RoutedEventArgs e) =>
+        e.Source is Visual visual && visual.FindAncestorOfType<QuickFindPanel>(includeSelf: true) == QuickFind;
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
@@ -1859,6 +1903,8 @@ internal sealed partial class SqlEditor : TextEditor
 
     private void HandleEditorKeyDown(object? sender, KeyEventArgs e)
     {
+        if (IsFromQuickFind(e))
+            return;
         if (_quickInfoPopup.IsOpen && e.Key is not (Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift
                 or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin))
         {
@@ -1914,6 +1960,8 @@ internal sealed partial class SqlEditor : TextEditor
 
     private void HandleEditorKeyUp(object? sender, KeyEventArgs e)
     {
+        if (IsFromQuickFind(e))
+            return;
         if (e.Key is Key.LeftCtrl or Key.RightCtrl)
             _completionPopup.SetTranslucent(false);
     }
@@ -1939,6 +1987,8 @@ internal sealed partial class SqlEditor : TextEditor
 
     private void OnObjectExplorerDragOver(object? sender, DragEventArgs e)
     {
+        if (IsFromQuickFind(e))
+            return;
         if (!ObjectExplorerDragDrop.CanAcceptDrop(e.DataTransfer))
             return;
 
@@ -1958,6 +2008,8 @@ internal sealed partial class SqlEditor : TextEditor
 
     private void OnObjectExplorerDrop(object? sender, DragEventArgs e)
     {
+        if (IsFromQuickFind(e))
+            return;
         if (!ObjectExplorerDragDrop.CanAcceptDrop(e.DataTransfer))
             return;
 

@@ -50,6 +50,11 @@ Find Results window context menu: `Go To Location` · `Copy` · `Clear All`.
 ## 7. Behavior
 1. Ctrl+F opens the panel focused on Find; Ctrl+H with Replace shown. Enter = Find Next;
    Shift+Enter = previous; Esc closes and returns focus to the editor with the match selected.
+   Find what is filled from a single-line selection, else from the word at the caret
+   (`Automatically populate Find What with text from editor`, checked by default). A selection
+   spanning lines leaves Find what unchanged and sets the scope to `Selection`
+   (`Automatically limit search to selection`, checked by default). TSDM has no Options page for
+   these two settings yet and uses the defaults. Enter in Replace with = Replace Next.
 2. All matches in the visible document are highlighted †; search wraps around with a status bar
    notice "Find reached the starting point of the search." †
 3. No match: Find box turns red and the status bar says the text was not found.

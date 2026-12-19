@@ -10,7 +10,10 @@ public enum ShellStatusKind
     ScriptingObject,
     ScriptCopied,
     SavingGridResults,
-    FormatSqlSyntaxErrors
+    FormatSqlSyntaxErrors,
+    FindNotFound,
+    FindWrapped,
+    FindReplaced
 }
 
 /// <summary>Structured application state text (SH-005 §7). Formatting into localized text
@@ -19,7 +22,8 @@ public readonly record struct ShellStatusMessage(
     ShellStatusKind Kind,
     string? SearchText = null,
     bool NotFound = false,
-    bool Reverse = false)
+    bool Reverse = false,
+    int Count = 0)
 {
     public static readonly ShellStatusMessage Ready = new(ShellStatusKind.Ready);
 }
@@ -79,6 +83,24 @@ public sealed class ShellStatus : IDisposable
         _revert = _time.CreateTimer(_ => RevertTransient(), null, SavedMessageDuration, Timeout.InfiniteTimeSpan);
     }
 
+    /// <summary>Shows that Quick Find found no match for <paramref name="text"/> (P2-006 §7.3 †).</summary>
+    public void ShowFindNotFound(string text) =>
+        ShowTransient(new ShellStatusMessage(ShellStatusKind.FindNotFound, text ?? string.Empty));
+
+    /// <summary>Shows <c>Find reached the starting point of the search.</c> when Quick Find wraps (P2-006 §7.2 †).</summary>
+    public void ShowFindWrapped() => ShowTransient(new ShellStatusMessage(ShellStatusKind.FindWrapped));
+
+    /// <summary>Shows <c>&lt;n&gt; occurrence(s) replaced.</c> after Replace All (P2-006 §7.4).</summary>
+    public void ShowFindReplaced(int count) =>
+        ShowTransient(new ShellStatusMessage(ShellStatusKind.FindReplaced, Count: count));
+
+    /// <summary>Clears a Quick Find message, for example when the next search succeeds without wrapping.</summary>
+    public void EndFind()
+    {
+        if (Message.Kind is ShellStatusKind.FindNotFound or ShellStatusKind.FindWrapped or ShellStatusKind.FindReplaced)
+            Set(ShellStatusMessage.Ready);
+    }
+
     public void Reset() => Set(ShellStatusMessage.Ready);
 
     public void ShowSavingGridResults() => Set(new ShellStatusMessage(ShellStatusKind.SavingGridResults));
@@ -99,8 +121,15 @@ public sealed class ShellStatus : IDisposable
 
     private void RevertTransient()
     {
-        if (Message.Kind is ShellStatusKind.ScriptCopied or ShellStatusKind.FormatSqlSyntaxErrors)
+        if (Message.Kind is ShellStatusKind.ScriptCopied or ShellStatusKind.FormatSqlSyntaxErrors
+            or ShellStatusKind.FindNotFound or ShellStatusKind.FindWrapped or ShellStatusKind.FindReplaced)
             Set(ShellStatusMessage.Ready);
+    }
+
+    private void ShowTransient(ShellStatusMessage message)
+    {
+        Set(message);
+        _revert = _time.CreateTimer(_ => RevertTransient(), null, SavedMessageDuration, Timeout.InfiniteTimeSpan);
     }
 
     private void Set(ShellStatusMessage message)
