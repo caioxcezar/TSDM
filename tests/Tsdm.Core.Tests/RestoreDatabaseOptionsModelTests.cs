@@ -124,14 +124,84 @@ public partial class RestoreDatabaseModelTests
         var model = OptionsModel();
         model.CloseExistingConnections = true;
         var steps = model.BuildSteps();
-        Assert.Equal(3, steps.Count);
+        Assert.Equal(4, steps.Count);
         Assert.Null(steps[0].Set);
         Assert.Equal("USE [master];" + Environment.NewLine + "ALTER DATABASE [Sales] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;",
             steps[0].Sql);
-        Assert.Equal([Full2, Diff2b], steps.Skip(1).Select(step => step.Set));
+        Assert.Equal([Full2, Diff2b], steps.Skip(1).Take(2).Select(step => step.Set));
+        Assert.Equal(new RestoreStep(
+            "USE [master];" + Environment.NewLine +
+            "IF EXISTS (SELECT 1 FROM sys.databases WHERE name = N'Sales' AND user_access = 1 AND state = 0)" + Environment.NewLine +
+            "    ALTER DATABASE [Sales] SET MULTI_USER;", null, Cleanup: true), steps[3]);
+        Assert.EndsWith("SET MULTI_USER;" + Environment.NewLine + "GO", model.BuildScript(), StringComparison.Ordinal);
 
         model.DestinationDatabase = "Brand_new";
         Assert.Equal(2, model.BuildSteps().Count);
+    }
+
+    [Fact]
+    public async Task P2012_9_MultiUserCleanupRunsAfterAFailedRestoreAndTheRestoreErrorWins()
+    {
+        var model = OptionsModel();
+        model.CloseExistingConnections = true;
+        var steps = model.BuildSteps();
+        var session = new FailingRestoreSession(failAt: 1);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            RestorePlan.RunStepsAsync(session, steps, new Progress<int>(), null, TestContext.Current.CancellationToken));
+        Assert.Equal("restore failed", error.Message);
+        Assert.Equal([steps[0].Sql, steps[1].Sql, steps[3].Sql], session.Executed);
+
+        // A cleanup error after a failure is dropped; after a successful run it is reported.
+        var both = new FailingRestoreSession(failAt: 1, failCleanup: true);
+        error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            RestorePlan.RunStepsAsync(both, steps, new Progress<int>(), null, TestContext.Current.CancellationToken));
+        Assert.Equal("restore failed", error.Message);
+        var cleanupOnly = new FailingRestoreSession(failAt: -1, failCleanup: true);
+        error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            RestorePlan.RunStepsAsync(cleanupOnly, steps, new Progress<int>(), null, TestContext.Current.CancellationToken));
+        Assert.Equal("cleanup failed", error.Message);
+
+        // Stopping at the prompt still runs the cleanup.
+        var stopped = new FailingRestoreSession(failAt: -1);
+        var stoppedBefore = await RestorePlan.RunStepsAsync(stopped, steps, new Progress<int>(),
+            (_, restored) => Task.FromResult(restored == 0), TestContext.Current.CancellationToken);
+        Assert.Equal(Diff2b, stoppedBefore);
+        Assert.Equal([steps[0].Sql, steps[1].Sql, steps[3].Sql], stopped.Executed);
+    }
+
+    private sealed class FailingRestoreSession(int failAt, bool failCleanup = false) : IRestoreDatabaseSession
+    {
+        public List<string> Executed { get; } = [];
+
+        public Task RestoreAsync(IReadOnlyList<string> batches, IProgress<int> progress, CancellationToken cancellationToken = default)
+        {
+            var index = Executed.Count;
+            Executed.AddRange(batches);
+            if (index == failAt)
+                throw new InvalidOperationException("restore failed");
+            if (failCleanup && batches[0].Contains("MULTI_USER", StringComparison.Ordinal))
+                throw new InvalidOperationException("cleanup failed");
+            return Task.CompletedTask;
+        }
+
+        public Task<string> LoadDefaultBackupDirectoryAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<ServerFileSystemEntry>?> ListDirectoryAsync(string path, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<RestoreBackupSet>> ReadBackupSetsAsync(string devicePath, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<RestoreBackupFile>> ReadFileListAsync(RestoreBackupSet set, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<RestoreVerifyResult> VerifyAsync(RestoreBackupSet set, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     [Theory]

@@ -188,6 +188,82 @@ public static class RestorePlan
         "USE [master];" + Environment.NewLine + "ALTER DATABASE " + QuoteName(destinationDatabase) +
         " SET SINGLE_USER WITH ROLLBACK IMMEDIATE;";
 
+    /// <summary>Undoes Close existing connections (P2-012 §9): sets the destination back to MULTI_USER when it is
+    /// still online and single-user. This happens when a RESTORE failed (for example, without REPLACE), or when the
+    /// restored backup was itself taken in SINGLE_USER mode. A database left Restoring, or one restored with
+    /// RESTRICTED_USER, is not touched.</summary>
+    public static string BuildMultiUserBatch(string destinationDatabase) =>
+        "USE [master];" + Environment.NewLine +
+        "IF EXISTS (SELECT 1 FROM sys.databases WHERE name = " + QuoteString(destinationDatabase) +
+        " AND user_access = 1 AND state = 0)" + Environment.NewLine +
+        "    ALTER DATABASE " + QuoteName(destinationDatabase) + " SET MULTI_USER;";
+
+    /// <summary>Runs the plan's steps in order on <paramref name="session"/> (P2-012 §7.3). Before each backup set
+    /// step, <paramref name="continueBefore"/> may stop the run (Prompt before restoring each backup).
+    /// <see cref="RestoreStep.Cleanup"/> steps run last, whether the run finished, stopped, failed or was
+    /// cancelled. When the run already failed, a cleanup error is dropped so the restore error is the one reported.
+    /// Returns the backup set the run stopped before, or null.</summary>
+    public static async Task<RestoreBackupSet?> RunStepsAsync(
+        IRestoreDatabaseSession session,
+        IReadOnlyList<RestoreStep> steps,
+        IProgress<int> progress,
+        Func<RestoreStep, int, Task<bool>>? continueBefore,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(steps);
+        ArgumentNullException.ThrowIfNull(progress);
+        // No ConfigureAwait(false): continueBefore shows a prompt and must run on the caller's (UI) context.
+        var main = steps.Where(step => !step.Cleanup).ToList();
+        var cleanup = steps.Where(step => step.Cleanup).ToList();
+        RestoreBackupSet? stoppedBefore = null;
+        var failed = true;
+        try
+        {
+            var restored = 0;
+            for (var index = 0; index < main.Count; index++)
+            {
+                var step = main[index];
+                if (step.Set is { } set && continueBefore != null && !await continueBefore(step, restored))
+                {
+                    stoppedBefore = set;
+                    break;
+                }
+
+                var stepIndex = index;
+                await session.RestoreAsync([step.Sql],
+                    new MappedProgress(progress, percent => OverallPercent(stepIndex, main.Count, percent)),
+                    cancellationToken);
+                if (step.Set is not null)
+                    restored++;
+            }
+
+            failed = false;
+        }
+        finally
+        {
+            foreach (var step in cleanup)
+            {
+                try
+                {
+                    // Runs even after cancellation: the database must not stay single-user.
+                    await session.RestoreAsync([step.Sql], new MappedProgress(progress, _ => 100), CancellationToken.None);
+                }
+                catch (Exception) when (failed)
+                {
+                    // The restore error is the one to show.
+                }
+            }
+        }
+
+        return stoppedBefore;
+    }
+
+    private sealed class MappedProgress(IProgress<int> inner, Func<int, int> map) : IProgress<int>
+    {
+        public void Report(int value) => inner.Report(map(value));
+    }
+
     /// <summary>Script text for the plan: the batches separated by GO.</summary>
     public static string BuildScript(string destinationDatabase, IEnumerable<RestoreBackupSet> sets,
         RestoreStatementOptions? options = null) =>

@@ -68,7 +68,7 @@ Options
 | Files grid | Restore As is editable (+ server folder picker that keeps the file name); "Relocate all files" rewrites every Restore As into the two folders. An edited Restore As wins until the destination name, relocation or the folders change. Empty or duplicate Restore As paths block OK † ("Every file needs a Restore As path." / "Two files cannot be restored to the same path."). |
 | Recovery state | RESTORE WITH RECOVERY, RESTORE WITH NORECOVERY, RESTORE WITH STANDBY (enables Standby file; OK needs a file: "Enter a standby file for RESTORE WITH STANDBY." †). NORECOVERY disables Preserve the replication settings, which cannot be combined with it. |
 | Tail-Log backup | Shown disabled until the could-priority tail-log feature lands; the tooltip suggests backing up the log first †. |
-| Close existing connections | Runs only when the destination already exists. |
+| Close existing connections | Runs only when the destination already exists. After the RESTORE statements, TSDM sets the database back to MULTI_USER if it is still online and single-user. This step also runs when a RESTORE fails (for example, without REPLACE), is stopped at the prompt or is cancelled; a database left Restoring is not touched †. |
 | Prompt before restoring each backup | Yes / No before every backup set after the first: "Restore backup set '`<name>`' (position n) from `<device>`?" †. No stops; the notice reads "The restore of database '`<db>`' stopped before backup set '`<name>`' (position n). The database is left in the Restoring state." †. |
 
 ## 6. Menus & context menus
@@ -117,6 +117,10 @@ RESTORE DATABASE [Sales_copy] FROM DISK = N'…/Sales.bak' WITH FILE = 1,
     MOVE N'Sales_log' TO N'/var/opt/mssql/data/Sales_copy_log.ldf',
     NORECOVERY, REPLACE, STATS = 5;
 RESTORE DATABASE [Sales_copy] FROM DISK = N'…/Sales_diff.bak' WITH FILE = 1, RECOVERY, STATS = 5;
+USE [master];                                                       -- after close connections,
+IF EXISTS (SELECT 1 FROM sys.databases WHERE name = N'Sales_copy'   -- also when a RESTORE fails
+           AND user_access = 1 AND state = 0)
+    ALTER DATABASE [Sales_copy] SET MULTI_USER;
 -- MOVE (files whose Restore As differs), REPLACE and RESTRICTED_USER go on the first statement;
 -- KEEP_REPLICATION and RECOVERY | NORECOVERY | STANDBY = N'…' on the last; all others NORECOVERY.
 SELECT SERVERPROPERTY('InstanceDefaultDataPath'), SERVERPROPERTY('InstanceDefaultLogPath');

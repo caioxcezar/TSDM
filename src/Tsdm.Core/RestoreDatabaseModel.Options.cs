@@ -23,8 +23,9 @@ public sealed record RestoreStatementOptions(
     public static RestoreStatementOptions Default { get; } = new([]);
 }
 
-/// <summary>One statement OK runs: the close-connections batch has no backup set.</summary>
-public sealed record RestoreStep(string Sql, RestoreBackupSet? Set);
+/// <summary>One statement OK runs: the close-connections batch has no backup set. A <paramref name="Cleanup"/> step
+/// runs after the others, even when one of them fails (<see cref="RestorePlan.RunStepsAsync"/>).</summary>
+public sealed record RestoreStep(string Sql, RestoreBackupSet? Set, bool Cleanup = false);
 
 /// <summary>Why the Files or Options page cannot be applied.</summary>
 public enum RestoreOptionsError
@@ -242,7 +243,8 @@ public sealed partial class RestoreDatabaseModel
         new(Moves, _replace, KeepReplication, _restrictedUser, _recoveryState, _standbyFile.Trim());
 
     /// <summary>Statements OK runs in order: closing connections (only for an existing
-    /// destination), then one RESTORE per checked backup set.</summary>
+    /// destination), then one RESTORE per checked backup set, then, after closing connections, the
+    /// MULTI_USER cleanup step that runs even when a RESTORE fails.</summary>
     public IReadOnlyList<RestoreStep> BuildSteps()
     {
         var destination = DestinationDatabase.Trim();
@@ -252,6 +254,8 @@ public sealed partial class RestoreDatabaseModel
         var sets = CheckedSets;
         var batches = RestorePlan.BuildRestoreBatches(destination, sets, StatementOptions);
         steps.AddRange(batches.Select((sql, index) => new RestoreStep(sql, sets[index])));
+        if (_closeExistingConnections && DestinationExists)
+            steps.Add(new RestoreStep(RestorePlan.BuildMultiUserBatch(destination), null, Cleanup: true));
         return steps;
     }
 

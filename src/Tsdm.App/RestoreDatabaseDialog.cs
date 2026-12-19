@@ -49,27 +49,15 @@ internal static class RestoreDatabaseDialog
                 restoredName = model.DestinationDatabase.Trim();
                 stoppedBefore = null;
                 progress.Report(0);
-                var steps = model.BuildSteps();
-                var restored = 0;
-                for (var index = 0; index < steps.Count; index++)
-                {
-                    var step = steps[index];
+                stoppedBefore = await RestorePlan.RunStepsAsync(
+                    session,
+                    model.BuildSteps(),
+                    progress,
                     // P2-012 §7.3: "Prompt before restoring each backup" asks between steps.
-                    if (model.PromptBeforeEachBackup && step.Set is { } set && restored > 0 &&
-                        !await ConfirmNextBackupAsync(window!, language, set))
-                    {
-                        stoppedBefore = set;
-                        break;
-                    }
-
-                    var stepIndex = index;
-                    await session.RestoreAsync([step.Sql],
-                        new StepProgress(progress, percent => RestorePlan.OverallPercent(stepIndex, steps.Count, percent)),
-                        cancellationToken);
-                    if (step.Set is not null)
-                        restored++;
-                }
-
+                    model.PromptBeforeEachBackup
+                        ? (step, restored) => restored > 0 ? ConfirmNextBackupAsync(window!, language, step.Set!) : Task.FromResult(true)
+                        : null,
+                    cancellationToken);
                 progress.Report(100);
             },
             hasChanges: () => model.HasChanges,
@@ -171,11 +159,6 @@ internal static class RestoreDatabaseDialog
         string.IsNullOrWhiteSpace(set.Name) ? FormatType(language, set.Type) : set.Name;
 
     /// <summary>Maps one statement's STATS percent onto the overall progress bar.</summary>
-    private sealed class StepProgress(IProgress<int> inner, Func<int, int> map) : IProgress<int>
-    {
-        public void Report(int value) => inner.Report(map(value));
-    }
-
     internal static TextBlock Label(Localizer language, string key)
     {
         var text = new TextBlock { VerticalAlignment = VerticalAlignment.Center };

@@ -87,11 +87,12 @@ public partial class RestoreDatabaseDialogTests
         Click(Find<Button>(dialog, "TaskOK"));
         await IdleAsync();
         var executed = harness.Session.Executed;
-        Assert.Equal(4, executed.Count);
+        Assert.Equal(5, executed.Count);
         Assert.Equal("USE [master];" + Environment.NewLine + "ALTER DATABASE [ExistingDb] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;",
             executed[0]);
         Assert.EndsWith(", NORECOVERY, REPLACE, STATS = 5;", executed[1], StringComparison.Ordinal);
         Assert.EndsWith("WITH FILE = 3, NORECOVERY, STATS = 5;", executed[3], StringComparison.Ordinal);
+        Assert.EndsWith("ALTER DATABASE [ExistingDb] SET MULTI_USER;", executed[4], StringComparison.Ordinal);
         Click(Find<Button>(Assert.Single(dialog.OwnedWindows), "RestoreDatabaseSucceededNoticeOK"));
         await IdleAsync();
     }

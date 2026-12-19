@@ -181,6 +181,15 @@ public class RestoreDatabaseIntegrationTests
             var refused = await Assert.ThrowsAnyAsync<Exception>(() => Restore(overModel));
             Assert.Contains("3154", (refused as Microsoft.Data.SqlClient.SqlException)?.Number.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? refused.Message, StringComparison.Ordinal);
 
+            // P2-012 §9: with Close existing connections, a RESTORE that fails still sets the database back to MULTI_USER.
+            overModel.CloseExistingConnections = true;
+            var refusedAfterClose = await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() =>
+                RestorePlan.RunStepsAsync(session, overModel.BuildSteps(), new SyncProgress(_ => { }), null, token));
+            Assert.Equal(3154, refusedAfterClose.Number);
+            Assert.Equal("MULTI_USER|ONLINE", await Scalar(
+                $"SELECT CONCAT(user_access_desc, '|', state_desc) FROM sys.databases WHERE name = N'{other}'"));
+            overModel.CloseExistingConnections = false;
+
             // P2-012 #5: a connection in the database blocks the restore until Close existing connections.
             await using (var user = await SqlConnections.OpenAsync(
                 new ConnectionProfile(FormattableString.Invariant($"127.0.0.1,{port}"), "sa") { TrustServerCertificate = true },
