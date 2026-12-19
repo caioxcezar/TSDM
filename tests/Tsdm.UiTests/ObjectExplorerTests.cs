@@ -216,7 +216,7 @@ public class ObjectExplorerTests
             Assert.Equal("srv01 (SQL Server 16.0.4135 - sa)", root.Text);
             Assert.True(root.IsExpanded);
             Assert.Same(root, tree.SelectedItem);
-            Assert.Equal(["Databases", "Security", "Server Objects", "Management"],
+            Assert.Equal(["Databases", "Security", "Server Objects", "Management", "XEvent Profiler"],
                 root.Children.Select(child => child.Text));
             Assert.All(root.Children, child => Assert.False(child.IsExpanded));
 
@@ -1112,7 +1112,7 @@ public class ObjectExplorerTests
             Assert.Equal(2, window.Explorer.Roots.Count);
             var legacyRoot = window.Explorer.Roots[1];
             Assert.Equal("sql2016 (SQL Server 13.0.6300.2 - sa)", legacyRoot.Text);
-            Assert.Equal(["Databases", "Security", "Server Objects", "Management"],
+            Assert.Equal(["Databases", "Security", "Server Objects", "Management", "XEvent Profiler"],
                 legacyRoot.Children.Select(child => child.Text));
 
             var bannerTop = banner.TranslatePoint(new Point(0, 0), window)!.Value.Y;
@@ -1194,7 +1194,7 @@ public class ObjectExplorerTests
 
             // OE-002 #2: Server root shows Databases, Security, Server Objects, Management in order.
             Assert.Equal(
-                ["Databases", "Security", "Server Objects", "Management"],
+                ["Databases", "Security", "Server Objects", "Management", "XEvent Profiler"],
                 root1.Children.Select(child => child.Text));
 
             var security1 = root1.Children[1];
