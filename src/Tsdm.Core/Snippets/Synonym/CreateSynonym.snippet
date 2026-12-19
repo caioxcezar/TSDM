@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CodeSnippets xmlns="http://schemas.microsoft.com/VisualStudio/2005/CodeSnippet">
+  <CodeSnippet Format="1.0.0">
+    <Header>
+      <Title>Create Synonym</Title>
+      <Shortcut></Shortcut>
+      <Description>Creates a synonym for another object.</Description>
+      <Author>TSDM</Author>
+      <SnippetTypes>
+        <SnippetType>Expansion</SnippetType>
+      </SnippetTypes>
+    </Header>
+    <Snippet>
+      <Declarations>
+        <Literal>
+          <ID>SchemaName</ID>
+          <ToolTip>Schema that owns the synonym</ToolTip>
+          <Default>dbo</Default>
+        </Literal>
+        <Literal>
+          <ID>SynonymName</ID>
+          <ToolTip>Name of the synonym</ToolTip>
+          <Default>SynonymName</Default>
+        </Literal>
+        <Literal>
+          <ID>TargetObject</ID>
+          <ToolTip>Object the synonym refers to</ToolTip>
+          <Default>OtherDatabase.dbo.ObjectName</Default>
+        </Literal>
+      </Declarations>
+      <Code Language="SQL"><![CDATA[CREATE SYNONYM $SchemaName$.$SynonymName$ FOR $TargetObject$;$end$
+]]></Code>
+    </Snippet>
+  </CodeSnippet>
+</CodeSnippets>

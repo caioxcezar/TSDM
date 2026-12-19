@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CodeSnippets xmlns="http://schemas.microsoft.com/VisualStudio/2005/CodeSnippet">
+  <CodeSnippet Format="1.0.0">
+    <Header>
+      <Title>Drop Table Type</Title>
+      <Shortcut></Shortcut>
+      <Description>Drops a user-defined table type if it exists.</Description>
+      <Author>TSDM</Author>
+      <SnippetTypes>
+        <SnippetType>Expansion</SnippetType>
+      </SnippetTypes>
+    </Header>
+    <Snippet>
+      <Declarations>
+        <Literal>
+          <ID>SchemaName</ID>
+          <ToolTip>Schema that owns the type</ToolTip>
+          <Default>dbo</Default>
+        </Literal>
+        <Literal>
+          <ID>TypeName</ID>
+          <ToolTip>Name of the type</ToolTip>
+          <Default>TableTypeName</Default>
+        </Literal>
+      </Declarations>
+      <Code Language="SQL"><![CDATA[DROP TYPE IF EXISTS $SchemaName$.$TypeName$;$end$
+]]></Code>
+    </Snippet>
+  </CodeSnippet>
+</CodeSnippets>

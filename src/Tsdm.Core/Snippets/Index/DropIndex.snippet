@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CodeSnippets xmlns="http://schemas.microsoft.com/VisualStudio/2005/CodeSnippet">
+  <CodeSnippet Format="1.0.0">
+    <Header>
+      <Title>Drop Index</Title>
+      <Shortcut></Shortcut>
+      <Description>Drops an index from a table if it exists.</Description>
+      <Author>TSDM</Author>
+      <SnippetTypes>
+        <SnippetType>Expansion</SnippetType>
+      </SnippetTypes>
+    </Header>
+    <Snippet>
+      <Declarations>
+        <Literal>
+          <ID>IndexName</ID>
+          <ToolTip>Name of the index</ToolTip>
+          <Default>IX_TableName_ColumnName</Default>
+        </Literal>
+        <Literal>
+          <ID>TableName</ID>
+          <ToolTip>Table that owns the index</ToolTip>
+          <Default>dbo.TableName</Default>
+        </Literal>
+      </Declarations>
+      <Code Language="SQL"><![CDATA[DROP INDEX IF EXISTS $IndexName$ ON $TableName$;$end$
+]]></Code>
+    </Snippet>
+  </CodeSnippet>
+</CodeSnippets>

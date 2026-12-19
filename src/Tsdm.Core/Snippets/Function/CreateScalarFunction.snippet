@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CodeSnippets xmlns="http://schemas.microsoft.com/VisualStudio/2005/CodeSnippet">
+  <CodeSnippet Format="1.0.0">
+    <Header>
+      <Title>Create Scalar Function</Title>
+      <Shortcut></Shortcut>
+      <Description>Creates a scalar-valued function.</Description>
+      <Author>TSDM</Author>
+      <SnippetTypes>
+        <SnippetType>Expansion</SnippetType>
+      </SnippetTypes>
+    </Header>
+    <Snippet>
+      <Declarations>
+        <Literal>
+          <ID>SchemaName</ID>
+          <ToolTip>Schema that owns the function</ToolTip>
+          <Default>dbo</Default>
+        </Literal>
+        <Literal>
+          <ID>FunctionName</ID>
+          <ToolTip>Name of the function</ToolTip>
+          <Default>ufn_ScalarFunction</Default>
+        </Literal>
+        <Literal>
+          <ID>ParameterName</ID>
+          <ToolTip>Parameter name</ToolTip>
+          <Default>@value</Default>
+        </Literal>
+        <Literal>
+          <ID>ParameterType</ID>
+          <ToolTip>Parameter data type</ToolTip>
+          <Default>int</Default>
+        </Literal>
+        <Literal>
+          <ID>ReturnType</ID>
+          <ToolTip>Return data type</ToolTip>
+          <Default>int</Default>
+        </Literal>
+      </Declarations>
+      <Code Language="SQL"><![CDATA[CREATE FUNCTION $SchemaName$.$FunctionName$
+(
+	$ParameterName$ $ParameterType$
+)
+RETURNS $ReturnType$
+AS
+BEGIN
+	RETURN $ParameterName$;$end$
+END
+]]></Code>
+    </Snippet>
+  </CodeSnippet>
+</CodeSnippets>

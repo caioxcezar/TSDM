@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CodeSnippets xmlns="http://schemas.microsoft.com/VisualStudio/2005/CodeSnippet">
+  <CodeSnippet Format="1.0.0">
+    <Header>
+      <Title>Create Multi-Statement Table Function</Title>
+      <Shortcut></Shortcut>
+      <Description>Creates a multi-statement table-valued function.</Description>
+      <Author>TSDM</Author>
+      <SnippetTypes>
+        <SnippetType>Expansion</SnippetType>
+      </SnippetTypes>
+    </Header>
+    <Snippet>
+      <Declarations>
+        <Literal>
+          <ID>SchemaName</ID>
+          <ToolTip>Schema that owns the function</ToolTip>
+          <Default>dbo</Default>
+        </Literal>
+        <Literal>
+          <ID>FunctionName</ID>
+          <ToolTip>Name of the function</ToolTip>
+          <Default>ufn_TableFunction</Default>
+        </Literal>
+        <Literal>
+          <ID>ResultName</ID>
+          <ToolTip>Name of the returned table variable</ToolTip>
+          <Default>@result</Default>
+        </Literal>
+      </Declarations>
+      <Code Language="SQL"><![CDATA[CREATE FUNCTION $SchemaName$.$FunctionName$ ()
+RETURNS $ResultName$ TABLE
+(
+	id int NOT NULL,
+	name nvarchar(128) NULL
+)
+AS
+BEGIN
+	INSERT INTO $ResultName$ (id, name)
+	VALUES (1, N'example');$end$
+	RETURN;
+END
+]]></Code>
+    </Snippet>
+  </CodeSnippet>
+</CodeSnippets>
