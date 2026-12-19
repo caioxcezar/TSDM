@@ -4949,8 +4949,6 @@ public sealed class MainWindow : Window
                     await QuerySession.OpenAsync(profile.Server, Opener(profile, password, showDeviceCode), token, profile,
                         ScriptingOpener(profile, password, showDeviceCode)));
 
-        // P2-005 §7.3: a project query connects with its associated connection. A remembered password
-        // (or a method without one) connects directly; otherwise DLG-001 opens pre-filled to ask for it.
         // The remembered password, an empty one for methods without a password, or null when none is remembered.
         async Task<string?> ReadRememberedPasswordAsync(ConnectionProfile profile)
         {
@@ -4968,6 +4966,8 @@ public sealed class MainWindow : Window
             }
         }
 
+        // P2-005 §7.3: a project query connects with its associated connection. A remembered password
+        // (or a method without one) connects directly; otherwise DLG-001 opens pre-filled to ask for it.
         async Task<IQuerySession?> ConnectAssociatedAsync(ConnectionProfile profile)
         {
             if (profile.Authentication != ConnectionAuthentication.EntraMfa)
