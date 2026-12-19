@@ -32,7 +32,8 @@ public static class KeyboardOptions
         new(KeyBindingScopes.ResultsGrid, "KeyboardScopeResultsGrid"),
         new(KeyBindingScopes.ObjectExplorer, "KeyboardScopeObjectExplorer"),
         new(KeyBindingScopes.ObjectExplorerDetails, "KeyboardScopeObjectExplorerDetails"),
-        new(KeyBindingScopes.Document, "KeyboardScopeDocument")
+        new(KeyBindingScopes.Document, "KeyboardScopeDocument"),
+        new(KeyBindingScopes.Report, "KeyboardScopeReport")
     ];
 
     public static string GetScopeLabelKey(string scopeId) =>

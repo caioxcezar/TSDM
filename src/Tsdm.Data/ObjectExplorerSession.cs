@@ -96,7 +96,8 @@ public sealed partial class ObjectExplorerSession : IServerSession
                SERVERPROPERTY('ProductLevel') AS product_level,
                SERVERPROPERTY('Edition') AS edition,
                SERVERPROPERTY('EngineEdition') AS engine_edition,
-               IS_SRVROLEMEMBER('sysadmin') AS is_sysadmin;
+               IS_SRVROLEMEMBER('sysadmin') AS is_sysadmin,
+               (SELECT CONVERT(int, value_in_use) FROM sys.configurations WHERE name = N'Agent XPs') AS agent_xps;
         """;
 
     internal const string DatabasesSql = """
@@ -856,6 +857,7 @@ public sealed partial class ObjectExplorerSession : IServerSession
                 ObjectExplorerServerCatalog.CreateManagementFolders(), onChild, cancellationToken),
             ObjectExplorerFolderKind.ExtendedEvents => EmitStaticDescriptorsAsync(
                 ObjectExplorerServerCatalog.CreateExtendedEventsFolders(), onChild, cancellationToken),
+            ObjectExplorerFolderKind.XEventProfiler => LoadXEventProfilerAsync(node, onChild, cancellationToken),
             ObjectExplorerFolderKind.BackupDevices => LoadServerScopedGroupAsync(
                 node,
                 BackupDevicesSql,
@@ -877,6 +879,17 @@ public sealed partial class ObjectExplorerSession : IServerSession
             ObjectExplorerFolderKind.EventSessions => LoadServerScopedGroupAsync(
                 node,
                 EventSessionsSql, ReadEventSessionNode, ObjectExplorerServerCatalog.SortObjects, onChild, cancellationToken),
+            ObjectExplorerFolderKind.Agent => EmitStaticDescriptorsAsync(
+                ObjectExplorerAgent.CreateAgentChildren(), onChild, cancellationToken),
+            ObjectExplorerFolderKind.Jobs => LoadServerScopedGroupAsync(
+                node,
+                AgentJobsSql,
+                ReadAgentJobEntry,
+                ObjectExplorerAgent.CreateJobNodes,
+                onChild,
+                cancellationToken,
+                node.Filter,
+                filterColumns: new("name", CreateDate: "date_created")),
             ObjectExplorerFolderKind.ErrorLogs => LoadServerScopedGroupAsync(
                 node,
                 ErrorLogsSql, reader => reader.GetInt32(0),
@@ -2172,6 +2185,9 @@ public sealed partial class ObjectExplorerSession : IServerSession
             var edition = ReadString(reader, 6);
             var engineEdition = reader.IsDBNull(7) ? 0 : Convert.ToInt32(reader.GetValue(7), CultureInfo.InvariantCulture);
             var isSysAdmin = !reader.IsDBNull(8) && Convert.ToInt32(reader.GetValue(8), CultureInfo.InvariantCulture) == 1;
+            bool? agentXpsEnabled = reader.FieldCount > 9 && !reader.IsDBNull(9)
+                ? Convert.ToInt32(reader.GetValue(9), CultureInfo.InvariantCulture) == 1
+                : null;
 
             return new ServerFacts(
                 Server: profile.Server,
@@ -2183,7 +2199,8 @@ public sealed partial class ObjectExplorerSession : IServerSession
                 Edition: edition,
                 EngineEdition: engineEdition,
                 IsSysAdmin: isSysAdmin,
-                Spid: spid);
+                Spid: spid,
+                AgentXpsEnabled: agentXpsEnabled);
         }
     }
 

@@ -657,6 +657,37 @@ public partial class QueryDocumentTests
             return result with { Statistics = CaptureStatistics?.Invoke() };
         }
 
+        /// <summary>The showplan XML each plan request returns per batch; null means plans are unsupported.</summary>
+        public Func<string, string>? PlanFor { get; init; }
+        public List<string> EstimatedPlanRequests { get; } = [];
+        public int ActualPlanRuns { get; private set; }
+
+        public Task<BatchResult> DisplayEstimatedPlanAsync(IReadOnlyList<ScriptBatch> batches,
+            Action<BatchEvent> receive, int firstLine = 1, CancellationToken cancellationToken = default)
+        {
+            foreach (var batch in batches)
+            {
+                EstimatedPlanRequests.Add(batch.Text);
+                receive(new BatchEvent.Plan(PlanFor!(batch.Text)));
+                receive(new BatchEvent.BatchEnd(true));
+            }
+            return Task.FromResult(new BatchResult(BatchOutcome.Succeeded, true));
+        }
+
+        public async Task<BatchResult> ExecuteWithActualPlanAsync(IReadOnlyList<ScriptBatch> batches,
+            Action<BatchEvent> receive, bool collectStatistics, int firstLine = 1,
+            CancellationToken cancellationToken = default)
+        {
+            ActualPlanRuns++;
+            var result = await BatchScriptRunner.RunAsync(this, batches, item =>
+            {
+                if (item is BatchEvent.BatchEnd)
+                    receive(new BatchEvent.Plan(PlanFor!(LastSql!)));
+                receive(item);
+            }, firstLine, cancellationToken);
+            return collectStatistics ? result with { Statistics = CaptureStatistics?.Invoke() } : result;
+        }
+
         public Task<int?> GetOpenTransactionCountAsync(CancellationToken cancellationToken = default)
         {
             TransactionChecks++;

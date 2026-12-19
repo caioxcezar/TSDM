@@ -42,8 +42,11 @@ public static class GridResultExport
         type is GridResultFileType.Csv or GridResultFileType.Text or GridResultFileType.AllFiles
             or GridResultFileType.Json or GridResultFileType.Xml or GridResultFileType.Excel or GridResultFileType.Markdown;
 
-    internal static char CsvSeparator(CultureInfo culture)
+    /// <summary>The CSV field separator for <paramref name="culture"/>: its list separator, or a comma
+    /// when that is not a single usable character.</summary>
+    public static char CsvSeparator(CultureInfo culture)
     {
+        ArgumentNullException.ThrowIfNull(culture);
         var separator = culture.TextInfo.ListSeparator;
         return separator.Length == 1 && separator[0] != '"' &&
             !char.IsWhiteSpace(separator[0]) && !char.IsControl(separator[0]) ? separator[0] : ',';

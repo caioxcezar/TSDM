@@ -20,7 +20,7 @@ public class ObjectExplorerModelTests
         Assert.True(root.IsExpanded);
         Assert.Same(root, model.SelectedNode);
         Assert.Same(server, model.SelectedServer);
-        Assert.Equal(["Databases", "Security", "Server Objects", "Management"],
+        Assert.Equal(["Databases", "Security", "Server Objects", "Management", "XEvent Profiler"],
             root.Children.Select(child => child.Text));
         Assert.All(root.Children, child =>
         {
@@ -151,11 +151,12 @@ public class ObjectExplorerModelTests
             "ObjectExplorerSecurity" => "Seguranca",
             "ObjectExplorerServerObjects" => "Objetos do Servidor",
             "ObjectExplorerManagement" => "Gerenciamento",
+            "ObjectExplorerXEventProfiler" => "XEvent Profiler",
             _ => key
         }, "{0} [SQL Server {1} | {2}]");
 
         Assert.Equal("srv01 [SQL Server 16.0 | sa]", root.Text);
-        Assert.Equal(["Bancos de Dados", "Seguranca", "Objetos do Servidor", "Gerenciamento"],
+        Assert.Equal(["Bancos de Dados", "Seguranca", "Objetos do Servidor", "Gerenciamento", "XEvent Profiler"],
             root.Children.Select(child => child.Text));
     }
 
@@ -550,7 +551,7 @@ public class ObjectExplorerModelTests
         Assert.True(legacyRoot.IsBelowMinimumSupportedVersion);
         Assert.True(model.HasUnsupportedEngineVersion);
         Assert.Contains(nameof(ObjectExplorerModel.HasUnsupportedEngineVersion), notifications);
-        Assert.Equal(["Databases", "Security", "Server Objects", "Management"],
+        Assert.Equal(["Databases", "Security", "Server Objects", "Management", "XEvent Profiler"],
             legacyRoot.Children.Select(child => child.Text));
 
         // Refreshing server facts to a supported version clears the flag.

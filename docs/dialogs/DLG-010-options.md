@@ -299,8 +299,9 @@ saving the results grid` (off) and the long labels `Display JSON as hyperlink` (
 `Display JSON in text columns as a hyperlink that will open in a new editor when clicked`),
 `Maximum characters retrieved Non XML Data` (65535), `Maximum characters retrieved XML Data`
 (2 MB). Multiserver Results here are check boxes: `Add login name to the results` (off), `Add
-server name to the results` (on), `Merge results` (on). Defaults for remaining unimplemented Grid drag-and-drop
-and Multiserver behaviors are saved for the features that consume them (P-65).
+server name to the results` (on), `Merge results` (on). Defaults for the remaining unimplemented Grid drag-and-drop
+behavior are saved for the feature that uses it. New editors take the Multiserver defaults
+into Query Options ▸ Results ▸ Multiserver (QE-008 §5).
 
 ### Object Explorer ▸ General
 | Setting | Default |
