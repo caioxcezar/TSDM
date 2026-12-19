@@ -857,6 +857,7 @@ public sealed partial class ObjectExplorerSession : IServerSession
                 ObjectExplorerServerCatalog.CreateManagementFolders(), onChild, cancellationToken),
             ObjectExplorerFolderKind.ExtendedEvents => EmitStaticDescriptorsAsync(
                 ObjectExplorerServerCatalog.CreateExtendedEventsFolders(), onChild, cancellationToken),
+            ObjectExplorerFolderKind.XEventProfiler => LoadXEventProfilerAsync(node, onChild, cancellationToken),
             ObjectExplorerFolderKind.BackupDevices => LoadServerScopedGroupAsync(
                 node,
                 BackupDevicesSql,

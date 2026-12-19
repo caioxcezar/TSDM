@@ -14,7 +14,8 @@ public class AgentJobsTests
         var connection = new AgentConnection(Facts(agentXps: true));
         var (root, _) = model.ConnectServer(connection);
 
-        Assert.Equal(["Databases", "Security", "Server Objects", "Management", "SQL Server Agent"],
+        // The reference order lists SQL Server Agent before XEvent Profiler (OE-002 §4).
+        Assert.Equal(["Databases", "Security", "Server Objects", "Management", "SQL Server Agent", "XEvent Profiler"],
             root.Children.Select(child => child.Text));
         var agent = Assert.IsType<ObjectExplorerNode>(ObjectExplorerModel.FindAgentNode(root));
         Assert.Equal(ObjectExplorerNodeKind.Agent, agent.Kind);
@@ -61,6 +62,21 @@ public class AgentJobsTests
 
         Assert.Equal("SQL Server Agent", ObjectExplorerModel.FindAgentNode(root)!.Text);
         Assert.Equal(4, root.Children.IndexOf(ObjectExplorerModel.FindAgentNode(root)!));
+    }
+
+    [Fact]
+    public async Task P2013_7_1_AgentNodeThatAppearsOnRefreshGoesBeforeXEventProfiler()
+    {
+        var model = new ObjectExplorerModel();
+        var connection = new AgentConnection(Facts(agentXps: true, engineEdition: 4));
+        var (root, _) = model.ConnectServer(connection);
+        Assert.Null(ObjectExplorerModel.FindAgentNode(root));
+
+        connection.Facts = Facts(agentXps: true);
+        await model.RefreshNodeAsync(root);
+
+        Assert.Equal(["Databases", "Security", "Server Objects", "Management", "SQL Server Agent", "XEvent Profiler"],
+            root.Children.Select(child => child.Text));
     }
 
     [Fact]

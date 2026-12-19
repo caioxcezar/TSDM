@@ -124,6 +124,13 @@ public static partial class ObjectExplorerContextMenuBuilder
         DefaultLabel: "View Log",
         CommandName: "ViewErrorLog");
 
+    private static readonly ObjectExplorerDefaultAction LaunchSessionDefaultAction = new(
+        ObjectExplorerDefaultActionKind.LaunchSession,
+        Name: "XEventLaunchSession",
+        LabelKey: "XEventLaunchSession",
+        DefaultLabel: "Launch Session",
+        CommandName: XEventProfiler.LaunchSessionCommandName);
+
     /// <summary>Returns true when <paramref name="node"/> represents a system database (master, model, msdb, tempdb).</summary>
     public static bool IsSystemDatabase(ObjectExplorerNode node)
     {
@@ -204,6 +211,7 @@ public static partial class ObjectExplorerContextMenuBuilder
 
             ObjectExplorerNodeKind.ErrorLog => ViewLogDefaultAction,
 
+            _ when XEventProfiler.IsProfilerSession(node) => LaunchSessionDefaultAction,
             ObjectExplorerNodeKind.Agent when node.FolderKind == ObjectExplorerFolderKind.JobActivityMonitor =>
                 ViewJobActivityDefaultAction,
 
@@ -283,6 +291,9 @@ public static partial class ObjectExplorerContextMenuBuilder
 
             // Group by schema subfolder (OE-002 §7.5 †): Refresh reloads the grouped folder.
             ObjectExplorerFolderKind.SchemaGroup => BuildRefreshOnlyMenu(),
+
+            // XEvent Profiler folder (C-XEVENT): Refresh; Reports is dropped (OE-004 §6.11).
+            ObjectExplorerFolderKind.XEventProfiler => BuildRefreshOnlyMenu(),
 
             // SQL Server Agent subtree (P2-013 §6)
             _ when IsAgentNode(node) => BuildAgentMenu(node),
@@ -1249,6 +1260,8 @@ public static partial class ObjectExplorerContextMenuBuilder
             or ObjectExplorerNodeKind.ColumnStoreIndex
             or ObjectExplorerNodeKind.DisabledIndex => BuildIndexMenu(node),
         ObjectExplorerNodeKind.Statistics => BuildStatisticMenu(node),
+        _ when XEventProfiler.IsProfilerSession(node) => XEventProfiler.BuildProfilerSessionMenu(node),
+        _ when XEventProfiler.IsManagementSession(node) => [.. XEventProfiler.BuildManagementSessionItems(node), .. BuildGenericMenu(node)],
         _ => BuildGenericMenu(node)
     };
 

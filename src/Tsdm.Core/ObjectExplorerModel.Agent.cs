@@ -36,7 +36,18 @@ public sealed partial class ObjectExplorerModel
     {
         if (!ObjectExplorerAgent.HasAgentService(facts))
             return;
-        root.Children.Add(CreateAgentNode(root, facts));
+        root.Children.Insert(AgentInsertIndex(root), CreateAgentNode(root, facts));
+    }
+
+    /// <summary>The reference tree lists SQL Server Agent before XEvent Profiler (OE-002 §4).</summary>
+    private static int AgentInsertIndex(ObjectExplorerNode root)
+    {
+        for (var i = 0; i < root.Children.Count; i++)
+        {
+            if (root.Children[i] is { Kind: ObjectExplorerNodeKind.Folder, FolderKind: ObjectExplorerFolderKind.XEventProfiler })
+                return i;
+        }
+        return root.Children.Count;
     }
 
     /// <summary>Server Refresh re-reads the facts: the Agent node appears, disappears or switches its
@@ -55,7 +66,7 @@ public sealed partial class ObjectExplorerModel
         if (existing != null && string.Equals(existing.LabelKey, labelKey, StringComparison.Ordinal))
             return;
 
-        var index = existing != null ? root.Children.IndexOf(existing) : root.Children.Count;
+        var index = existing != null ? root.Children.IndexOf(existing) : AgentInsertIndex(root);
         if (existing != null)
             RemoveAgentNode(root, existing);
         root.Children.Insert(index, CreateAgentNode(root, facts));

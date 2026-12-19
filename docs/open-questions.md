@@ -59,7 +59,7 @@ IDs are stable; never reuse one.
 | OQ-030 | P2-002 | Activity Monitor columns per pane and graph window. | Tables in P2-002; refresh 10 s. | Activity Monitor was not opened. |
 | OQ-032 | P2-015 | Full list of Query Store views and their controls. | Seven views in P2-015. | The Query Store folder was not expanded (only the database Query Store properties page was captured). |
 | OQ-033 | P2-016 | Content of each standard report. | Report set and layout in P2-016. | The report **lists** are now captured; no report was run. |
-| OQ-047 | P2-014 | XEvent viewer toolbar, default columns, the two profiler session definitions, live-data transport on Linux. | P2-014. | The session menus and options are captured; Launch Session was not run. |
+| OQ-047 | P2-014 | XEvent viewer toolbar, default columns, the two profiler session definitions, live-data transport on Linux. | P2-014. P-38 implements the session definitions, the ring-buffer polling transport and a Start / Pause / Stop / Clear toolbar. | The session menus and options are captured; Launch Session was not run. |
 
 ## General
 
