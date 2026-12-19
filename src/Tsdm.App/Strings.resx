@@ -13081,4 +13081,36 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>Data row {0:N0} could not be loaded. Values: {1}. Check the column types and constraints, or allow nulls in Modify Columns.</value>
     <comment>Import error. {0} is the one-based data record number excluding the header and {1} is a preview of the row values.</comment>
   </data>
+  <data name="ExecutionPlanTab" xml:space="preserve">
+    <value>Execution plan</value>
+    <comment>Results pane tab that shows a query's execution plan.</comment>
+  </data>
+  <data name="ExecutionPlanQueryCost" xml:space="preserve">
+    <value>Query {0}: Query cost (relative to the batch): {1}%</value>
+    <comment>Execution plan section heading. {0} is the one-based statement number; {1} is the statement's share of its batch cost as a whole number.</comment>
+  </data>
+  <data name="ExecutionPlanOperatorWithLogical" xml:space="preserve">
+    <value>{0} ({1})</value>
+    <comment>Execution plan operator name. {0} is the physical operation and {1} the logical operation, both as SQL Server reports them.</comment>
+  </data>
+  <data name="ExecutionPlanOperatorCost" xml:space="preserve">
+    <value>Cost: {0} %</value>
+    <comment>Execution plan operator cost. {0} is the operator's share of its statement cost as a whole number.</comment>
+  </data>
+  <data name="ExecutionPlanEstimatedRows" xml:space="preserve">
+    <value>Estimated rows: {0}</value>
+    <comment>Execution plan operator detail. {0} is the optimizer's estimated row count.</comment>
+  </data>
+  <data name="ExecutionPlanActualRows" xml:space="preserve">
+    <value>Actual rows: {0}</value>
+    <comment>Execution plan operator detail in an actual plan. {0} is the number of rows the operator returned.</comment>
+  </data>
+  <data name="ExecutionPlanPartSeparator" xml:space="preserve">
+    <value>  ·  </value>
+    <comment>Separator between the parts of one execution plan operator line.</comment>
+  </data>
+  <data name="ExecutionPlanUnreadable" xml:space="preserve">
+    <value>The execution plan could not be read: {0}</value>
+    <comment>Messages tab error. {0} is the XML parser's message.</comment>
+  </data>
 </root>
