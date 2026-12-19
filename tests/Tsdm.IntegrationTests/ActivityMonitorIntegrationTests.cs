@@ -140,10 +140,18 @@ public class ActivityMonitorIntegrationTests
             Assert.Null(head.BlockedBy);
             Assert.Equal([holder.Spid, waiter.Spid], ActivityMonitorProcesses.BlockingChain(rows, waiter.Spid).Select(row => row.SessionId).Order());
 
-            Assert.Contains($"UPDATE [{table}]", await monitor.ReadLastBatchAsync(holder.Spid, token), StringComparison.Ordinal);
+            // P2-002 §7.1: Details and Kill share the monitor connection with the background refresh. Started while
+            // a refresh is running, they wait for it instead of failing with "connection busy".
+            var refreshing = Task.WhenAll(monitor.ReadProcessesAsync(token), monitor.ReadOverviewAsync(token));
+            var details = monitor.ReadLastBatchAsync(holder.Spid, token);
+            await refreshing;
+            Assert.Contains($"UPDATE [{table}]", await details, StringComparison.Ordinal);
             Assert.Equal("ActivityMonitorKillOwnSession", ActivityMonitorProcesses.KillRefusal(me, own));
 
-            await monitor.KillAsync(holder.Spid, token);
+            refreshing = Task.WhenAll(monitor.ReadProcessesAsync(token), monitor.ReadOverviewAsync(token));
+            var kill = monitor.KillAsync(holder.Spid, token);
+            await refreshing;
+            await kill;
             await blocked.WaitAsync(TimeSpan.FromSeconds(30), token);
             var after = await monitor.ReadProcessesAsync(token);
             Assert.DoesNotContain(after, row => row.SessionId == holder.Spid);

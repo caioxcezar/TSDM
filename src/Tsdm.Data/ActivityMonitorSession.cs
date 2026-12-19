@@ -36,6 +36,23 @@ public interface IActivityMonitorSession : IAsyncDisposable
 /// <summary>SqlClient implementation of <see cref="IActivityMonitorSession"/>.</summary>
 public sealed class SqlActivityMonitorSession(SqlConnection connection) : IActivityMonitorSession
 {
+    // One connection serves the background refresh, Details and Kill. SqlConnection runs one command at a time, so
+    // a Kill or Details clicked during a refresh waits for it instead of failing with "connection busy" (P2-002 §7.1).
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    private async Task<T> RunAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await action().ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     internal const string ViewServerStateSql = "SELECT HAS_PERMS_BY_NAME(NULL, NULL, N'VIEW SERVER STATE');";
 
     // CPU comes from the engine's scheduler monitor ring buffer, so it works on any host OS
@@ -104,76 +121,84 @@ public sealed class SqlActivityMonitorSession(SqlConnection connection) : IActiv
             N'');
         """;
 
-    public async Task<int> ReadOwnSessionIdAsync(CancellationToken cancellationToken = default)
-    {
-        await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT CAST(@@SPID AS int);";
-        return (int)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
-    }
-
-    public async Task<IReadOnlyList<ActivityMonitorProcess>> ReadProcessesAsync(CancellationToken cancellationToken = default)
-    {
-        await using var command = connection.CreateCommand();
-        command.CommandText = ProcessesSql;
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        var rows = new List<ActivityMonitorProcess>();
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+    public Task<int> ReadOwnSessionIdAsync(CancellationToken cancellationToken = default) =>
+        RunAsync(async () =>
         {
-            rows.Add(new ActivityMonitorProcess(
-                reader.GetInt16(0),
-                reader.GetBoolean(1),
-                reader.GetString(2),
-                reader.GetString(3),
-                reader.GetString(4),
-                reader.GetString(5),
-                reader.GetString(6),
-                reader.IsDBNull(7) ? null : reader.GetInt64(7),
-                reader.GetString(8),
-                reader.GetString(9),
-                reader.IsDBNull(10) ? null : Convert.ToInt32(reader.GetValue(10), System.Globalization.CultureInfo.InvariantCulture),
-                reader.GetInt64(11),
-                reader.GetString(12),
-                reader.GetString(13)));
-        }
-        return ActivityMonitorProcesses.MarkHeadBlockers(rows);
-    }
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT CAST(@@SPID AS int);";
+            return (int)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
+        }, cancellationToken);
 
-    public async Task<string> ReadLastBatchAsync(int sessionId, CancellationToken cancellationToken = default)
-    {
-        await using var command = connection.CreateCommand();
-        command.CommandText = LastBatchSql;
-        command.Parameters.Add(new SqlParameter("@session_id", System.Data.SqlDbType.Int) { Value = sessionId });
-        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) as string ?? "";
-    }
+    public Task<IReadOnlyList<ActivityMonitorProcess>> ReadProcessesAsync(CancellationToken cancellationToken = default) =>
+        RunAsync(async () =>
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = ProcessesSql;
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            var rows = new List<ActivityMonitorProcess>();
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                rows.Add(new ActivityMonitorProcess(
+                    reader.GetInt16(0),
+                    reader.GetBoolean(1),
+                    reader.GetString(2),
+                    reader.GetString(3),
+                    reader.GetString(4),
+                    reader.GetString(5),
+                    reader.GetString(6),
+                    reader.IsDBNull(7) ? null : reader.GetInt64(7),
+                    reader.GetString(8),
+                    reader.GetString(9),
+                    reader.IsDBNull(10) ? null : Convert.ToInt32(reader.GetValue(10), System.Globalization.CultureInfo.InvariantCulture),
+                    reader.GetInt64(11),
+                    reader.GetString(12),
+                    reader.GetString(13)));
+            }
+            return ActivityMonitorProcesses.MarkHeadBlockers(rows);
+        }, cancellationToken);
 
-    public async Task KillAsync(int sessionId, CancellationToken cancellationToken = default)
-    {
-        await using var command = connection.CreateCommand();
-        command.CommandText = ActivityMonitorProcesses.KillStatement(sessionId);
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-    }
+    public Task<string> ReadLastBatchAsync(int sessionId, CancellationToken cancellationToken = default) =>
+        RunAsync(async () =>
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = LastBatchSql;
+            command.Parameters.Add(new SqlParameter("@session_id", System.Data.SqlDbType.Int) { Value = sessionId });
+            return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) as string ?? "";
+        }, cancellationToken);
 
-    public async Task<bool> HasViewServerStateAsync(CancellationToken cancellationToken = default)
-    {
-        await using var command = connection.CreateCommand();
-        command.CommandText = ViewServerStateSql;
-        var result = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
-        return result is int granted && granted == 1;
-    }
+    public Task KillAsync(int sessionId, CancellationToken cancellationToken = default) =>
+        RunAsync(async () =>
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = ActivityMonitorProcesses.KillStatement(sessionId);
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            return true;
+        }, cancellationToken);
 
-    public async Task<ActivityMonitorOverviewSample> ReadOverviewAsync(CancellationToken cancellationToken = default)
-    {
-        await using var command = connection.CreateCommand();
-        command.CommandText = OverviewSql;
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            return new ActivityMonitorOverviewSample(0, 0, 0, 0);
-        return new ActivityMonitorOverviewSample(
-            reader.GetDouble(0),
-            reader.GetInt64(1),
-            reader.GetInt64(2),
-            reader.GetInt64(3));
-    }
+    public Task<bool> HasViewServerStateAsync(CancellationToken cancellationToken = default) =>
+        RunAsync(async () =>
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = ViewServerStateSql;
+            var result = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+            return result is int granted && granted == 1;
+        }, cancellationToken);
 
+    public Task<ActivityMonitorOverviewSample> ReadOverviewAsync(CancellationToken cancellationToken = default) =>
+        RunAsync(async () =>
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = OverviewSql;
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                return new ActivityMonitorOverviewSample(0, 0, 0, 0);
+            return new ActivityMonitorOverviewSample(
+                reader.GetDouble(0),
+                reader.GetInt64(1),
+                reader.GetInt64(2),
+                reader.GetInt64(3));
+        }, cancellationToken);
+
+    // _gate is not disposed: a command still in flight releases it after the connection closes.
     public ValueTask DisposeAsync() => connection.DisposeAsync();
 }

@@ -67,6 +67,8 @@ Overview is expanded and the others collapsed on open †. Grid column sets are
 ## 7. Behavior
 1. Open with Ctrl+Alt+A, the Standard toolbar button, Tools menu, or server ▸ Activity Monitor.
    Uses its own connection; requires VIEW SERVER STATE (missing → message and empty panes).
+   The polling, Details and Kill take turns on that connection: one started during a refresh
+   waits for the refresh to finish instead of failing †.
 2. Each expanded pane polls at the refresh interval; rates are differences between samples.
 3. Pause freezes all panes; a banner shows `Paused`. Connection loss pauses automatically and
    logs to the Output window channel `Activity Monitor` (documented channel).
