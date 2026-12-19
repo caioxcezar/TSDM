@@ -148,7 +148,7 @@ internal sealed class XEventProfilerCommands
         if (args.Dockable is not Document { Content: XEventViewerView view })
             return;
         var stop = view.Close() && StopSessionWhenViewerClosed;
-        if (stop && view.ServerRoot.Connection is IXEventSessionControl control)
+        if (stop && _explorer.Roots.Contains(view.ServerRoot) && view.ServerRoot.Connection is IXEventSessionControl control)
             _ = StopAfterCloseAsync(control, view);
     }
 
