@@ -17,7 +17,7 @@
     },
     {
       "name": "restores",
-      "sql": "SELECT TOP (100) r.restore_date, CASE r.restore_type WHEN 'D' THEN N'DATABASE' WHEN 'I' THEN N'DIFFERENTIAL' WHEN 'L' THEN N'LOG' WHEN 'F' THEN N'FILE' WHEN 'G' THEN N'FILEGROUP' WHEN 'V' THEN N'VERIFYONLY' ELSE r.restore_type END AS restore_type, ISNULL(r.user_name, N'') AS user_name, r.replace AS replaced, ISNULL(b.database_name, N'') AS source_database FROM msdb.dbo.restorehistory AS r LEFT JOIN msdb.dbo.backupset AS b ON b.backup_set_id = r.backup_set_id WHERE r.destination_database_name = @DatabaseName ORDER BY r.restore_date DESC;"
+      "sql": "SELECT TOP (100) r.restore_date, CASE r.restore_type WHEN 'D' THEN N'DATABASE' WHEN 'I' THEN N'DIFFERENTIAL' WHEN 'L' THEN N'LOG' WHEN 'F' THEN N'FILE' WHEN 'G' THEN N'FILEGROUP' WHEN 'V' THEN N'VERIFYONLY' ELSE r.restore_type END AS restore_type, ISNULL(r.user_name, N'') AS user_name, CONVERT(int, r.replace) AS replaced, ISNULL(b.database_name, N'') AS source_database FROM msdb.dbo.restorehistory AS r LEFT JOIN msdb.dbo.backupset AS b ON b.backup_set_id = r.backup_set_id WHERE r.destination_database_name = @DatabaseName ORDER BY r.restore_date DESC;"
     }
   ],
   "blocks": [
