@@ -10,8 +10,11 @@ using Tsdm.Core;
 
 namespace Tsdm.App;
 
+/// <param name="IsIncluded">Optional: false skips the page for the current choices.</param>
+/// <param name="BeforeNext">Optional check run when Next leaves the page; false keeps the page shown.</param>
 public sealed record WizardPage(string Title, Control Content, Func<bool> IsValid,
-    string? Instruction = null, Uri? HelpUri = null);
+    string? Instruction = null, Uri? HelpUri = null, Func<bool>? IsIncluded = null,
+    Func<Task<bool>>? BeforeNext = null);
 
 public sealed class WizardWindow : Window
 {
@@ -30,6 +33,7 @@ public sealed class WizardWindow : Window
     private readonly Button _finish;
     private readonly Button _cancel;
     private CancellationTokenSource? _run;
+    private bool _leaving;
 
     /// <summary>Whether the wizard has focus when its run finishes (SH-005 §7 rule 3). Replaceable
     /// for headless tests.</summary>
@@ -51,7 +55,8 @@ public sealed class WizardWindow : Window
 
         var setupPages = pages.ToArray();
         _navigation = new WizardNavigation(setupPages.Select(page => page.IsValid), initialStep,
-            hasExecution: execute is not null, finishFromSummary: finishFromSummary);
+            hasExecution: execute is not null, finishFromSummary: finishFromSummary,
+            included: setupPages.Select(page => page.IsIncluded));
         _execute = execute;
         if (execute is null)
             _pages = setupPages;
@@ -70,13 +75,30 @@ public sealed class WizardWindow : Window
         _finish.IsVisible = execute is not null;
         _cancel = MakeButton("WizardCancel");
         _cancel.IsCancel = true;
-        _previous.Click += (_, _) => Visit(_navigation.Current - 1);
+        _previous.Click += (_, _) => Visit(_navigation.PreviousStep);
         _next.Click += async (_, _) =>
         {
-            if (!_navigation.CanNext)
+            if (!_navigation.CanNext || _leaving)
                 return;
 
-            if (_navigation.Current == _navigation.ExecutionStep - 1)
+            if (_pages[_navigation.Current].BeforeNext is { } beforeNext)
+            {
+                var page = _navigation.Current;
+                _leaving = true;
+                RefreshValidation();
+                try
+                {
+                    if (!await beforeNext() || _navigation.Current != page || !_navigation.CanNext)
+                        return;
+                }
+                finally
+                {
+                    _leaving = false;
+                    RefreshValidation();
+                }
+            }
+
+            if (_navigation.IsLastSetupStep)
                 await RunAsync();
             else
             {
@@ -149,9 +171,9 @@ public sealed class WizardWindow : Window
     // Call after edits that change any page's validation result.
     public void RefreshValidation()
     {
-        _previous.IsEnabled = _navigation.CanPrevious;
-        _next.IsEnabled = _navigation.CanNext;
-        _finish.IsEnabled = _navigation.CanFinish;
+        _previous.IsEnabled = _navigation.CanPrevious && !_leaving;
+        _next.IsEnabled = _navigation.CanNext && !_leaving;
+        _finish.IsEnabled = _navigation.CanFinish && !_leaving;
         _cancel.IsEnabled = _run?.IsCancellationRequested != true;
     }
 
@@ -173,9 +195,15 @@ public sealed class WizardWindow : Window
         _help.NavigateUri = current.HelpUri;
         _help.IsEnabled = current.HelpUri is not null;
         _page.Content = current.Content;
+        RefreshPages();
+    }
+
+    /// <summary>Rebuilds the step list and buttons; call after a choice that adds or removes pages.</summary>
+    public void RefreshPages()
+    {
         if (_execute is null)
         {
-            bool isLastStep = _navigation.Current == _pages.Length - 1;
+            bool isLastStep = _navigation.IsLastSetupStep;
             _next.IsVisible = !isLastStep;
             _cancel.Content = _language[isLastStep ? "Close" : "WizardCancel"];
         }
@@ -183,6 +211,8 @@ public sealed class WizardWindow : Window
         for (var i = 0; i < _pages.Length; i++)
         {
             var index = i;
+            if (index < _navigation.ExecutionStep && !_navigation.IsIncluded(index))
+                continue;
             if (_navigation.CanVisit(index))
             {
                 var link = new HyperlinkButton { Content = _pages[index].Title, Padding = new Thickness(8, 6) };

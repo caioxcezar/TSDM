@@ -46,8 +46,8 @@ public partial class ObjectExplorerDatabaseAvailabilityTests
 
             var wizard = Assert.Single(window.OwnedWindows.OfType<WizardWindow>());
             Assert.Equal("Import and Export Wizard", wizard.Title);
-            Assert.Equal(["Welcome to the Import and Export Wizard", "Choose a Data Source", "Choose a Destination"],
-                StepTitles(wizard));
+            Assert.Equal(["Welcome to the Import and Export Wizard", "Choose a Data Source", "Choose a Destination",
+                "Specify Table Copy or Query"], StepTitles(wizard));
             Capture(wizard, theme, "welcome");
             var next = Find<Button>(wizard, "WizardNext");
             Click(next);
@@ -160,8 +160,8 @@ public partial class ObjectExplorerDatabaseAvailabilityTests
             import.Command.Execute(null);
             var second = Assert.Single(window.OwnedWindows.OfType<WizardWindow>());
             Assert.Equal("Choose a Data Source", CurrentStep(second));
-            Assert.Equal(["Welcome to the Import and Export Wizard", "Choose a Data Source", "Choose a Destination"],
-                StepTitles(second));
+            Assert.Equal(["Welcome to the Import and Export Wizard", "Choose a Data Source", "Choose a Destination",
+                "Select Source Tables and Views"], StepTitles(second));
             second.Close();
         }
         finally
@@ -187,16 +187,17 @@ public partial class ObjectExplorerDatabaseAvailabilityTests
 
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
-    private static void Capture(WizardWindow wizard, string theme, string page)
+    private static void Capture(WizardWindow wizard, string theme, string page, string key = "P-27")
     {
-        if (Environment.GetEnvironmentVariable("TSDM_CAPTURE_P27_DIR") is not { Length: > 0 } outputDir)
+        if (Environment.GetEnvironmentVariable($"TSDM_CAPTURE_{key.Replace("-", string.Empty, StringComparison.Ordinal)}_DIR")
+            is not { Length: > 0 } outputDir)
             return;
 
         Directory.CreateDirectory(outputDir);
         Update(wizard);
         using var bitmap = new RenderTargetBitmap(new PixelSize((int)wizard.Width, (int)wizard.Height), new Vector(96, 96));
         bitmap.Render(wizard);
-        bitmap.Save(Path.Combine(outputDir, $"P-27-{page}-{theme.ToLowerInvariant()}.png"), new PngBitmapEncoderOptions());
+        bitmap.Save(Path.Combine(outputDir, $"{key}-{page}-{theme.ToLowerInvariant()}.png"), new PngBitmapEncoderOptions());
     }
 
     private sealed class ImportExportSettingsScope : IDisposable

@@ -81,14 +81,25 @@ opening the drop-down) to read the list with the entered login information.
 `(•) Copy data from one or more tables or views` / `( ) Write a query to specify the data to
 transfer` (documented). A query copies to exactly one destination.
 
+Copy data is selected when the page opens. Pages that do not apply to the current choices are left
+out of the step list and skipped by Next and Back; they appear as soon as a choice needs them.
+
 ### Provide a Source Query
 `SQL statement` multi-line box, `Parse` (30-second limit; documented), `Browse...` (load a `.sql`
-file).
+file). TSDM shows the Parse result in a status line under the box †: `This SQL statement is
+valid.`, the engine's error (for example a syntax error), or a notice that the statement returns no
+result set. Next parses the statement first and stays on the page when it is not valid.
 
 ### Select Source Tables and Views
 Grid `[x] Source | Destination` (documented): each checked source row maps to an existing
 destination table chosen from a drop-down or to a new table name typed in. With a query the only
 source row is `[Query]`. Buttons `Edit Mappings...`, `Preview...` (up to 200 rows; documented).
+TSDM details †: table rows start unchecked; the `[Query]` row (and a flat-file source's single row)
+is checked and cannot be cleared. A destination defaults to the table of the same name in the
+destination database (compared without case; views are not offered as destinations), otherwise
+to that name as a new table; `[Query]` defaults to `[dbo].[Query]` and a flat file to
+`[dbo].[<file name without extension>]`. A destination must be a two-part `[schema].[table]` name.
+Preview shows the current row's first 200 rows in a read-only grid.
 
 ### Configure Flat File Destination
 `Source table or view` (drop-down, or `[Query]`), `Row delimiter`, `Column delimiter` (fixed lists

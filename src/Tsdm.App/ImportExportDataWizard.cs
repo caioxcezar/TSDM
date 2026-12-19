@@ -13,17 +13,25 @@ namespace Tsdm.App;
 internal delegate Task<IReadOnlyList<string>> ImportExportDatabaseLister(ImportExportServerOptions options,
     string password, CancellationToken cancellationToken);
 
-/// <summary>The Import and Export Wizard (P2-010): Welcome, Choose a Data Source and Choose a Destination.</summary>
-internal static class ImportExportDataWizard
+/// <summary>Opens the database side of the wizard for one server, login and database (P2-010 §9).</summary>
+internal delegate IImportExportCatalog ImportExportCatalogFactory(ImportExportServerOptions options, string password);
+
+/// <summary>The Import and Export Wizard (P2-010): Welcome, Choose a Data Source, Choose a Destination, Specify
+/// Table Copy or Query, Provide a Source Query and Select Source Tables and Views.</summary>
+internal static partial class ImportExportDataWizard
 {
     private const string LearnRoot = "https://learn.microsoft.com/sql/integration-services/import-export-data/";
     private static readonly Uri WelcomeHelp = new(LearnRoot + "welcome-to-sql-server-import-and-export-wizard");
     private static readonly Uri SourceHelp = new(LearnRoot + "choose-a-data-source-sql-server-import-and-export-wizard");
     private static readonly Uri DestinationHelp =
         new(LearnRoot + "choose-a-destination-sql-server-import-and-export-wizard");
+    private static readonly Uri TransferHelp = new(LearnRoot + "specify-table-copy-or-query-sql-server-import-and-export-wizard");
+    private static readonly Uri QueryHelp = new(LearnRoot + "provide-a-source-query-sql-server-import-and-export-wizard");
+    private static readonly Uri TablesHelp =
+        new(LearnRoot + "select-source-tables-and-views-sql-server-import-and-export-wizard");
 
     public static WizardWindow Create(Localizer language, SettingsStore settings, ImportExportOrigin origin,
-        ImportExportDatabaseLister listDatabases,
+        ImportExportDatabaseLister listDatabases, ImportExportCatalogFactory openCatalog,
         Func<FilePickerOpenOptions, Task<IReadOnlyList<IStorageFile>>>? pickOpen,
         Func<FilePickerSaveOptions, Task<IStorageFile?>>? pickSave)
     {
@@ -52,6 +60,11 @@ internal static class ImportExportDataWizard
         pairStatus.Name = "ImportExportPairStatus";
         AutomationProperties.SetLiveSetting(pairStatus, AutomationLiveSetting.Polite);
         destination.Children.Add(pairStatus);
+        var transfer = new TransferPage(language);
+        var query = new QueryPage(language, pickers, () => source.OpenCatalog(openCatalog));
+        var tables = new TablesPage(language, () => new TablesRequest(source.Provider, transfer.Transfer, query.Query,
+            source.FilePath, source.Provider == ImportExportProvider.SqlServer ? source.OpenCatalog(openCatalog) : null,
+            destination.OpenCatalog(openCatalog), source.Key, destination.Key));
 
         wizard = new WizardWindow(language["ImportExportTitle"],
         [
@@ -60,19 +73,33 @@ internal static class ImportExportDataWizard
                 Instruction: language["ImportExportSourceInstruction"], HelpUri: SourceHelp),
             new(language["ImportExportChooseDestination"], new ScrollViewer { Content = destination },
                 () => source.IsValid && destination.IsValid && IsSupportedPair(),
-                Instruction: language["ImportExportDestinationInstruction"], HelpUri: DestinationHelp)
+                Instruction: language["ImportExportDestinationInstruction"], HelpUri: DestinationHelp),
+            new(language["ImportExportSpecifyTransfer"], transfer, () => true,
+                Instruction: language["ImportExportTransferInstruction"], HelpUri: TransferHelp,
+                IsIncluded: () => source.Provider == ImportExportProvider.SqlServer),
+            new(language["ImportExportProvideQuery"], query, () => query.IsValid,
+                Instruction: language["ImportExportQueryInstruction"], HelpUri: QueryHelp,
+                IsIncluded: () => source.Provider == ImportExportProvider.SqlServer &&
+                    transfer.Transfer == ImportExportTransfer.Query,
+                BeforeNext: query.ParseBeforeNextAsync),
+            new(language["ImportExportSelectTables"], tables, () => tables.IsValid,
+                Instruction: language["ImportExportTablesInstruction"], HelpUri: TablesHelp,
+                IsIncluded: () => destination.Provider == ImportExportProvider.SqlServer)
         ], initialStep: skipWelcome.IsChecked == true ? 1 : 0);
 
         void Refresh()
         {
             pairStatus.IsVisible = !IsSupportedPair();
-            wizard.RefreshValidation();
+            wizard.RefreshPages();
         }
 
         bool IsSupportedPair() => ImportExportWizard.IsSupportedPair(source.Provider, destination.Provider);
 
         source.Changed += Refresh;
         destination.Changed += Refresh;
+        transfer.Changed += Refresh;
+        query.Changed += () => wizard.RefreshValidation();
+        tables.Changed += () => wizard.RefreshValidation();
         pairStatus.IsVisible = !IsSupportedPair();
         wizard.Opened += (_, _) =>
         {
@@ -83,6 +110,8 @@ internal static class ImportExportDataWizard
         {
             source.Dispose();
             destination.Dispose();
+            query.Dispose();
+            tables.Dispose();
         };
         return wizard;
     }
@@ -152,6 +181,15 @@ internal static class ImportExportDataWizard
             (_provider.SelectedItem as ComboBoxItem)?.Tag is ImportExportProvider provider ? provider : ImportExportProvider.FlatFile;
 
         public bool IsValid => Provider == ImportExportProvider.FlatFile ? _file.IsValid : _server.IsValid;
+
+        /// <summary>The flat file named on the page.</summary>
+        public string FilePath => _file.Path;
+
+        /// <summary>Identifies the endpoint as entered, so later pages know when to read it again.</summary>
+        public string Key => Provider == ImportExportProvider.FlatFile ? "file:" + _file.Path : "sql:" + _server.Key;
+
+        /// <summary>Opens the catalog of the chosen server and database.</summary>
+        public IImportExportCatalog OpenCatalog(ImportExportCatalogFactory factory) => _server.OpenCatalog(factory);
 
         /// <summary>Reads the database list for the preselected server once the wizard is shown.</summary>
         public void Activate() => _server.Activate(true);
@@ -264,6 +302,8 @@ internal static class ImportExportDataWizard
         }
 
         public event Action? Changed;
+
+        public string Path => _path.Text ?? string.Empty;
 
         public bool IsValid => _isSource
             ? ImportExportWizard.IsReadableFile(_path.Text)
@@ -414,6 +454,21 @@ internal static class ImportExportDataWizard
         public event Action? Changed;
 
         public bool IsValid => _loadedFor is not null && _loadedFor == Options() && _database.SelectedItem is string;
+
+        private string Database => _database.SelectedItem as string ?? string.Empty;
+
+        public string Key
+        {
+            get
+            {
+                var options = Options();
+                return string.Join('\u001f', options.Server, options.Authentication, options.Login, Database,
+                    string.IsNullOrEmpty(_password.Text) ? "0" : "1");
+            }
+        }
+
+        public IImportExportCatalog OpenCatalog(ImportExportCatalogFactory factory) =>
+            factory(Options() with { Database = Database }, _password.Text ?? string.Empty);
 
         private ConnectionAuthentication Authentication =>
             (_authentication.SelectedItem as ComboBoxItem)?.Tag is ConnectionAuthentication mode
