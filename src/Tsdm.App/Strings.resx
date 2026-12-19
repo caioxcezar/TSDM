@@ -13364,5 +13364,97 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
   <data name="AgentJobCommandError" xml:space="preserve">
     <value>The Agent job command could not be completed.</value>
     <comment>Error dialog heading for Agent job commands.</comment>
+    </data>
+  <data name="TemplateBrowserTitle" xml:space="preserve">
+    <value>Template Browser</value>
+    <comment>Tool window title (P2-003 §4).</comment>
+  </data>
+  <data name="TemplateBrowserRoot" xml:space="preserve">
+    <value>SQL Server Templates</value>
+    <comment>Root folder of the Template Browser tree (P2-003 §7.5).</comment>
+  </data>
+  <data name="TemplateBrowserRecent" xml:space="preserve">
+    <value>Recently Used Templates</value>
+    <comment>Heading of the Template Browser's lower list (P2-003 §4).</comment>
+  </data>
+  <data name="TemplateBrowserOpen" xml:space="preserve">
+    <value>Open</value>
+    <comment>Template Browser template context menu item.</comment>
+  </data>
+  <data name="TemplateBrowserEdit" xml:space="preserve">
+    <value>Edit</value>
+    <comment>Template Browser template context menu item.</comment>
+  </data>
+  <data name="TemplateBrowserCut" xml:space="preserve">
+    <value>Cut</value>
+    <comment>Template Browser context menu item.</comment>
+  </data>
+  <data name="TemplateBrowserCopy" xml:space="preserve">
+    <value>Copy</value>
+    <comment>Template Browser context menu item.</comment>
+  </data>
+  <data name="TemplateBrowserPaste" xml:space="preserve">
+    <value>Paste</value>
+    <comment>Template Browser folder context menu item.</comment>
+  </data>
+  <data name="TemplateBrowserDelete" xml:space="preserve">
+    <value>Delete</value>
+    <comment>Template Browser context menu item and delete confirmation title.</comment>
+  </data>
+  <data name="TemplateBrowserRename" xml:space="preserve">
+    <value>Rename</value>
+    <comment>Template Browser context menu item and name of the in-place name editor.</comment>
+  </data>
+  <data name="TemplateBrowserNew" xml:space="preserve">
+    <value>New</value>
+    <comment>Template Browser folder context submenu.</comment>
+  </data>
+  <data name="TemplateBrowserNewFolder" xml:space="preserve">
+    <value>Folder</value>
+    <comment>Template Browser New submenu item.</comment>
+  </data>
+  <data name="TemplateBrowserNewTemplate" xml:space="preserve">
+    <value>Template</value>
+    <comment>Template Browser New submenu item.</comment>
+  </data>
+  <data name="TemplateBrowserSearch" xml:space="preserve">
+    <value>Search...</value>
+    <comment>Template Browser folder context menu item.</comment>
+  </data>
+  <data name="TemplateBrowserNewFolderName" xml:space="preserve">
+    <value>New Folder</value>
+    <comment>Default name of a folder created by New &gt; Folder.</comment>
+  </data>
+  <data name="TemplateBrowserNewTemplateName" xml:space="preserve">
+    <value>New Template</value>
+    <comment>Default name of a template created by New &gt; Template.</comment>
+  </data>
+  <data name="TemplateBrowserDeleteConfirm" xml:space="preserve">
+    <value>'{0}' will be deleted permanently.</value>
+    <comment>Delete confirmation. {0} is the template or folder name.</comment>
+  </data>
+  <data name="TemplateBrowserNameEmpty" xml:space="preserve">
+    <value>Enter a name.</value>
+    <comment>Rename error when the name is blank.</comment>
+  </data>
+  <data name="TemplateBrowserNameInvalid" xml:space="preserve">
+    <value>'{0}' is not a valid name. Names cannot contain / or \ or other characters file names do not allow.</value>
+    <comment>Rename error. {0} is the typed name.</comment>
+  </data>
+  <data name="TemplateBrowserNameExists" xml:space="preserve">
+    <value>An item named '{0}' already exists in this folder.</value>
+    <comment>Rename error. {0} is the typed name.</comment>
+  </data>
+  <data name="TemplateBrowserSearchTitle" xml:space="preserve">
+    <value>Search Templates</value>
+    <comment>Title of the Template Browser search prompt.</comment>
+  </data>
+  <data name="TemplateBrowserSearchPrompt" xml:space="preserve">
+    <value>Find a template whose name contains:</value>
+    <comment>Label of the Template Browser search prompt.</comment>
+  </data>
+  <data name="TemplateBrowserSearchNone" xml:space="preserve">
+    <value>No template name contains '{0}'.</value>
+    <comment>Search result when nothing matches. {0} is the search text.</comment>
   </data>
 </root>

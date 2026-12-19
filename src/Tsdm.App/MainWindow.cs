@@ -125,6 +125,9 @@ public sealed partial class MainWindow : Window
     /// <summary>Solution and project commands (P2-005).</summary>
     internal SolutionCommands? Solutions { get; private set; }
 
+    /// <summary>Template Browser actions (P2-003); null until the shell is built.</summary>
+    internal TemplateBrowserCommands? Templates { get; private set; }
+
     /// <summary>Opens a project file, connecting a query with the given profile (P2-005 §7.3).</summary>
     internal Func<string, ConnectionProfile?, Task>? OpenProjectFile { get; private set; }
 
@@ -1900,7 +1903,7 @@ public sealed partial class MainWindow : Window
             Commands.Refresh();
         }
 
-        async Task OpenNewQueryAsync()
+        async Task OpenNewQueryAsync(string? initialText = null)
         {
             if (documents == null)
                 return;
@@ -1916,10 +1919,10 @@ public sealed partial class MainWindow : Window
             if (source == null && explorerServer == null && ServerConnection == null)
             {
                 if (OpenDisconnectedNewQuery)
-                    OpenQuery(null);
+                    OpenQuery(null, initialText: initialText);
                 // SH-003 §7 Behavior 5: canceling DLG-001 opens no editor.
                 else if (await ConnectQuery() is { } connected)
-                    OpenQuery(connected);
+                    OpenQuery(connected, initialText: initialText);
                 return;
             }
 
@@ -1946,7 +1949,7 @@ public sealed partial class MainWindow : Window
                     OperationErrors.Capture(error)).ShowDialog(this);
                 return;
             }
-            OpenQuery(session);
+            OpenQuery(session, initialText: initialText);
         }
 
         _openScriptQuery = async (sql, session) =>
@@ -4966,6 +4969,10 @@ public sealed partial class MainWindow : Window
 
         OpenProjectFile = (path, profile) => OpenFilePathAsync(path, OpenConnectionMode.Disconnected,
             profile == null ? null : () => ConnectAssociatedAsync(profile));
+        // P2-003 §7.1–§7.2: Open copies a template into a new query editor; Edit opens the template file.
+        Templates = new TemplateBrowserCommands(this, factory, () => layout, language,
+            text => OpenNewQueryAsync(text), path => OpenFilePathAsync(path, OpenConnectionMode.Disconnected, null));
+        Templates.Register(Commands.Global);
         DefineConnection = async () =>
         {
             if (await ConnectQuery() is not { } session)
