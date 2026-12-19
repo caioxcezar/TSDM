@@ -36,6 +36,17 @@ public static class BatchScriptRunner
         bool databaseUnknown = false;
         foreach (var batch in batches)
         {
+            if (batch.ScriptIssues.Count > 0)
+            {
+                // P2-008 §7: scripting issues come before the batch; one that stops the run keeps
+                // this batch and every later one from being sent.
+                foreach (var issue in batch.ScriptIssues)
+                    receive(new BatchEvent.ScriptIssue(issue.Kind, issue.Argument, issue.Line + firstLine));
+                if (batch.ScriptIssues.Any(issue => issue.StopsRun))
+                    return Final(Worse(outcome, BatchOutcome.Failed), true);
+            }
+            if (string.IsNullOrWhiteSpace(batch.Text))
+                continue;
             int repeatCount = repeatBatches ? batch.RepeatCount : 1;
             if (repeatCount > 1)
                 receive(new BatchEvent.LoopStart(repeatCount));

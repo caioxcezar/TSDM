@@ -8,6 +8,10 @@ namespace Tsdm.Core;
 /// <param name="RepeatCount">The <c>n</c> of a closing <c>GO n</c>, otherwise 1.</param>
 public sealed record ScriptBatch(string Text, int Start, int Length, int StartLine, int RepeatCount)
 {
+    /// <summary>SQLCMD-mode issues reported before this batch runs (P2-008 §7). An issue that stops
+    /// the run also keeps this batch from being sent.</summary>
+    public IReadOnlyList<SqlCmdIssue> ScriptIssues { get; init; } = [];
+
     /// <summary>Translates a server line number (1-based, relative to the batch) to an editor
     /// line. <paramref name="firstLine"/> is the editor line on which the split text begins,
     /// which is the selection's first line when a selection was run.</summary>
