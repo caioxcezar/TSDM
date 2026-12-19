@@ -6082,6 +6082,26 @@
     <value>Text</value>
     <comment>Results &gt; Text tree node in Query Options (QE-008).</comment>
   </data>
+  <data name="QueryOptionsNodeMultiserver" xml:space="preserve">
+    <value>Multiserver</value>
+    <comment>Results &gt; Multiserver tree node in Query Options (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsMultiserverCategoryMisc" xml:space="preserve">
+    <value>Misc</value>
+    <comment>Property grid category on Query Options Results &gt; Multiserver (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsMultiserverInsertLoginNameColumn" xml:space="preserve">
+    <value>InsertLoginNameColumn</value>
+    <comment>Property name on Query Options Results &gt; Multiserver, shown as the reference shows it (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsMultiserverInsertServerNameColumn" xml:space="preserve">
+    <value>InsertServerNameColumn</value>
+    <comment>Property name on Query Options Results &gt; Multiserver, shown as the reference shows it (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsMultiserverMergeResults" xml:space="preserve">
+    <value>MergeResults</value>
+    <comment>Property name on Query Options Results &gt; Multiserver, shown as the reference shows it (QE-008).</comment>
+  </data>
   <data name="OptionsQueryRowCount" xml:space="preserve">
     <value>SET ROWCOUNT</value>
     <comment>Control or choice label in Tools &gt; Options &gt; Query Execution (DLG-010).</comment>
