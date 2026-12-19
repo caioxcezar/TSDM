@@ -13061,4 +13061,96 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>Data row {0:N0} could not be loaded. Values: {1}. Check the column types and constraints, or allow nulls in Modify Columns.</value>
     <comment>Import error. {0} is the one-based data record number excluding the header and {1} is a preview of the row values.</comment>
   </data>
+  <data name="ObjectExplorerReports" xml:space="preserve">
+    <value>Reports</value>
+    <comment>Object Explorer server and database context submenu that holds the standard reports (P2-016).</comment>
+  </data>
+  <data name="ObjectExplorerStandardReports" xml:space="preserve">
+    <value>Standard Reports</value>
+    <comment>Object Explorer Reports submenu listing the built-in standard reports (P2-016).</comment>
+  </data>
+  <data name="KeyboardScopeReport" xml:space="preserve">
+    <value>Report</value>
+    <comment>Keyboard binding scope label for the standard report viewer (P2-016 §8).</comment>
+  </data>
+  <data name="ReportPrint" xml:space="preserve">
+    <value>Print</value>
+    <comment>Report viewer toolbar button that prints the report (P2-016 §5).</comment>
+  </data>
+  <data name="ReportExport" xml:space="preserve">
+    <value>Export</value>
+    <comment>Report viewer toolbar drop-down button with the export formats (P2-016 §5).</comment>
+  </data>
+  <data name="ReportExportHtml" xml:space="preserve">
+    <value>HTML...</value>
+    <comment>Report viewer Export menu item that saves a self-contained HTML file (P2-016 §5).</comment>
+  </data>
+  <data name="ReportExportPdf" xml:space="preserve">
+    <value>PDF...</value>
+    <comment>Report viewer Export menu item that saves a PDF file (P2-016 §5).</comment>
+  </data>
+  <data name="ReportExportCsv" xml:space="preserve">
+    <value>CSV (tables only)...</value>
+    <comment>Report viewer Export menu item that saves the report tables as CSV (P2-016 §5).</comment>
+  </data>
+  <data name="ReportLoading" xml:space="preserve">
+    <value>Loading report...</value>
+    <comment>Report viewer status shown with a spinner while the report queries run.</comment>
+  </data>
+  <data name="ReportCancel" xml:space="preserve">
+    <value>Cancel</value>
+    <comment>Report viewer button that cancels the running report queries.</comment>
+  </data>
+  <data name="ReportCanceled" xml:space="preserve">
+    <value>The report was canceled. Select Refresh to run it again.</value>
+    <comment>Report viewer message after the user cancels loading.</comment>
+  </data>
+  <data name="ReportFailed" xml:space="preserve">
+    <value>The report could not be loaded. {0}</value>
+    <comment>Report viewer message when a report query fails. {0} is the server or connection error message.</comment>
+  </data>
+  <data name="ReportPermissionDenied" xml:space="preserve">
+    <value>This report needs the {0} permission, which the current login does not have. Ask an administrator to grant it, then select Refresh. Server message: {1}</value>
+    <comment>Report viewer message when the login lacks a permission (P2-016 §7 Behavior 3). {0} is the permission name, {1} the server's error message.</comment>
+  </data>
+  <data name="ReportSubtitle" xml:space="preserve">
+    <value>on {0} at {1}</value>
+    <comment>Report page subtitle. {0} is the server name and {1} the local run timestamp.</comment>
+  </data>
+  <data name="ReportTabTitle" xml:space="preserve">
+    <value>{0} - {1} - {2}</value>
+    <comment>Report document tab title. {0} is the report name, {1} the run timestamp and {2} the server name.</comment>
+  </data>
+  <data name="ReportNoRows" xml:space="preserve">
+    <value>No data to display.</value>
+    <comment>Shown in a report table or chart that has no rows.</comment>
+  </data>
+  <data name="ReportHtmlFileType" xml:space="preserve">
+    <value>HTML Files (*.html)</value>
+    <comment>File type in the report HTML export dialog.</comment>
+  </data>
+  <data name="ReportCsvFileType" xml:space="preserve">
+    <value>CSV Files (*.csv)</value>
+    <comment>File type in the report CSV export dialog.</comment>
+  </data>
+  <data name="ReportExportTitle" xml:space="preserve">
+    <value>Export Report</value>
+    <comment>Title of the report export save dialog and its error dialog.</comment>
+  </data>
+  <data name="ReportExportFailed" xml:space="preserve">
+    <value>The report could not be exported.</value>
+    <comment>Heading of the error dialog when writing a report export fails.</comment>
+  </data>
+  <data name="ReportSortColumn" xml:space="preserve">
+    <value>Sort by {0}</value>
+    <comment>Accessible name of a report table header button. {0} is the column header.</comment>
+  </data>
+  <data name="ReportToolbarName" xml:space="preserve">
+    <value>Report toolbar</value>
+    <comment>Accessible name of the report viewer toolbar.</comment>
+  </data>
+  <data name="ReportPageName" xml:space="preserve">
+    <value>Report page</value>
+    <comment>Accessible name of the report viewer page.</comment>
+  </data>
 </root>

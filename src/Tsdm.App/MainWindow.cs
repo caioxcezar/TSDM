@@ -146,6 +146,9 @@ public sealed class MainWindow : Window
 
     internal Func<ObjectExplorerNode, CancellationToken, Task<TaskDialogSession<INewDatabaseSession>>>? OpenNewDatabaseSession { get; set; }
 
+    /// <summary>Test hook: runs a standard report for the Object Explorer node (P2-016 §7).</summary>
+    internal Func<ObjectExplorerNode, ReportDefinition, ReportContext, CancellationToken, Task<ReportData>>? RunStandardReport { get; set; }
+
     /// <summary>Test hook: opens the Login dialog session (login name null for Login - New).</summary>
     internal Func<ObjectExplorerNode, string?, CancellationToken, Task<TaskDialogSession<ILoginSession>>>? OpenLoginSession { get; set; }
 
@@ -627,6 +630,7 @@ public sealed class MainWindow : Window
         var queryNumber = 0;
         var tableDesignerNumber = 0;
         var errorLogNumber = 0;
+        var reportNumber = 0;
         var newTableNumber = 0;
         var textFileNumber = 0;
         var openedFileNumber = 0;
@@ -772,6 +776,9 @@ public sealed class MainWindow : Window
                 async () => await OpenExistingTableDesignerAsync(document => document.OpenRelationshipsAsync(addNew: true)),
                 CanOpenExistingTableDesigner);
             Commands.Global.Register("ViewErrorLog", () => _ = ViewSelectedErrorLogAsync(), CanViewSelectedErrorLog);
+            Commands.Global.RegisterParameterized(ObjectExplorerContextMenuBuilder.OpenStandardReportCommandName,
+                parameter => _ = OpenStandardReportAsync(parameter as string),
+                parameter => FindStandardReportTarget(parameter as string) != null);
             Commands.Global.Register("DisconnectAllQueries", async () => await DisconnectAllQueriesAsync(),
                 HasDisconnectableQueryEditor);
             // SH-003 control 7: always asks for the connection; Cancel opens no editor †.
@@ -4429,6 +4436,61 @@ public sealed class MainWindow : Window
             }
 
             void OnWindowClosed(object? sender, EventArgs args) => loading.Cancel();
+        }
+
+        (ReportDefinition Definition, ObjectExplorerNode Node, IServerSession Session)? FindStandardReportTarget(string? id)
+        {
+            if (GetTargetDocumentDock() == null || id == null || StandardReportCatalog.Find(id) is not { } definition ||
+                Explorer.SelectedNode is not { ServerRoot.Connection: IServerSession session } node)
+                return null;
+            var matches = definition.Scope == ReportScope.Server
+                ? node.FolderKind == ObjectExplorerFolderKind.Server
+                : node.FolderKind == ObjectExplorerFolderKind.Database && !string.IsNullOrEmpty(node.DatabaseName);
+            return matches ? (definition, node, session) : null;
+        }
+
+        // P2-016 §4, §7: each report opens its own document tab and runs on a dedicated connection.
+        async Task OpenStandardReportAsync(string? id)
+        {
+            if (FindStandardReportTarget(id) is not var (definition, node, session))
+                return;
+
+            var server = !string.IsNullOrWhiteSpace(session.Facts.Server) ? session.Facts.Server : node.ServerRoot.BaseText;
+            var context = new ReportContext(server, definition.Scope == ReportScope.Database ? node.DatabaseName : null);
+            var run = RunStandardReport;
+            var view = new ReportDocumentView(language, definition, context, token => run != null
+                ? run(node, definition, context, token)
+                : SqlReportRunner.RunAsync(definition, context, connectionToken => context.Database is { } database
+                    ? session.OpenScriptingConnectionAsync(database, connectionToken)
+                    : session.OpenScriptingConnectionAsync(connectionToken), token))
+            {
+                PickSaveFile = options => (PickSaveFile ?? StorageProvider.SaveFilePickerAsync)(options),
+                CommandsChanged = Commands.Refresh
+            };
+            var tab = new Document
+            {
+                Id = FormattableString.Invariant($"report-{++reportNumber}"),
+                Title = view.TabTitle,
+                Content = view
+            };
+            tab.SetValue(CommandScopeProperty, view.Commands);
+            tab.SetValue(KeyScopeProperty, KeyBindingScopes.Report);
+            view.Updated += () => tab.Title = view.TabTitle;
+            factory.DockableClosed += OnTabClosed;
+            Closed += OnWindowClosed;
+            InsertNewDocument(tab);
+            await view.RefreshAsync();
+
+            void OnTabClosed(object? sender, DockableClosedEventArgs args)
+            {
+                if (args.Dockable != tab)
+                    return;
+                view.Close();
+                factory.DockableClosed -= OnTabClosed;
+                Closed -= OnWindowClosed;
+            }
+
+            void OnWindowClosed(object? sender, EventArgs args) => view.Close();
         }
 
         Func<Task<bool>> CaptureErrorLogReopen(ServerFacts facts, string serverName, int archiveNumber, string logName) =>
