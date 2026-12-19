@@ -65,6 +65,17 @@ Preview
 
 **Flat file destination** (documented): File name + Browse, Locale, Unicode, Code page, Format
 (Delimited, Fixed width, Ragged right), Text qualifier, Column names in the first data row.
+TSDM defaults †: Locale = the current culture (English (United States) when it is invariant),
+Unicode off, Code page `65001 (UTF-8)` from the list 65001, 1252, 28591, 20127 (disabled while
+Unicode is checked), Format Delimited, Text qualifier empty, Column names in the first data row
+checked.
+
+Both pages default to the provider on the side the wizard was started from: Import Data... opens
+with Flat File Source → SQL Server, Export Data... with SQL Server → Flat File Destination. A flat
+file cannot be copied to another flat file; Choose a Destination explains this and blocks Next.
+For the preselected server with the originating session's credentials and an empty password, the
+Database list is read through that session; any other server or login needs **Refresh** (or
+opening the drop-down) to read the list with the entered login information.
 
 ### Specify Table Copy or Query
 `(•) Copy data from one or more tables or views` / `( ) Write a query to specify the data to

@@ -6830,6 +6830,166 @@
     <value>Export Data...</value>
     <comment>Object Explorer Database -&gt; Tasks menu item for the Export Data wizard (OE-004, C-DATABASE-TASKS).</comment>
   </data>
+  <data name="ImportExportTitle" xml:space="preserve">
+    <value>Import and Export Wizard</value>
+    <comment>Import and Export Wizard window title (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportWelcome" xml:space="preserve">
+    <value>Welcome to the Import and Export Wizard</value>
+    <comment>Import and Export Wizard page title (P2-010 §4 page 1).</comment>
+  </data>
+  <data name="ImportExportWelcomeDescription" xml:space="preserve">
+    <value>This wizard copies data between a database on the connected server and a delimited or fixed-width text file, in either direction, or between two databases. On the following pages you choose the data source and the destination, select what to copy and review the column mappings before the copy runs.</value>
+    <comment>Welcome page description (P2-010 §2).</comment>
+  </data>
+  <data name="ImportExportSkipWelcome" xml:space="preserve">
+    <value>Do not show this starting page again.</value>
+    <comment>Welcome page check box (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportChooseSource" xml:space="preserve">
+    <value>Choose a Data Source</value>
+    <comment>Import and Export Wizard page title (P2-010 §4 page 2).</comment>
+  </data>
+  <data name="ImportExportChooseDestination" xml:space="preserve">
+    <value>Choose a Destination</value>
+    <comment>Import and Export Wizard page title (P2-010 §4 page 3).</comment>
+  </data>
+  <data name="ImportExportSourceInstruction" xml:space="preserve">
+    <value>Select the source from which to copy data.</value>
+    <comment>Choose a Data Source instruction.</comment>
+  </data>
+  <data name="ImportExportDestinationInstruction" xml:space="preserve">
+    <value>Specify where to copy data to.</value>
+    <comment>Choose a Destination instruction.</comment>
+  </data>
+  <data name="ImportExportDataSourceLabel" xml:space="preserve">
+    <value>Data source:</value>
+    <comment>Choose a Data Source provider drop-down label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportDestinationLabel" xml:space="preserve">
+    <value>Destination:</value>
+    <comment>Choose a Destination provider drop-down label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportFlatFileSource" xml:space="preserve">
+    <value>Flat File Source</value>
+    <comment>Provider name on Choose a Data Source (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportFlatFileDestination" xml:space="preserve">
+    <value>Flat File Destination</value>
+    <comment>Provider name on Choose a Destination (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportSqlServer" xml:space="preserve">
+    <value>SQL Server</value>
+    <comment>Provider name for the engine through TSDM's driver (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportFileToFile" xml:space="preserve">
+    <value>A flat file cannot be copied to another flat file. Choose SQL Server as the data source or the destination.</value>
+    <comment>Shown on Choose a Destination when both providers are flat files.</comment>
+  </data>
+  <data name="ImportExportFileName" xml:space="preserve">
+    <value>File name:</value>
+    <comment>Flat file provider label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportPickSource" xml:space="preserve">
+    <value>Choose a source file</value>
+    <comment>Open file picker title for the flat file source.</comment>
+  </data>
+  <data name="ImportExportPickDestination" xml:space="preserve">
+    <value>Choose a destination file</value>
+    <comment>Save file picker title for the flat file destination.</comment>
+  </data>
+  <data name="ImportExportFileUnreadable" xml:space="preserve">
+    <value>The file does not exist or cannot be read.</value>
+    <comment>Flat file source validation (P2-010 §7 rule 2).</comment>
+  </data>
+  <data name="ImportExportFolderMissing" xml:space="preserve">
+    <value>Enter a file name in an existing folder.</value>
+    <comment>Flat file destination validation.</comment>
+  </data>
+  <data name="ImportExportLocale" xml:space="preserve">
+    <value>Locale:</value>
+    <comment>Flat file destination label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportUnicode" xml:space="preserve">
+    <value>Unicode</value>
+    <comment>Flat file destination check box (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportCodePageLabel" xml:space="preserve">
+    <value>Code page:</value>
+    <comment>Flat file destination label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportCodePage65001" xml:space="preserve">
+    <value>65001 (UTF-8)</value>
+    <comment>Code page choice.</comment>
+  </data>
+  <data name="ImportExportCodePage1252" xml:space="preserve">
+    <value>1252 (ANSI - Latin I)</value>
+    <comment>Code page choice.</comment>
+  </data>
+  <data name="ImportExportCodePage28591" xml:space="preserve">
+    <value>28591 (ISO 8859-1 Latin I)</value>
+    <comment>Code page choice.</comment>
+  </data>
+  <data name="ImportExportCodePage20127" xml:space="preserve">
+    <value>20127 (US-ASCII)</value>
+    <comment>Code page choice.</comment>
+  </data>
+  <data name="ImportExportFormatLabel" xml:space="preserve">
+    <value>Format:</value>
+    <comment>Flat file destination label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportFormatDelimited" xml:space="preserve">
+    <value>Delimited</value>
+    <comment>Flat file format choice (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportFormatFixedWidth" xml:space="preserve">
+    <value>Fixed width</value>
+    <comment>Flat file format choice (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportFormatRaggedRight" xml:space="preserve">
+    <value>Ragged right</value>
+    <comment>Flat file format choice (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportTextQualifier" xml:space="preserve">
+    <value>Text qualifier:</value>
+    <comment>Flat file destination label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportNone" xml:space="preserve">
+    <value>&lt;none&gt;</value>
+    <comment>Placeholder for an empty text qualifier (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportColumnNames" xml:space="preserve">
+    <value>Column names in the first data row</value>
+    <comment>Flat file destination check box (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportDatabase" xml:space="preserve">
+    <value>Database:</value>
+    <comment>SQL Server provider database drop-down label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportRefresh" xml:space="preserve">
+    <value>Refresh</value>
+    <comment>Reads the database list with the entered login information.</comment>
+  </data>
+  <data name="ImportExportRefreshPrompt" xml:space="preserve">
+    <value>Enter the login information, then select Refresh to list the databases.</value>
+    <comment>SQL Server provider status before the database list is read.</comment>
+  </data>
+  <data name="ImportExportLoginRequired" xml:space="preserve">
+    <value>Enter a server name and user name to list the databases.</value>
+    <comment>SQL Server provider status when login information is missing.</comment>
+  </data>
+  <data name="ImportExportLoadingDatabases" xml:space="preserve">
+    <value>Reading the database list...</value>
+    <comment>SQL Server provider status while connecting.</comment>
+  </data>
+  <data name="ImportExportNoDatabases" xml:space="preserve">
+    <value>The login cannot see any database on this server.</value>
+    <comment>SQL Server provider status for an empty database list.</comment>
+  </data>
+  <data name="ImportExportConnectFailed" xml:space="preserve">
+    <value>Cannot connect to the server: {0}</value>
+    <comment>SQL Server provider status. {0} is the driver error message.</comment>
+  </data>
   <data name="ObjectExplorerModify" xml:space="preserve">
     <value>Modify</value>
     <comment>Object Explorer context menu item that modifies the selected object (OE-004).</comment>

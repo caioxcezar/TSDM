@@ -1,0 +1,536 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
+using Tsdm.Core;
+
+namespace Tsdm.App;
+
+/// <summary>Lists the databases visible to the SQL Server provider's login (P2-010 §4).</summary>
+internal delegate Task<IReadOnlyList<string>> ImportExportDatabaseLister(ImportExportServerOptions options,
+    string password, CancellationToken cancellationToken);
+
+/// <summary>The Import and Export Wizard (P2-010): Welcome, Choose a Data Source and Choose a Destination.</summary>
+internal static class ImportExportDataWizard
+{
+    private const string LearnRoot = "https://learn.microsoft.com/sql/integration-services/import-export-data/";
+    private static readonly Uri WelcomeHelp = new(LearnRoot + "welcome-to-sql-server-import-and-export-wizard");
+    private static readonly Uri SourceHelp = new(LearnRoot + "choose-a-data-source-sql-server-import-and-export-wizard");
+    private static readonly Uri DestinationHelp =
+        new(LearnRoot + "choose-a-destination-sql-server-import-and-export-wizard");
+
+    public static WizardWindow Create(Localizer language, SettingsStore settings, ImportExportOrigin origin,
+        ImportExportDatabaseLister listDatabases,
+        Func<FilePickerOpenOptions, Task<IReadOnlyList<IStorageFile>>>? pickOpen,
+        Func<FilePickerSaveOptions, Task<IStorageFile?>>? pickSave)
+    {
+        var skipWelcome = new CheckBox
+        {
+            Name = "ImportExportSkipWelcome",
+            Content = language["ImportExportSkipWelcome"],
+            IsChecked = settings.Get(SettingsStore.ImportExportSkipWelcome)
+        };
+        skipWelcome.IsCheckedChanged += (_, _) =>
+            settings.Set(SettingsStore.ImportExportSkipWelcome, skipWelcome.IsChecked == true);
+        var welcome = new StackPanel
+        {
+            Margin = new Thickness(0, 12),
+            Spacing = 12,
+            Children = { Label(language["ImportExportWelcomeDescription"]), skipWelcome }
+        };
+
+        WizardWindow? wizard = null;
+        var pickers = new FilePickers(
+            pickOpen ?? (options => wizard!.StorageProvider.OpenFilePickerAsync(options)),
+            pickSave ?? (options => wizard!.StorageProvider.SaveFilePickerAsync(options)));
+        var source = new EndpointPage(language, isSource: true, origin, listDatabases, pickers);
+        var destination = new EndpointPage(language, isSource: false, origin, listDatabases, pickers);
+        var pairStatus = Label(language["ImportExportFileToFile"]);
+        pairStatus.Name = "ImportExportPairStatus";
+        AutomationProperties.SetLiveSetting(pairStatus, AutomationLiveSetting.Polite);
+        destination.Children.Add(pairStatus);
+
+        wizard = new WizardWindow(language["ImportExportTitle"],
+        [
+            new(language["ImportExportWelcome"], welcome, () => true, HelpUri: WelcomeHelp),
+            new(language["ImportExportChooseSource"], new ScrollViewer { Content = source }, () => source.IsValid,
+                Instruction: language["ImportExportSourceInstruction"], HelpUri: SourceHelp),
+            new(language["ImportExportChooseDestination"], new ScrollViewer { Content = destination },
+                () => source.IsValid && destination.IsValid && IsSupportedPair(),
+                Instruction: language["ImportExportDestinationInstruction"], HelpUri: DestinationHelp)
+        ], initialStep: skipWelcome.IsChecked == true ? 1 : 0);
+
+        void Refresh()
+        {
+            pairStatus.IsVisible = !IsSupportedPair();
+            wizard.RefreshValidation();
+        }
+
+        bool IsSupportedPair() => ImportExportWizard.IsSupportedPair(source.Provider, destination.Provider);
+
+        source.Changed += Refresh;
+        destination.Changed += Refresh;
+        pairStatus.IsVisible = !IsSupportedPair();
+        wizard.Opened += (_, _) =>
+        {
+            source.Activate();
+            destination.Activate();
+        };
+        wizard.Closed += (_, _) =>
+        {
+            source.Dispose();
+            destination.Dispose();
+        };
+        return wizard;
+    }
+
+    private static TextBlock Label(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap };
+
+    private sealed record FilePickers(Func<FilePickerOpenOptions, Task<IReadOnlyList<IStorageFile>>> Open,
+        Func<FilePickerSaveOptions, Task<IStorageFile?>> Save);
+
+    private static void AddField(Panel panel, Localizer language, string labelKey, Control input, Control? row = null)
+    {
+        var label = Label(language[labelKey]);
+        AutomationProperties.SetLabeledBy(input, label);
+        panel.Children.Add(label);
+        panel.Children.Add(row ?? input);
+    }
+
+    private static ComboBoxItem Choice(string text, object tag) => new() { Content = text, Tag = tag };
+
+    /// <summary>Choose a Data Source / Choose a Destination: the provider drop-down and its options.</summary>
+    private sealed class EndpointPage : StackPanel, IDisposable
+    {
+        private readonly ComboBox _provider;
+        private readonly FlatFilePanel _file;
+        private readonly SqlServerPanel _server;
+
+        public EndpointPage(Localizer language, bool isSource, ImportExportOrigin origin,
+            ImportExportDatabaseLister listDatabases, FilePickers pickers)
+        {
+            var prefix = isSource ? "ImportExportSource" : "ImportExportDestination";
+            Margin = new Thickness(0, 12, 0, 0);
+            Spacing = 6;
+            _provider = new ComboBox
+            {
+                Name = prefix + "Provider",
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                ItemsSource = new[]
+                {
+                    Choice(language[isSource ? "ImportExportFlatFileSource" : "ImportExportFlatFileDestination"],
+                        ImportExportProvider.FlatFile),
+                    Choice(language["ImportExportSqlServer"], ImportExportProvider.SqlServer)
+                }
+            };
+            _file = new FlatFilePanel(language, isSource, prefix, pickers);
+            _server = new SqlServerPanel(language, prefix, origin, listDatabases);
+            AddField(this, language, isSource ? "ImportExportDataSourceLabel" : "ImportExportDestinationLabel", _provider);
+            Children.Add(new Separator { Margin = new Thickness(0, 6) });
+            Children.Add(_file);
+            Children.Add(_server);
+
+            var initial = isSource ? origin.DefaultSource : origin.DefaultDestination;
+            _provider.SelectedIndex = initial == ImportExportProvider.FlatFile ? 0 : 1;
+            _provider.SelectionChanged += (_, _) =>
+            {
+                ShowProvider();
+                _server.Activate(IsVisible);
+                Changed?.Invoke();
+            };
+            _file.Changed += () => Changed?.Invoke();
+            _server.Changed += () => Changed?.Invoke();
+            ShowProvider();
+        }
+
+        public event Action? Changed;
+
+        public ImportExportProvider Provider =>
+            (_provider.SelectedItem as ComboBoxItem)?.Tag is ImportExportProvider provider ? provider : ImportExportProvider.FlatFile;
+
+        public bool IsValid => Provider == ImportExportProvider.FlatFile ? _file.IsValid : _server.IsValid;
+
+        /// <summary>Reads the database list for the preselected server once the wizard is shown.</summary>
+        public void Activate() => _server.Activate(true);
+
+        private void ShowProvider()
+        {
+            _file.IsVisible = Provider == ImportExportProvider.FlatFile;
+            _server.IsVisible = Provider == ImportExportProvider.SqlServer;
+        }
+
+        public void Dispose() => _server.Dispose();
+    }
+
+    /// <summary>Flat File Source (file name; the General/Columns/Advanced/Preview tabs follow in P-51) and
+    /// Flat File Destination options (P2-010 §4).</summary>
+    private sealed class FlatFilePanel : StackPanel
+    {
+        private readonly Localizer _language;
+        private readonly bool _isSource;
+        private readonly FilePickers _pickers;
+        private readonly TextBox _path;
+        private readonly TextBlock _status = Label(string.Empty);
+        private readonly ComboBox? _locale;
+        private readonly CheckBox? _unicode;
+        private readonly ComboBox? _codePage;
+        private readonly ComboBox? _format;
+        private readonly TextBox? _qualifier;
+        private readonly CheckBox? _columnNames;
+
+        public FlatFilePanel(Localizer language, bool isSource, string prefix, FilePickers pickers)
+        {
+            _language = language;
+            _isSource = isSource;
+            _pickers = pickers;
+            Spacing = 6;
+            _path = new TextBox { Name = prefix + "FileName" };
+            var browse = new Button { Name = prefix + "Browse", Content = language["FlatFileBrowse"] };
+            browse.Click += async (_, _) => await BrowseAsync(browse);
+            var pathRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+            pathRow.Children.Add(_path);
+            pathRow.Children.Add(browse);
+            Grid.SetColumn(browse, 1);
+            AddField(this, language, "ImportExportFileName", _path, pathRow);
+            _status.Name = prefix + "FileStatus";
+            _status.IsVisible = false;
+            AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
+            Children.Add(_status);
+            _path.PropertyChanged += (_, args) =>
+            {
+                if (args.Property != TextBox.TextProperty)
+                    return;
+                var path = _path.Text;
+                _status.IsVisible = !string.IsNullOrWhiteSpace(path) && !IsValid;
+                _status.Text = _status.IsVisible
+                    ? language[isSource ? "ImportExportFileUnreadable" : "ImportExportFolderMissing"]
+                    : string.Empty;
+                Changed?.Invoke();
+            };
+            if (isSource)
+                return;
+
+            var cultures = CultureInfo.GetCultures(CultureTypes.SpecificCultures)
+                .OrderBy(culture => culture.DisplayName, StringComparer.CurrentCulture).ToArray();
+            var current = CultureInfo.CurrentCulture.IsNeutralCulture || string.IsNullOrEmpty(CultureInfo.CurrentCulture.Name)
+                ? CultureInfo.GetCultureInfo("en-US")
+                : CultureInfo.CurrentCulture;
+            _locale = new ComboBox
+            {
+                Name = prefix + "Locale",
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                ItemsSource = cultures.Select(culture => Choice(culture.DisplayName, culture.Name)).ToArray()
+            };
+            _locale.SelectedIndex = Math.Max(0, Array.FindIndex(cultures, culture => culture.Name == current.Name));
+            _unicode = new CheckBox { Name = prefix + "Unicode", Content = language["ImportExportUnicode"] };
+            _codePage = new ComboBox
+            {
+                Name = prefix + "CodePage",
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                ItemsSource = ImportExportWizard.CodePages
+                    .Select(page => Choice(language["ImportExportCodePage" + page.ToString(CultureInfo.InvariantCulture)], page))
+                    .ToArray(),
+                SelectedIndex = 0
+            };
+            _unicode.IsCheckedChanged += (_, _) => _codePage.IsEnabled = _unicode.IsChecked != true;
+            _format = new ComboBox
+            {
+                Name = prefix + "Format",
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                ItemsSource = new[]
+                {
+                    Choice(language["ImportExportFormatDelimited"], FlatFileLayout.Delimited),
+                    Choice(language["ImportExportFormatFixedWidth"], FlatFileLayout.FixedWidth),
+                    Choice(language["ImportExportFormatRaggedRight"], FlatFileLayout.RaggedRight)
+                },
+                SelectedIndex = 0
+            };
+            _qualifier = new TextBox { Name = prefix + "TextQualifier", PlaceholderText = language["ImportExportNone"] };
+            _columnNames = new CheckBox
+            {
+                Name = prefix + "ColumnNames",
+                Content = language["ImportExportColumnNames"],
+                IsChecked = true
+            };
+            AddField(this, language, "ImportExportLocale", _locale);
+            Children.Add(_unicode);
+            AddField(this, language, "ImportExportCodePageLabel", _codePage);
+            AddField(this, language, "ImportExportFormatLabel", _format);
+            AddField(this, language, "ImportExportTextQualifier", _qualifier);
+            Children.Add(_columnNames);
+        }
+
+        public event Action? Changed;
+
+        public bool IsValid => _isSource
+            ? ImportExportWizard.IsReadableFile(_path.Text)
+            : ImportExportWizard.IsWritableFileName(_path.Text);
+
+        /// <summary>The Flat File Destination options as entered (consumed by the later wizard pages).</summary>
+        public FlatFileDestinationOptions? DestinationOptions => _isSource
+            ? null
+            : new(_path.Text ?? string.Empty, (_locale!.SelectedItem as ComboBoxItem)?.Tag as string ?? string.Empty,
+                _unicode!.IsChecked == true,
+                (_codePage!.SelectedItem as ComboBoxItem)?.Tag is int page ? page : FlatFileDestinationOptions.DefaultCodePage,
+                (_format!.SelectedItem as ComboBoxItem)?.Tag is FlatFileLayout format ? format : FlatFileLayout.Delimited,
+                _qualifier!.Text ?? string.Empty, _columnNames!.IsChecked == true);
+
+        private async Task BrowseAsync(Button button)
+        {
+            button.IsEnabled = false;
+            try
+            {
+                FilePickerFileType[] filters =
+                [
+                    new(_language["FlatFilePickerFilter"]) { Patterns = ["*.csv", "*.txt"] },
+                    FilePickerFileTypes.All
+                ];
+                IStorageFile? file;
+                if (_isSource)
+                {
+                    var files = await _pickers.Open(new FilePickerOpenOptions
+                    {
+                        Title = _language["ImportExportPickSource"],
+                        FileTypeFilter = filters
+                    });
+                    file = files.Count == 0 ? null : files[0];
+                }
+                else
+                {
+                    file = await _pickers.Save(new FilePickerSaveOptions
+                    {
+                        Title = _language["ImportExportPickDestination"],
+                        FileTypeChoices = filters,
+                        DefaultExtension = "csv"
+                    });
+                }
+
+                if (file?.TryGetLocalPath() is { } path)
+                    _path.Text = path;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                _status.Text = _language["ImportExportFileUnreadable"];
+                _status.IsVisible = true;
+            }
+            finally
+            {
+                button.IsEnabled = true;
+            }
+        }
+    }
+
+    /// <summary>SQL Server provider options (P2-010 §4): Server name, Authentication, User name, Password and a
+    /// Database drop-down filled after valid login info.</summary>
+    private sealed class SqlServerPanel : StackPanel, IDisposable
+    {
+        private readonly Localizer _language;
+        private readonly ImportExportOrigin _origin;
+        private readonly ImportExportDatabaseLister _listDatabases;
+        private readonly TextBox _server;
+        private readonly ComboBox _authentication;
+        private readonly TextBox _login;
+        private readonly TextBox _password;
+        private readonly ComboBox _database;
+        private readonly TextBlock _status = Label(string.Empty);
+        private readonly CancellationTokenSource _lifetime = new();
+        private readonly List<Control> _loginRow = [];
+        private readonly List<Control> _passwordRow = [];
+        private CancellationTokenSource? _load;
+        private ImportExportServerOptions? _loadedFor;
+        private string _preferredDatabase;
+        private bool _activated;
+        private bool _disposed;
+
+        public SqlServerPanel(Localizer language, string prefix, ImportExportOrigin origin,
+            ImportExportDatabaseLister listDatabases)
+        {
+            _language = language;
+            _origin = origin;
+            _listDatabases = listDatabases;
+            _preferredDatabase = origin.Database;
+            Spacing = 6;
+            var defaults = origin.ServerOptions;
+            _server = new TextBox { Name = prefix + "ServerName", Text = defaults.Server };
+            _authentication = new ComboBox
+            {
+                Name = prefix + "Authentication",
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                ItemsSource = ImportExportWizard.Authentications.Select(mode => Choice(language[AuthenticationKey(mode)], mode))
+                    .ToArray()
+            };
+            _authentication.SelectedIndex = Math.Max(0,
+                ImportExportWizard.Authentications.ToList().IndexOf(defaults.Authentication));
+            _login = new TextBox { Name = prefix + "UserName", Text = defaults.Login };
+            _password = new TextBox { Name = prefix + "Password", PasswordChar = '●' };
+            _database = new ComboBox { Name = prefix + "Database", HorizontalAlignment = HorizontalAlignment.Stretch };
+            var refresh = new Button { Name = prefix + "Refresh", Content = language["ImportExportRefresh"] };
+            refresh.Click += async (_, _) => await LoadAsync();
+            var databaseRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+            databaseRow.Children.Add(_database);
+            databaseRow.Children.Add(refresh);
+            Grid.SetColumn(refresh, 1);
+
+            AddField(this, language, "ConnectionServerName", _server);
+            AddField(this, language, "ConnectionAuthentication", _authentication);
+            AddField(this, language, "ConnectionUserName", _login);
+            _loginRow.AddRange(Children.TakeLast(2));
+            AddField(this, language, "ConnectionPassword", _password);
+            _passwordRow.AddRange(Children.TakeLast(2));
+            AddField(this, language, "ImportExportDatabase", _database, databaseRow);
+            _status.Name = prefix + "DatabaseStatus";
+            _status.IsVisible = false;
+            AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
+            Children.Add(_status);
+
+            foreach (var box in new[] { _server, _login, _password })
+                box.PropertyChanged += (_, args) =>
+                {
+                    if (args.Property == TextBox.TextProperty)
+                        Invalidate();
+                };
+            _authentication.SelectionChanged += (_, _) =>
+            {
+                ShowCredentialRows();
+                Invalidate();
+            };
+            _database.SelectionChanged += (_, _) =>
+            {
+                if (_database.SelectedItem is string name)
+                    _preferredDatabase = name;
+                Changed?.Invoke();
+            };
+            _database.DropDownOpened += async (_, _) =>
+            {
+                if (_loadedFor is null && _load is null)
+                    await LoadAsync();
+            };
+            ShowCredentialRows();
+        }
+
+        public event Action? Changed;
+
+        public bool IsValid => _loadedFor is not null && _loadedFor == Options() && _database.SelectedItem is string;
+
+        private ConnectionAuthentication Authentication =>
+            (_authentication.SelectedItem as ComboBoxItem)?.Tag is ConnectionAuthentication mode
+                ? mode
+                : ConnectionAuthentication.SqlLogin;
+
+        private ImportExportServerOptions Options() =>
+            new((_server.Text ?? string.Empty).Trim(), Authentication,
+                ImportExportWizard.UsesLogin(Authentication) ? (_login.Text ?? string.Empty).Trim() : string.Empty);
+
+        /// <summary>Fills the database list for the preselected server the first time the provider is shown, when
+        /// the originating session's credentials can be reused.</summary>
+        public void Activate(bool visible)
+        {
+            if (!visible || !IsVisible || _activated)
+                return;
+            _activated = true;
+            if (Options().MatchesProfile(_origin.Profile) && string.IsNullOrEmpty(_password.Text))
+                _ = LoadAsync();
+            else
+                Status("ImportExportRefreshPrompt");
+        }
+
+        private void ShowCredentialRows()
+        {
+            foreach (var control in _loginRow)
+                control.IsVisible = ImportExportWizard.UsesLogin(Authentication);
+            foreach (var control in _passwordRow)
+                control.IsVisible = ImportExportWizard.UsesPassword(Authentication);
+        }
+
+        private void Invalidate()
+        {
+            _load?.Cancel();
+            _load = null;
+            if (_loadedFor is null && _database.ItemsSource is null)
+                return;
+            _loadedFor = null;
+            _database.ItemsSource = null;
+            Status("ImportExportRefreshPrompt");
+            Changed?.Invoke();
+        }
+
+        private async Task LoadAsync()
+        {
+            if (_disposed)
+                return;
+            _activated = true;
+            _load?.Cancel();
+            var options = Options();
+            if (!ImportExportWizard.HasLoginInfo(options))
+            {
+                Status("ImportExportLoginRequired");
+                return;
+            }
+
+            using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+            _load = request;
+            var token = request.Token;
+            _loadedFor = null;
+            _database.ItemsSource = null;
+            Status("ImportExportLoadingDatabases");
+            Changed?.Invoke();
+            try
+            {
+                var databases = await _listDatabases(options, _password.Text ?? string.Empty, token);
+                if (token.IsCancellationRequested)
+                    return;
+
+                _loadedFor = options;
+                _database.ItemsSource = databases;
+                _database.SelectedItem = databases.FirstOrDefault(name =>
+                        string.Equals(name, _preferredDatabase, StringComparison.OrdinalIgnoreCase))
+                    ?? databases.FirstOrDefault();
+                Status(databases.Count == 0 ? "ImportExportNoDatabases" : null);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+            }
+            catch (Exception error) when (!token.IsCancellationRequested)
+            {
+                _status.Text = _language.Format("ImportExportConnectFailed", error.Message);
+                _status.IsVisible = true;
+            }
+            finally
+            {
+                if (ReferenceEquals(_load, request))
+                    _load = null;
+                if (!_disposed)
+                    Changed?.Invoke();
+            }
+        }
+
+        private void Status(string? key)
+        {
+            _status.Text = key is null ? string.Empty : _language[key];
+            _status.IsVisible = key is not null;
+        }
+
+        private static string AuthenticationKey(ConnectionAuthentication mode) => mode switch
+        {
+            ConnectionAuthentication.Kerberos => OperatingSystem.IsWindows()
+                ? "ConnectionWindowsAuthentication"
+                : "ConnectionKerberos",
+            ConnectionAuthentication.SqlLogin => "ConnectionSqlAuthentication",
+            ConnectionAuthentication.EntraMfa => "ConnectionEntraMfa",
+            ConnectionAuthentication.EntraPassword => "ConnectionEntraPassword",
+            ConnectionAuthentication.EntraServicePrincipal => "ConnectionEntraServicePrincipal",
+            ConnectionAuthentication.EntraManagedIdentity => "ConnectionEntraManagedIdentity",
+            _ => "ConnectionEntraDefault"
+        };
+
+        public void Dispose()
+        {
+            _disposed = true;
+            _lifetime.Cancel();
+            _lifetime.Dispose();
+        }
+    }
+}
