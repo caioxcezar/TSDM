@@ -35,7 +35,8 @@ public sealed record ObjectExplorerContextMenuItem(
     bool IsDefault = false,
     bool IsEnabled = true,
     ScriptAsMenu? ScriptAsMenu = null,
-    IReadOnlyList<ObjectExplorerContextMenuItem>? Children = null)
+    IReadOnlyList<ObjectExplorerContextMenuItem>? Children = null,
+    string? CommandParameter = null)
 {
     public bool IsSubmenu => ScriptAsMenu != null || (Children != null && Children.Count > 0);
 
@@ -375,8 +376,8 @@ public static class ObjectExplorerContextMenuBuilder
     }
 
     /// <summary>OE-004 §6.1 (C-SERVER): Connect..., Disconnect, Register..., ---, New Query, ---,
-    /// Activity Monitor, ---, Refresh, Properties. No bold item. Reports ▸ hidden before P2-016.</summary>
-    private static List<ObjectExplorerContextMenuItem> BuildServerMenu() =>
+    /// Activity Monitor, ---, Reports ▸, ---, Refresh, Properties. No bold item.</summary>
+    private static List<ObjectExplorerContextMenuItem> BuildServerMenu() => [.. NormalizeSeparators(
     [
         ObjectExplorerContextMenuItem.Action("ObjectExplorerConnect", "ObjectExplorerConnectServer", "Connect...", "ConnectObjectExplorer"),
         ObjectExplorerContextMenuItem.Action("ObjectExplorerDisconnect", "ObjectExplorerDisconnect", "Disconnect", "DisconnectObjectExplorer"),
@@ -386,9 +387,36 @@ public static class ObjectExplorerContextMenuBuilder
         ObjectExplorerContextMenuItem.Separator(),
         ObjectExplorerContextMenuItem.Action("ObjectExplorerActivityMonitor", "ObjectExplorerActivityMonitor", "Activity Monitor", "ActivityMonitor", isEnabled: false),
         ObjectExplorerContextMenuItem.Separator(),
+        .. BuildReportsSubmenu(ReportScope.Server),
+        ObjectExplorerContextMenuItem.Separator(),
         ObjectExplorerContextMenuItem.Action("Refresh", "Refresh", "Refresh", "RefreshObjectExplorer"),
         ObjectExplorerContextMenuItem.Action("ObjectExplorerProperties", "ObjectExplorerProperties", "Properties", "NodeProperties")
-    ];
+    ])];
+
+    /// <summary>Command that opens the standard report whose id is the command parameter (P2-016).</summary>
+    public const string OpenStandardReportCommandName = "OpenStandardReport";
+
+    /// <summary>P2-016 §4, §6: Reports ▸ Standard Reports ▸ &lt;report&gt; on server and database nodes, listing
+    /// the built-in reports in TSDM order. The reference's Custom Reports... entry is dropped; with no
+    /// built-in report for the scope the submenu stays hidden.</summary>
+    private static List<ObjectExplorerContextMenuItem> BuildReportsSubmenu(ReportScope scope)
+    {
+        var reports = StandardReportCatalog.For(scope);
+        if (reports.Count == 0)
+            return [];
+
+        var standard = ObjectExplorerContextMenuItem.Submenu(
+            "ObjectExplorerStandardReports",
+            "ObjectExplorerStandardReports",
+            "Standard Reports",
+            reports.Select(report => new ObjectExplorerContextMenuItem(
+                "ObjectExplorerReport" + report.Id,
+                report.Title,
+                report.Id,
+                OpenStandardReportCommandName,
+                CommandParameter: report.Id)).ToArray());
+        return [ObjectExplorerContextMenuItem.Submenu("ObjectExplorerReports", "ObjectExplorerReports", "Reports", [standard])];
+    }
 
     /// <summary>OE-004 §6.2 (C-DATABASES): New Database..., ---, Restore Database...,
     /// Restore Files and Filegroups..., ---, Filter ▸, ---, Refresh. Attach... and Reports ▸ hidden in phase 1.</summary>
@@ -436,6 +464,11 @@ public static class ObjectExplorerContextMenuBuilder
         items.Add(ObjectExplorerContextMenuItem.Separator());
         items.Add(BuildDatabaseTasksSubmenu(node, isSystem));
         items.Add(ObjectExplorerContextMenuItem.Separator());
+        if (BuildReportsSubmenu(ReportScope.Database) is { Count: > 0 } reports)
+        {
+            items.AddRange(reports);
+            items.Add(ObjectExplorerContextMenuItem.Separator());
+        }
 
         if (!isSystem)
         {
