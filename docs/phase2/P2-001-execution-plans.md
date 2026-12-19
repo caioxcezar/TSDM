@@ -34,6 +34,19 @@ when a `.sqlplan` file is opened.
   parentheses when different, object name, `Cost: n %`. Actual plans add actual row counts and
   elapsed time under the node †.
 - Bottom-right `[+]` control: press and hold to show a miniature map for panning (documented).
+- TSDM layout †: columns run right to left from the root. A parent sits on the row of its first
+  child, and every leaf takes a new row, so subtrees stay in bands and boxes never overlap. Boxes
+  are 150 × 96 px with 56 px between columns and 18 px between rows. An arrow leaves the child's
+  left edge, bends halfway across the gap, and enters the parent's right edge with its head at the
+  parent. Arrow thickness runs from 1 to 12 px on a log scale of the rows it carries (actual rows
+  when present, otherwise estimated) relative to the statement's largest flow. The operator icon
+  is a tile with the initials of the operation's first two words until TSDM's icon set lands
+  (OQ-029). Actual plans add `<actual> of <estimated>` rows under the cost. The node's tooltip and
+  accessible name carry its one-line summary.
+- Zoom †: Zoom In / Zoom Out step by 25 % between 10 % and 400 %; Zoom to Fit fits the whole plan
+  into the view, never above 100 %, and scrolls to the top left. A new plan opens at 100 %.
+  Dragging the empty area (not an operator) pans within the scroll range. Custom Zoom... and the
+  `[+]` miniature map are not offered yet.
 
 ## 5. Controls
 | Control | Behavior |
