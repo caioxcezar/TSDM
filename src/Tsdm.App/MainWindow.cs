@@ -24,7 +24,7 @@ using Tsdm.Scripting;
 
 namespace Tsdm.App;
 
-public sealed class MainWindow : Window
+public sealed partial class MainWindow : Window
 {
     [DllImport("libc", EntryPoint = "geteuid")]
     private static extern uint GetEffectiveUserId();
@@ -374,6 +374,7 @@ public sealed class MainWindow : Window
         RegisterMaintenance("DisableIndex", "ObjectExplorerDisable", ObjectExplorerMaintenanceAction.DisableIndex);
         RegisterMaintenance("EnableTrigger", "ObjectExplorerEnable", ObjectExplorerMaintenanceAction.EnableTrigger);
         RegisterMaintenance("DisableTrigger", "ObjectExplorerDisable", ObjectExplorerMaintenanceAction.DisableTrigger);
+        RegisterAgentJobCommands(language);
         Explorer.PropertyChanged += ExplorerStateChanged;
         Commands.Global.Register("ClearEntraCache", ClearEntraCache);
         Commands.Global.Register("Exit", () => _ = RequestCloseAsync());
@@ -775,6 +776,9 @@ public sealed class MainWindow : Window
                 async () => await OpenExistingTableDesignerAsync(document => document.OpenRelationshipsAsync(addNew: true)),
                 CanOpenExistingTableDesigner);
             Commands.Global.Register("ViewErrorLog", () => _ = ViewSelectedErrorLogAsync(), CanViewSelectedErrorLog);
+            // P2-014: XEvent Profiler Launch / Start / Stop Session and the live viewer tabs.
+            _ = new XEventProfilerCommands(this, language, Explorer, Commands, factory, () => layout,
+                () => GetTargetDocumentDock() != null, InsertNewDocument, ActivateDocumentWindow);
             Commands.Global.Register("DisconnectAllQueries", async () => await DisconnectAllQueriesAsync(),
                 HasDisconnectableQueryEditor);
             // SH-003 control 7: always asks for the connection; Cancel opens no editor †.

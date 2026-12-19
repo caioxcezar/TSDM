@@ -177,8 +177,10 @@ Pages (documented names and fields):
 Described per dialog above.
 
 ## 6. Menus & context menus
-- SQL Server Agent node: `Start` / `Stop` / `Restart` are **not** offered (service control is out
-  of scope); `Job Activity Monitor`; `Refresh`; `Properties`.
+- SQL Server Agent node: `New ▸` (`Job...`, `Schedule...`, `Operator...`, `Alert...`) · `---` ·
+  `Refresh` · `Properties` (OE-004 §6, C-AGENT). `Start` / `Stop` / `Restart` are **not** offered
+  (service control is out of scope); Job Activity Monitor is opened from its own node.
+- Job Activity Monitor node: **`View Job Activity`** · `---` · `Refresh` (C-JOBACTIVITY).
 - Jobs folder: `New Job...` · `Manage Job Categories` · `---` · `View History` · `---` ·
   `Filter ▸` · `---` · `Refresh`.
 - Job: `New Job...` · `Start Job at Step...` · `Stop Job` · `Script Job as ▸` · `View History` ·
@@ -201,9 +203,13 @@ Described per dialog above.
    owner; Remove detaches and deletes the schedule if no other job uses it (documented).
 5. **Step output.** Output file is available only to sysadmin (documented); Log to table writes to
    `msdb.dbo.sysjobstepslogs`, and its View button works after the step ran once (documented).
-6. **Start Job at Step...**: one step → starts immediately; several → asks for the start step. A
-   progress dialog shows `Start Job '<name>'` and `Execute job '<name>'` with status until the job
-   finishes or the dialog is closed (the job keeps running).
+6. **Start Job at Step...**: one step → starts immediately; several → asks for the start step
+   (`Start Job on '<server>'`, a list of `<id>: <step name>`, Start / Cancel). A progress dialog
+   `Start Jobs - <server>` shows `Start Job '<name>'` and `Execute job '<name>'` with status until the
+   job finishes or the dialog is closed (the job keeps running). TSDM polls
+   `msdb.dbo.sp_help_jobactivity` every second † and treats the run as finished once its stop time is
+   no earlier than its request time. **Stop Job** shows `Stop Jobs - <server>` with one
+   `Stop Job '<name>'` row.
 7. **View History** opens the Log File Viewer filtered to the job; Refresh reloads; Filter...
    narrows by date, user, computer, message text and outcome (documented actions).
 8. Every dialog supports the Script button (DLG-002).
@@ -215,7 +221,8 @@ Tree keys (SH-007 §7.9); grid keys in Job Activity Monitor and the Log File Vie
 
 ## 9. SQL it runs
 Reads: `msdb.dbo.sysjobs`, `sysjobsteps`, `sysjobschedules`, `sysschedules`, `sysjobhistory`,
-`sysjobactivity`, `syscategories`, `sysalerts`, `sysoperators`, `sysproxies`,
+`sysjobactivity`, `sysjobs_view` (Jobs folder), `sp_help_jobstep`, `sp_help_jobactivity`,
+`syscategories`, `sysalerts`, `sysoperators`, `sysproxies`,
 `sysproxysubsystem`, `sysjobstepslogs`, `sys.dm_server_services` and
 `sys.configurations (name = 'Agent XPs')` for the node state, `msdb.dbo.sp_help_jobhistory`.
 Writes: `msdb.dbo.sp_add_job`, `sp_update_job`, `sp_delete_job`, `sp_add_jobstep`,

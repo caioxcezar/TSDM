@@ -71,6 +71,7 @@ public enum ObjectExplorerNodeKind
     PartitionFunction,
     AgentJob,
     EventSession,
+    DisabledAgentJob,
 }
 
 /// <summary>State flags used to resolve OE-003 node icons and overlay badges (OE-003 §5, §7; OQ-012).</summary>
@@ -350,6 +351,7 @@ public static class ObjectExplorerIcons
         ObjectExplorerNodeKind.PartitionScheme => "partition",
         ObjectExplorerNodeKind.PartitionFunction => "partition",
         ObjectExplorerNodeKind.AgentJob => "agent",
+        ObjectExplorerNodeKind.DisabledAgentJob => "agent.stopped",
         _ => "object"
     };
 }

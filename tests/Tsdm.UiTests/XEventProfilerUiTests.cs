@@ -1,0 +1,403 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Media.Imaging;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Dock.Avalonia.Controls;
+using Dock.Model.Avalonia.Controls;
+using Dock.Model.Controls;
+using Tsdm.App;
+using Tsdm.Core;
+using Tsdm.Data;
+using Xunit;
+
+namespace Tsdm.UiTests;
+
+public class XEventProfilerUiTests
+{
+    [AvaloniaFact]
+    public async Task P2014_1_ConnectedServerShowsXEventProfilerFolderWithStandardAndTsql()
+    {
+        var session = new XEventServerSession();
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var folder = await ExpandProfilerAsync(window, session);
+            var tree = Assert.Single(window.GetVisualDescendants().OfType<TreeView>(), t => t.Name == "ObjectExplorerTree");
+            Update(window);
+
+            Assert.Equal("XEvent Profiler", folder.Text);
+            Assert.Equal(["Standard", "TSQL"], folder.Children.Select(node => node.Text));
+            Assert.All(folder.Children, node => Assert.Equal("xesession.stopped", node.IconKey));
+            Assert.Contains(tree.GetVisualDescendants().OfType<TreeViewItem>(), item => item.DataContext == folder.Children[0]);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2014_2_DoubleClickStandardCreatesStartsSessionAndOpensLiveViewer()
+    {
+        var session = new XEventServerSession();
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var folder = await ExpandProfilerAsync(window, session);
+            var standard = folder.Children[0];
+            var tree = Assert.Single(window.GetVisualDescendants().OfType<TreeView>(), t => t.Name == "ObjectExplorerTree");
+            Update(window);
+            var item = Assert.Single(tree.GetVisualDescendants().OfType<TreeViewItem>(), i => i.DataContext == standard);
+            window.Explorer.SelectedNode = standard;
+            session.Pending.Enqueue([Event(1, "sql_batch_completed", "SELECT * FROM dbo.Customers", "1532")]);
+
+            item.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent, null!) { Source = item });
+            var view = await WaitForViewerAsync(window);
+
+            Assert.Equal([XEventProfiler.StandardSessionName], session.Launched);
+            Assert.Equal("srv01 - XEvent Profiler: Standard (Live Data)", FindTab(window, view).Title);
+            Assert.True(view.IsFeeding);
+            await WaitUntilAsync(window, () => view.Grid.RowCount == 1);
+            Assert.Equal("SELECT * FROM dbo.Customers", view.Buffer.Events[0].GetValue("batch_text"));
+            Assert.Equal("Receiving data: 1 events", view.Status.Text);
+
+            // The tree reloads the folder, so the launched session shows its running icon.
+            await WaitUntilAsync(window, () => folder.Children.Count == 2 && folder.Children[0].IconKey == "xesession.running");
+
+            var captureDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_DIR");
+            if (!string.IsNullOrWhiteSpace(captureDir))
+            {
+                session.Pending.Enqueue([
+                    Event(2, "rpc_completed", string.Empty, "210"),
+                    Event(3, "sql_batch_completed", "SELECT name FROM sys.databases", "804")]);
+                await view.PollAsync();
+                Capture(window, captureDir, "P-38");
+            }
+
+            // Launching again activates the open viewer instead of creating a second one.
+            window.Explorer.SelectedNode = folder.Children[0];
+            window.Commands[XEventProfiler.LaunchSessionCommandName].Execute(null);
+            Update(window);
+            Assert.Single(window.GetVisualDescendants().OfType<XEventViewerView>());
+            Assert.Single(session.Launched);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2014_7_PauseFreezesGridAndStopSessionTurnsNodeStoppedAfterRefresh()
+    {
+        var session = new XEventServerSession();
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var folder = await ExpandProfilerAsync(window, session);
+            window.Explorer.SelectedNode = folder.Children[0];
+            window.Commands[XEventProfiler.LaunchSessionCommandName].Execute(null);
+            var view = await WaitForViewerAsync(window);
+            session.Pending.Enqueue([Event(1, "sql_batch_completed", "SELECT 1", "10")]);
+            await view.PollAsync();
+            Assert.Equal(1, view.Grid.RowCount);
+
+            view.PauseButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Update(window);
+            Assert.False(view.IsFeeding);
+            Assert.True(view.StartButton.IsEnabled);
+            Assert.False(view.PauseButton.IsEnabled);
+            Assert.Equal("Paused: 1 events", view.Status.Text);
+
+            session.Pending.Enqueue([Event(2, "sql_batch_completed", "SELECT 2", "12")]);
+            var polls = session.Polls;
+            await view.PollAsync();
+            Assert.Equal(polls, session.Polls);
+            Assert.Equal(1, view.Grid.RowCount);
+            Assert.Empty(session.StateChanges);
+
+            // Start resumes the feed of the running session and picks up what arrived meanwhile.
+            view.StartButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            await WaitUntilAsync(window, () => view.Grid.RowCount == 2);
+            Assert.Empty(session.StateChanges);
+
+            view.StopButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            await WaitUntilAsync(window, () => !view.IsSessionRunning);
+            Assert.Equal([(XEventProfiler.StandardSessionName, false)], session.StateChanges);
+            Assert.False(view.StopButton.IsEnabled);
+            Assert.Equal("Session stopped: 2 events", view.Status.Text);
+
+            await window.Explorer.RefreshNodeAsync(folder);
+            Update(window);
+            Assert.Equal("xesession.stopped", folder.Children[0].IconKey);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2014_7_StopSessionFromTreeStopsServerSessionAndIconTurnsStopped()
+    {
+        var session = new XEventServerSession();
+        session.States[XEventProfiler.TsqlSessionName] = XEventSessionState.Running;
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var folder = await ExpandProfilerAsync(window, session);
+            var tsql = folder.Children[1];
+            Assert.Equal("xesession.running", tsql.IconKey);
+            window.Explorer.SelectedNode = tsql;
+            var stop = window.Commands[XEventProfiler.StopSessionCommandName];
+            Assert.True(stop.CanExecute(null));
+            Assert.False(window.Commands[XEventProfiler.StartSessionCommandName].CanExecute(null));
+
+            stop.Execute(null);
+            await WaitUntilAsync(window, () => session.StateChanges.Count == 1);
+            Assert.Equal([(XEventProfiler.TsqlSessionName, false)], session.StateChanges);
+
+            await window.Explorer.RefreshNodeAsync(folder);
+            Update(window);
+            Assert.Equal("xesession.stopped", folder.Children[1].IconKey);
+            window.Explorer.SelectedNode = folder.Children[1];
+            Assert.False(stop.CanExecute(null));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2014_6_ManagementSessionStartSessionStartsTheServerSession()
+    {
+        var session = new XEventServerSession();
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var language = ((DesktopApp)Application.Current!).Language;
+            var (root, _) = window.Explorer.ConnectServer(session, key => language[key], language["ObjectExplorerServerNode"]);
+            var management = root.Children.Single(node => node.FolderKind == ObjectExplorerFolderKind.Management);
+            await window.Explorer.ExpandNodeAsync(management);
+            var events = management.Children.Single(node => node.FolderKind == ObjectExplorerFolderKind.ExtendedEvents);
+            await window.Explorer.ExpandNodeAsync(events);
+            var sessions = events.Children.Single();
+            await window.Explorer.ExpandNodeAsync(sessions);
+            window.Explorer.SelectedNode = sessions.Children.Single(node => node.Text == "audit_trail");
+
+            var start = window.Commands[XEventProfiler.StartSessionCommandName];
+            Assert.True(start.CanExecute(null));
+            start.Execute(null);
+            await WaitUntilAsync(window, () => session.StateChanges.Count == 1);
+
+            Assert.Equal([("audit_trail", true)], session.StateChanges);
+            await WaitUntilAsync(window, () => sessions.Children.SingleOrDefault(node => node.Text == "audit_trail")?.IconKey == "xesession.running");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2014_7_4_ClosingTheViewerStopsTheSessionWithoutDroppingIt()
+    {
+        var session = new XEventServerSession();
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var folder = await ExpandProfilerAsync(window, session);
+            window.Explorer.SelectedNode = folder.Children[0];
+            window.Commands[XEventProfiler.LaunchSessionCommandName].Execute(null);
+            var view = await WaitForViewerAsync(window);
+
+            var (factory, _) = GetDock(window);
+            factory.CloseDockable(FindTab(window, view));
+            await WaitUntilAsync(window, () => session.StateChanges.Count == 1);
+
+            Assert.Empty(window.GetVisualDescendants().OfType<XEventViewerView>());
+            Assert.Equal([(XEventProfiler.StandardSessionName, false)], session.StateChanges);
+            Assert.Equal(XEventSessionState.Stopped, session.States[XEventProfiler.StandardSessionName]);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2014_7_7_LaunchFailureShowsErrorBoxAndOpensNoViewer()
+    {
+        var session = new XEventServerSession { LaunchFailure = new InvalidOperationException("ALTER ANY EVENT SESSION permission denied.") };
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var folder = await ExpandProfilerAsync(window, session);
+            window.Explorer.SelectedNode = folder.Children[0];
+            window.Commands[XEventProfiler.LaunchSessionCommandName].Execute(null);
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ErrorDialog>().Any());
+
+            var dialog = Assert.Single(window.OwnedWindows.OfType<ErrorDialog>());
+            Assert.Equal("XEvent Profiler", dialog.Title);
+            Assert.Contains(dialog.GetVisualDescendants().OfType<TextBlock>(), text =>
+                text.Text == "Unable to launch session 'QuickSessionStandard'.");
+            Assert.Empty(window.GetVisualDescendants().OfType<XEventViewerView>());
+            dialog.Close();
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static XEventRecord Event(long sequence, string name, string batchText, string duration) => new(
+        sequence, name, new DateTime(2026, 11, 15, 14, 2, 11).AddSeconds(sequence),
+        [new("batch_text", batchText), new("duration", duration), new("cpu_time", "0"),
+            new("client_app_name", "TSDM"), new("session_id", "57")]);
+
+    private static async Task<ObjectExplorerNode> ExpandProfilerAsync(MainWindow window, XEventServerSession session)
+    {
+        var language = ((DesktopApp)Application.Current!).Language;
+        var (root, _) = window.Explorer.ConnectServer(session, key => language[key], language["ObjectExplorerServerNode"]);
+        Update(window);
+        var folder = root.Children.Single(node => node.FolderKind == ObjectExplorerFolderKind.XEventProfiler);
+        await window.Explorer.ExpandNodeAsync(folder);
+        Update(window);
+        return folder;
+    }
+
+    private static async Task<XEventViewerView> WaitForViewerAsync(MainWindow window)
+    {
+        await WaitUntilAsync(window, () => window.GetVisualDescendants().OfType<XEventViewerView>().Any());
+        return window.GetVisualDescendants().OfType<XEventViewerView>().Single();
+    }
+
+    private static async Task WaitUntilAsync(MainWindow window, Func<bool> condition)
+    {
+        for (var i = 0; i < 200 && !condition(); i++)
+        {
+            Update(window);
+            await Task.Delay(5);
+        }
+        Update(window);
+        Assert.True(condition());
+    }
+
+    private static (ShellDockFactory Factory, IRootDock Layout) GetDock(MainWindow window)
+    {
+        var host = window.GetVisualDescendants().OfType<DockControl>().First();
+        return ((ShellDockFactory)host.Factory!, (IRootDock)host.Layout!);
+    }
+
+    private static Document FindTab(MainWindow window, XEventViewerView view)
+    {
+        var (factory, layout) = GetDock(window);
+        return Assert.IsType<Document>(Assert.Single(factory.GetOpenDocuments(layout), doc => doc.Content == view));
+    }
+
+    private static void Capture(MainWindow window, string captureDir, string prefix)
+    {
+        Directory.CreateDirectory(captureDir);
+        window.Width = 1100;
+        window.Height = 640;
+        foreach (var (variant, suffix) in new[] { (ThemeVariant.Light, "light"), (ThemeVariant.Dark, "dark") })
+        {
+            window.RequestedThemeVariant = variant;
+            Update(window);
+            Update(window);
+            using var bitmap = new RenderTargetBitmap(new PixelSize(1100, 640), new Vector(96, 96));
+            bitmap.Render(window);
+            bitmap.Save(Path.Combine(captureDir, $"{prefix}-{suffix}.png"), new PngBitmapEncoderOptions());
+        }
+    }
+
+    private static void Update(MainWindow window)
+    {
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private sealed class XEventServerSession : IServerSession, IXEventSessionControl
+    {
+        public ConnectionProfile Profile { get; } = new("srv01", "sa");
+        public ServerFacts Facts { get; } = new("srv01", "16.0.4135", "sa", Database: "master");
+        public Dictionary<string, XEventSessionState> States { get; } = new(StringComparer.Ordinal)
+        {
+            ["audit_trail"] = XEventSessionState.Stopped
+        };
+        public List<string> Launched { get; } = [];
+        public List<(string Name, bool Start)> StateChanges { get; } = [];
+        public Queue<XEventRecord[]> Pending { get; } = new();
+        public Exception? LaunchFailure { get; init; }
+        public int Polls { get; private set; }
+
+        public Task<ServerFacts> RefreshFactsAsync(CancellationToken cancellationToken = default) => Task.FromResult(Facts);
+
+        public Task LoadChildrenAsync(ObjectExplorerNode node, Action<ObjectExplorerNodeDescriptor> onChild,
+            CancellationToken cancellationToken = default)
+        {
+            var children = node.FolderKind switch
+            {
+                ObjectExplorerFolderKind.XEventProfiler => XEventProfiler.CreateSessionNodes(States),
+                ObjectExplorerFolderKind.Management => ObjectExplorerServerCatalog.CreateManagementFolders(),
+                ObjectExplorerFolderKind.ExtendedEvents => ObjectExplorerServerCatalog.CreateExtendedEventsFolders(),
+                ObjectExplorerFolderKind.EventSessions =>
+                [
+                    ObjectExplorerServerCatalog.CreateObject("audit_trail",
+                        States["audit_trail"] == XEventSessionState.Running
+                            ? ObjectExplorerNodeKind.RunningEventSession : ObjectExplorerNodeKind.StoppedEventSession, 7)
+                ],
+                _ => (IReadOnlyList<ObjectExplorerNodeDescriptor>)[]
+            };
+            foreach (var child in children)
+                onChild(child);
+            return Task.CompletedTask;
+        }
+
+        public Task LaunchProfilerSessionAsync(XEventProfilerSessionDefinition definition, CancellationToken cancellationToken = default)
+        {
+            if (LaunchFailure != null)
+                return Task.FromException(LaunchFailure);
+            Launched.Add(definition.SessionName);
+            States[definition.SessionName] = XEventSessionState.Running;
+            return Task.CompletedTask;
+        }
+
+        public Task SetSessionStateAsync(string sessionName, bool start, CancellationToken cancellationToken = default)
+        {
+            StateChanges.Add((sessionName, start));
+            States[sessionName] = start ? XEventSessionState.Running : XEventSessionState.Stopped;
+            return Task.CompletedTask;
+        }
+
+        public Task<XEventPollResult> PollEventsAsync(string sessionName, long lastSequence, CancellationToken cancellationToken = default)
+        {
+            Polls++;
+            var running = States.GetValueOrDefault(sessionName) == XEventSessionState.Running;
+            var events = running && Pending.TryDequeue(out var next) ? next : [];
+            return Task.FromResult(new XEventPollResult(running, events,
+                events.Length > 0 ? events[^1].Sequence : lastSequence));
+        }
+
+        public Task<IQuerySession> OpenQuerySessionAsync(CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IQuerySession> OpenQuerySessionAsync(string database, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+}

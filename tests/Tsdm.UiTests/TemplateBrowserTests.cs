@@ -288,7 +288,8 @@ public sealed class TemplateBrowserTests : IDisposable
             using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(
                 Avalonia.PixelSize.FromSize(window.ClientSize, 1), new Avalonia.Vector(96, 96));
             bitmap.Render(window);
-            bitmap.Save(Path.Combine(directory, dark ? "P-11-dark.png" : "P-11-light.png"));
+            bitmap.Save(Path.Combine(directory, dark ? "P-11-dark.png" : "P-11-light.png"),
+                new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
         }
         finally
         {
