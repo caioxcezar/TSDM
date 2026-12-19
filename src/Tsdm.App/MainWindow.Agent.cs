@@ -37,6 +37,12 @@ public sealed partial class MainWindow
             node.ServerRoot.Connection is not { } connection)
             return;
 
+        await StartAgentJobAsync(language, connection, ServerName(connection, node), jobName);
+    }
+
+    /// <summary>Start Job at Step... for one job, from Object Explorer or the Job Activity Monitor (P2-013 §7.6).</summary>
+    internal async Task StartAgentJobAsync(Localizer language, IObjectExplorerConnection connection, string serverName, string jobName)
+    {
         var title = language["ObjectExplorerStartAgentJob"];
         await RunAgentJobCommandAsync(language, title, async () =>
         {
@@ -45,7 +51,7 @@ public sealed partial class MainWindow
             if (steps.Count > 1)
             {
                 // P2-013 §7.6: several steps → ask for the start step; one step starts immediately.
-                var picker = new StartJobAtStepDialog(language, ServerName(connection, node), jobName, steps)
+                var picker = new StartJobAtStepDialog(language, serverName, jobName, steps)
                 {
                     RequestedThemeVariant = RequestedThemeVariant
                 };
@@ -56,7 +62,7 @@ public sealed partial class MainWindow
 
             var progress = new AgentJobProgressDialog(
                 language,
-                language.Format("AgentStartJobsTitle", ServerName(connection, node)),
+                language.Format("AgentStartJobsTitle", serverName),
                 [language.Format("AgentStartJobAction", jobName), language.Format("AgentExecuteJobAction", jobName)],
                 (report, token) => AgentJobStartWorkflow.RunAsync(connection, jobName, stepName, report, AgentJobPollInterval, token))
             {
@@ -72,11 +78,17 @@ public sealed partial class MainWindow
             node.ServerRoot.Connection is not { } connection)
             return;
 
+        await StopAgentJobAsync(language, connection, ServerName(connection, node), jobName);
+    }
+
+    /// <summary>Stop Job for one job, from Object Explorer or the Job Activity Monitor (P2-013 §6).</summary>
+    internal async Task StopAgentJobAsync(Localizer language, IObjectExplorerConnection connection, string serverName, string jobName)
+    {
         await RunAgentJobCommandAsync(language, language["ObjectExplorerStopAgentJob"], async () =>
         {
             var progress = new AgentJobProgressDialog(
                 language,
-                language.Format("AgentStopJobsTitle", ServerName(connection, node)),
+                language.Format("AgentStopJobsTitle", serverName),
                 [language.Format("AgentStopJobAction", jobName)],
                 async (report, token) =>
                 {

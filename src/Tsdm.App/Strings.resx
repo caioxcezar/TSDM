@@ -14486,4 +14486,192 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>Snippets</value>
     <comment>Accessible name of the inline snippet picker list.</comment>
   </data>
+  <data name="JobActivityTabTitle" xml:space="preserve">
+    <value>Job Activity Monitor - {0}</value>
+    <comment>Job Activity Monitor tab title (P2-013 §4). {0} server.</comment>
+  </data>
+  <data name="JobActivityGridName" xml:space="preserve">
+    <value>Agent job activity</value>
+    <comment>Accessible name of the Job Activity Monitor grid.</comment>
+  </data>
+  <data name="JobActivityColumnName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Job Activity Monitor column (P2-013 §4).</comment>
+  </data>
+  <data name="JobActivityColumnEnabled" xml:space="preserve">
+    <value>Enabled</value>
+    <comment>Job Activity Monitor column (P2-013 §4).</comment>
+  </data>
+  <data name="JobActivityColumnStatus" xml:space="preserve">
+    <value>Status</value>
+    <comment>Job Activity Monitor column (P2-013 §4).</comment>
+  </data>
+  <data name="JobActivityColumnLastRunOutcome" xml:space="preserve">
+    <value>Last Run Outcome</value>
+    <comment>Job Activity Monitor column (P2-013 §4).</comment>
+  </data>
+  <data name="JobActivityColumnLastRun" xml:space="preserve">
+    <value>Last Run</value>
+    <comment>Job Activity Monitor column (P2-013 §4).</comment>
+  </data>
+  <data name="JobActivityColumnNextRun" xml:space="preserve">
+    <value>Next Run</value>
+    <comment>Job Activity Monitor column (P2-013 §4).</comment>
+  </data>
+  <data name="JobActivityColumnCategory" xml:space="preserve">
+    <value>Category</value>
+    <comment>Job Activity Monitor column (P2-013 §4).</comment>
+  </data>
+  <data name="JobActivityColumnRunnable" xml:space="preserve">
+    <value>Runnable</value>
+    <comment>Job Activity Monitor column (P2-013 §4).</comment>
+  </data>
+  <data name="JobActivityColumnScheduled" xml:space="preserve">
+    <value>Scheduled</value>
+    <comment>Job Activity Monitor column (P2-013 §4).</comment>
+  </data>
+  <data name="JobActivityYes" xml:space="preserve">
+    <value>Yes</value>
+    <comment>Job Activity Monitor yes value (P2-013 §4).</comment>
+  </data>
+  <data name="JobActivityNo" xml:space="preserve">
+    <value>No</value>
+    <comment>Job Activity Monitor no value (P2-013 §4).</comment>
+  </data>
+  <data name="JobActivityStatusExecuting" xml:space="preserve">
+    <value>Executing</value>
+    <comment>Job status †.</comment>
+  </data>
+  <data name="JobActivityStatusWaitingForThread" xml:space="preserve">
+    <value>Waiting for thread</value>
+    <comment>Job status †.</comment>
+  </data>
+  <data name="JobActivityStatusBetweenRetries" xml:space="preserve">
+    <value>Between retries</value>
+    <comment>Job status †.</comment>
+  </data>
+  <data name="JobActivityStatusIdle" xml:space="preserve">
+    <value>Idle</value>
+    <comment>Job status †.</comment>
+  </data>
+  <data name="JobActivityStatusSuspended" xml:space="preserve">
+    <value>Suspended</value>
+    <comment>Job status †.</comment>
+  </data>
+  <data name="JobActivityStatusPerformingCompletionActions" xml:space="preserve">
+    <value>Performing completion actions</value>
+    <comment>Job status †.</comment>
+  </data>
+  <data name="JobActivityOutcomeFailed" xml:space="preserve">
+    <value>Failed</value>
+    <comment>Job last run outcome †.</comment>
+  </data>
+  <data name="JobActivityOutcomeSucceeded" xml:space="preserve">
+    <value>Succeeded</value>
+    <comment>Job last run outcome †.</comment>
+  </data>
+  <data name="JobActivityOutcomeCanceled" xml:space="preserve">
+    <value>Canceled</value>
+    <comment>Job last run outcome †.</comment>
+  </data>
+  <data name="JobActivityOutcomeUnknown" xml:space="preserve">
+    <value>Unknown</value>
+    <comment>Job last run outcome, also for jobs that never ran †.</comment>
+  </data>
+  <data name="JobActivityRefresh" xml:space="preserve">
+    <value>Refresh</value>
+    <comment>Job Activity Monitor toolbar (P2-013 §4).</comment>
+  </data>
+  <data name="JobActivityFilter" xml:space="preserve">
+    <value>Filter...</value>
+    <comment>Job Activity Monitor toolbar (P2-013 §4).</comment>
+  </data>
+  <data name="JobActivityNoFilter" xml:space="preserve">
+    <value>No filter applied</value>
+    <comment>Job Activity Monitor filter summary †.</comment>
+  </data>
+  <data name="JobActivityFilterApplied" xml:space="preserve">
+    <value>Filter applied</value>
+    <comment>Job Activity Monitor filter summary †.</comment>
+  </data>
+  <data name="JobActivityLoading" xml:space="preserve">
+    <value>Loading jobs...</value>
+    <comment>Job Activity Monitor status.</comment>
+  </data>
+  <data name="JobActivityLoaded" xml:space="preserve">
+    <value>{0} jobs. Last refreshed at {1}.</value>
+    <comment>Job Activity Monitor status. {0} job count, {1} time.</comment>
+  </data>
+  <data name="JobActivityLoadFailed" xml:space="preserve">
+    <value>The jobs could not be read: {0}</value>
+    <comment>Job Activity Monitor status. {0} error.</comment>
+  </data>
+  <data name="JobActivityStartJob" xml:space="preserve">
+    <value>Start Job at Step...</value>
+    <comment>Job Activity Monitor row menu (P2-013 §4).</comment>
+  </data>
+  <data name="JobActivityStopJob" xml:space="preserve">
+    <value>Stop Job</value>
+    <comment>Job Activity Monitor row menu (P2-013 §4).</comment>
+  </data>
+  <data name="JobActivityEnable" xml:space="preserve">
+    <value>Enable</value>
+    <comment>Job Activity Monitor row menu (P2-013 §4).</comment>
+  </data>
+  <data name="JobActivityDisable" xml:space="preserve">
+    <value>Disable</value>
+    <comment>Job Activity Monitor row menu (P2-013 §4).</comment>
+  </data>
+  <data name="JobActivityRefreshItem" xml:space="preserve">
+    <value>Refresh</value>
+    <comment>Job Activity Monitor row menu (P2-013 §4).</comment>
+  </data>
+  <data name="JobActivityViewHistory" xml:space="preserve">
+    <value>View History</value>
+    <comment>Job Activity Monitor row menu (P2-013 §4).</comment>
+  </data>
+  <data name="JobActivityProperties" xml:space="preserve">
+    <value>Properties</value>
+    <comment>Job Activity Monitor row menu (P2-013 §4).</comment>
+  </data>
+  <data name="JobActivityFilterTitle" xml:space="preserve">
+    <value>Filter Settings</value>
+    <comment>Job Activity Monitor filter dialog title †.</comment>
+  </data>
+  <data name="JobActivityFilterAll" xml:space="preserve">
+    <value>(All)</value>
+    <comment>Filter choice that matches every value.</comment>
+  </data>
+  <data name="JobActivityFilterClear" xml:space="preserve">
+    <value>Clear Filter</value>
+    <comment>Filter dialog button †.</comment>
+  </data>
+  <data name="JobActivityFilterNameLabel" xml:space="preserve">
+    <value>Name contains:</value>
+    <comment>Filter dialog field.</comment>
+  </data>
+  <data name="JobActivityFilterCategoryLabel" xml:space="preserve">
+    <value>Category:</value>
+    <comment>Filter dialog field.</comment>
+  </data>
+  <data name="JobActivityFilterEnabledLabel" xml:space="preserve">
+    <value>Enabled:</value>
+    <comment>Filter dialog field.</comment>
+  </data>
+  <data name="JobActivityFilterStatusLabel" xml:space="preserve">
+    <value>Status:</value>
+    <comment>Filter dialog field.</comment>
+  </data>
+  <data name="JobActivityFilterOutcomeLabel" xml:space="preserve">
+    <value>Last run outcome:</value>
+    <comment>Filter dialog field.</comment>
+  </data>
+  <data name="JobActivityFilterRunnableLabel" xml:space="preserve">
+    <value>Runnable:</value>
+    <comment>Filter dialog field.</comment>
+  </data>
+  <data name="JobActivityFilterScheduledLabel" xml:space="preserve">
+    <value>Scheduled:</value>
+    <comment>Filter dialog field.</comment>
+  </data>
 </root>

@@ -831,6 +831,10 @@ public sealed partial class MainWindow : Window
                 parameter => _ = OpenStandardReportAsync(parameter as string),
                 parameter => FindStandardReportTarget(parameter as string) != null);
             Commands.Global.Register("ActivityMonitor", () => _ = OpenActivityMonitorAsync(), () => GetTargetDocumentDock() != null);
+            // P2-013 §4, §6: Job Activity Monitor ▸ View Job Activity opens the monitor tab for the server.
+            Commands.Global.Register(ObjectExplorerContextMenuBuilder.ViewJobActivityCommandName, () => OpenJobActivityMonitor(),
+                () => GetTargetDocumentDock() != null &&
+                    Explorer.SelectedNode is { FolderKind: ObjectExplorerFolderKind.JobActivityMonitor, ServerRoot.Connection: not null });
             Commands.Global.Register("DisconnectAllQueries", async () => await DisconnectAllQueriesAsync(),
                 HasDisconnectableQueryEditor);
             // SH-003 control 7: always asks for the connection; Cancel opens no editor †.
@@ -4709,6 +4713,32 @@ public sealed partial class MainWindow : Window
                 Closed -= OnWindowClosed;
                 _ = view.CloseAsync().AsTask();
             }
+        }
+
+        // P2-013 §4: one Job Activity Monitor tab per server, titled "Job Activity Monitor - <server>".
+        void OpenJobActivityMonitor()
+        {
+            if (Explorer.SelectedNode is not { FolderKind: ObjectExplorerFolderKind.JobActivityMonitor } node ||
+                node.ServerRoot.Connection is not { } connection)
+                return;
+            var serverRoot = node.ServerRoot;
+            if (factory.GetOpenDocuments(layout).FirstOrDefault(doc =>
+                    doc.Content is JobActivityMonitorView open && open.ServerRoot == serverRoot) is { } existing)
+            {
+                ActivateDocumentWindow(existing);
+                return;
+            }
+
+            var serverName = AgentServerName(connection, serverRoot);
+            var view = new JobActivityMonitorView(language, serverRoot, token => connection.LoadAgentJobActivityAsync(token));
+            view.ActionRequested += (action, row) => RunJobActivityActionAsync(language, view, connection, serverName, action, row);
+            InsertNewDocument(new Document
+            {
+                Id = FormattableString.Invariant($"job-activity-monitor-{++activityMonitorNumber}"),
+                Title = language.Format("JobActivityTabTitle", serverName),
+                Content = view
+            });
+            _ = view.RefreshAsync();
         }
 
         bool CanModifySelectedObject() =>
