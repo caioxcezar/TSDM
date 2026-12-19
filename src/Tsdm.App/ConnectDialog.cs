@@ -20,10 +20,23 @@ using Tsdm.Data;
 
 namespace Tsdm.App;
 
+/// <summary>Turns DLG-001 into the New Server Registration dialog (P2-004 §4): tabs always shown, a
+/// Registered server group at the bottom of the General tab and Test / Save in place of Connect / Options.</summary>
+internal sealed record ConnectDialogRegistration(string Name, string Description, bool Editing,
+    Func<string, bool> IsNameAvailable);
+
+/// <summary>What the registration dialog saved; the password, when remembered, went to the keyring.</summary>
+internal sealed record RegisteredServerDraft(string Name, string Description, ConnectionProfile Profile);
+
 internal sealed class ConnectDialog : Window
 {
     private static readonly Uri HelpUri = new(
         "https://learn.microsoft.com/ssms/f1-help/connect-to-server-login-page-database-engine");
+    private static readonly Uri RegistrationHelpUri = new(
+        "https://learn.microsoft.com/ssms/register-servers/create-a-new-registered-server-sql-server-management-studio");
+
+    /// <summary>The saved registration, set when the dialog closes with Save.</summary>
+    internal RegisteredServerDraft? Registration { get; private set; }
 
     public ConnectDialog(Localizer language,
         Func<ConnectionProfile, string, Func<EntraDeviceCode, Task>, CancellationToken, Task<bool>> openConnection,
@@ -32,11 +45,14 @@ internal sealed class ConnectDialog : Window
         ConnectionProfile? initialProfile = null,
         Func<ConnectionProfile, string, string, CancellationToken, Task>? changePassword = null,
         Func<ConnectionProfile, string, Func<EntraDeviceCode, Task>, CancellationToken, Task<IReadOnlyList<string>>>?
-            browseDatabases = null)
+            browseDatabases = null,
+        ConnectDialogRegistration? registration = null)
     {
         var ticketCache = kerberosTicketCache ?? KerberosTicketCaches.Default;
         changePassword ??= SqlConnections.ChangePasswordAsync;
-        Bind(TitleProperty, LocExtension.Bind(language, "ConnectDialogTitle"));
+        var dialogTitleKey = registration == null ? "ConnectDialogTitle"
+            : registration.Editing ? "RegisteredServerEditTitle" : "RegisteredServerNewTitle";
+        Bind(TitleProperty, LocExtension.Bind(language, dialogTitleKey));
         Width = 520;
         SizeToContent = SizeToContent.Height;
         CanResize = false;
@@ -157,6 +173,14 @@ internal sealed class ConnectDialog : Window
         AddRow(form, encryption, "ConnectionEncryption");
         AddRow(form, trust);
         AddRow(form, host, "ConnectionCertificateHost");
+        var registeredName = new TextBox { Name = "RegisteredServerName", MaxLength = RegisteredServerStore.MaximumNameLength };
+        var registeredDescription = new TextBox { Name = "RegisteredServerDescription" };
+        if (registration != null)
+        {
+            AddSectionHeader(form, "RegisteredServerGroup");
+            AddRow(form, registeredName, "RegisteredServerNameLabel");
+            AddRow(form, registeredDescription, "RegisteredServerDescriptionLabel");
+        }
 
         // Connection Properties tab (DLG-001 §4, §5).
         var databasePrompt = new TextBlock { TextWrapping = TextWrapping.Wrap };
@@ -407,7 +431,7 @@ internal sealed class ConnectDialog : Window
             Children = { additionalPrompt, additionalParameters, additionalParametersError, additionalNote }
         };
 
-        var loginTab = CreateTab("LoginTab", "ConnectionTabLogin");
+        var loginTab = CreateTab("LoginTab", registration == null ? "ConnectionTabLogin" : "ConnectionTabGeneral");
         var propertiesTab = CreateTab("ConnectionPropertiesTab", "ConnectionTabProperties", propertiesPage);
         var alwaysEncryptedTab = CreateTab("AlwaysEncryptedTab", "ConnectionTabAlwaysEncrypted", alwaysEncryptedPage);
         var additionalParametersTab = CreateTab("AdditionalConnectionParametersTab",
@@ -434,8 +458,10 @@ internal sealed class ConnectDialog : Window
                 Close();
         };
         var help = CreateButton("Help", "ConnectionHelp");
-        help.Click += async (_, _) => await Launcher.LaunchUriAsync(HelpUri);
+        help.Click += async (_, _) => await Launcher.LaunchUriAsync(registration == null ? HelpUri : RegistrationHelpUri);
         var options = CreateButton("Options", "ConnectionOptions");
+        var test = CreateButton("TestRegistration", "RegisteredServerTest");
+        var save = CreateButton("SaveRegistration", "RegisteredServerSave");
         var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         var secondaryActions = new StackPanel
         {
@@ -465,6 +491,20 @@ internal sealed class ConnectDialog : Window
         };
         Grid.SetColumn(primaryActions, 1);
         footer.Children.Add(primaryActions);
+        if (registration != null)
+        {
+            // P2-004 §4: Test and Save replace Connect and Options; the footer reads Test, Save, Cancel, Help.
+            connect.IsDefault = false;
+            connect.IsVisible = false;
+            save.IsDefault = true;
+            save.Classes.Add("accent");
+            secondaryActions.Children.Clear();
+            primaryActions.Children.Clear();
+            primaryActions.Children.Add(test);
+            primaryActions.Children.Add(save);
+            primaryActions.Children.Add(cancel);
+            primaryActions.Children.Add(help);
+        }
 
         var deviceCode = new SelectableTextBlock
         {
@@ -523,12 +563,12 @@ internal sealed class ConnectDialog : Window
         }
 
         options.Click += (_, _) => SetOptionsExpanded(!optionsExpanded, persist: true);
-        if (settings?.Get(SettingsStore.ConnectDialogOptionsExpanded) == true)
+        if (registration != null || settings?.Get(SettingsStore.ConnectDialogOptionsExpanded) == true)
             SetOptionsExpanded(true, persist: false);
 
         AddHandler(KeyDownEvent, (_, e) =>
         {
-            if (e.Key == Key.O && e.KeyModifiers == KeyModifiers.Alt &&
+            if (e.Key == Key.O && e.KeyModifiers == KeyModifiers.Alt && registration == null &&
                 secondaryActions.IsVisible && options.IsEffectivelyEnabled)
             {
                 SetOptionsExpanded(!optionsExpanded, persist: true);
@@ -644,6 +684,8 @@ internal sealed class ConnectDialog : Window
                     || !string.IsNullOrWhiteSpace(login.Text)) &&
                 (mode is not (ConnectionAuthentication.EntraPassword or ConnectionAuthentication.EntraServicePrincipal)
                     || !string.IsNullOrEmpty(password.Text));
+            test.IsEnabled = connect.IsEnabled;
+            save.IsEnabled = connect.IsEnabled;
         }
 
         var loginInputs = new Dictionary<ConnectionAuthentication, string?>();
@@ -842,12 +884,40 @@ internal sealed class ConnectDialog : Window
         };
         password.TextChanged += (_, _) => UpdateConnect();
         ConnectionProfile? recalled = null;
+        // P2-004 §5: the registered server name follows the server name until it is edited.
+        var syncingName = false;
+        var nameEdited = false;
+        server.PropertyChanged += (_, args) =>
+        {
+            if (args.Property != TextBox.TextProperty || registration == null || nameEdited)
+                return;
+            syncingName = true;
+            registeredName.Text = server.Text?.Trim();
+            syncingName = false;
+        };
+        registeredName.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == TextBox.TextProperty && !syncingName)
+                nameEdited = !string.IsNullOrEmpty(registeredName.Text) &&
+                    !string.Equals(registeredName.Text.Trim(), server.Text?.Trim(), StringComparison.Ordinal);
+        };
         history?.Reload();
         if (initialProfile != null)
             Recall(initialProfile);
+        else if (registration != null)
+        {
+            // A new registration starts empty rather than from the most recent connection.
+        }
         else if ((settings?.Get(SettingsStore.AutoSelectMostRecentConnection) ?? SettingsStore.AutoSelectMostRecentConnection.DefaultValue) &&
             history?.Entries.FirstOrDefault() is { } latest)
             Recall(latest);
+
+        if (registration != null)
+        {
+            if (registration.Name.Length > 0)
+                registeredName.Text = registration.Name;
+            registeredDescription.Text = registration.Description;
+        }
 
         Closed += (_, _) =>
         {
@@ -1049,32 +1119,34 @@ internal sealed class ConnectDialog : Window
         }, RoutingStrategies.Tunnel);
 
         connect.Click += async (_, _) => await SubmitConnection(browse: false);
+        test.Click += async (_, _) => await SubmitConnection(browse: false, testOnly: true);
+        save.Click += async (_, _) => await SaveRegistration();
 
-        async Task SubmitConnection(bool browse)
+        bool ValidateForm(ConnectionAuthentication mode)
         {
-            if (attempt != null || !connect.IsEnabled || SelectedAuthentication() is not { } mode)
-                return;
-
             if (mode == ConnectionAuthentication.SqlLogin && string.IsNullOrWhiteSpace(login.Text))
             {
                 if (optionsExpanded)
                     optionsTabs.SelectedIndex = 0;
                 loginError.IsVisible = true;
                 login.Focus();
-                return;
+                return false;
             }
 
-            var additionalText = additionalParameters.Text?.Trim() ?? "";
-            if (SqlConnections.ValidateAdditionalParameters(additionalText) is { } additionalError)
+            if (SqlConnections.ValidateAdditionalParameters(additionalParameters.Text?.Trim() ?? "") is { } additionalError)
             {
                 SetOptionsExpanded(true, persist: false);
                 optionsTabs.SelectedItem = additionalParametersTab;
                 additionalParametersError.Text = additionalError;
                 additionalParametersError.IsVisible = true;
                 additionalParameters.Focus();
-                return;
+                return false;
             }
+            return true;
+        }
 
+        ConnectionProfile BuildProfile(ConnectionAuthentication mode, bool browse)
+        {
             var userName = LoginName(mode);
             var serverName = server.Text!.Trim();
             var databaseName = ConnectionProfile.NormalizeDatabase(connectToDatabase.Text, language["ConnectionDefaultValue"]);
@@ -1082,7 +1154,7 @@ internal sealed class ConnectDialog : Window
                 RememberTypedDatabase(databaseName);
             var defaults = recalled != null && string.Equals(recalled.Server, serverName, StringComparison.OrdinalIgnoreCase)
                 ? recalled : new ConnectionProfile(serverName, "");
-            var profile = defaults with
+            return defaults with
             {
                 Server = serverName,
                 Login = userName,
@@ -1102,8 +1174,54 @@ internal sealed class ConnectDialog : Window
                 AlwaysEncrypted = enableAlwaysEncrypted.IsChecked == true,
                 AttestationProtocol = attestationGrid.IsEnabled ? SelectedAttestation() : null,
                 AttestationUrl = attestationUrl.IsEnabled ? attestationUrl.Text?.Trim() ?? "" : "",
-                AdditionalParameters = additionalText
+                AdditionalParameters = additionalParameters.Text?.Trim() ?? ""
             };
+        }
+
+        // P2-004 §5 Save: stores the registration; the password goes to the keyring only with Remember password.
+        async Task SaveRegistration()
+        {
+            if (registration == null || attempt != null || !save.IsEnabled || SelectedAuthentication() is not { } mode ||
+                !ValidateForm(mode))
+                return;
+
+            var name = string.IsNullOrWhiteSpace(registeredName.Text) ? server.Text!.Trim() : registeredName.Text.Trim();
+            if (!registration.IsNameAvailable(name))
+            {
+                await new ErrorDialog(language[dialogTitleKey], Localizer.CoreText("RegisteredServersDuplicateName", name), [])
+                    .ShowDialog(this);
+                registeredName.Focus();
+                registeredName.SelectAll();
+                return;
+            }
+
+            var profile = BuildProfile(mode, browse: false);
+            if (mode == ConnectionAuthentication.Kerberos)
+                profile = profile with { Login = currentKerberosTicket?.HasValidTicket == true ? currentKerberosTicket.Principal ?? "" : "" };
+            if (passwordStore is not null && CurrentPasswordKey() is { } key && keyringAvailable == true)
+            {
+                keyringLookup?.Cancel();
+                var saved = await passwordStore.SaveAsync(key, remember.IsChecked == true ? password.Text ?? "" : null,
+                    language["ConnectionKeyringItem"]);
+                if (!IsVisible)
+                    return;
+                if (!saved && remember.IsChecked == true)
+                    await new ErrorDialog(language[dialogTitleKey], language["ConnectionKeyringWriteFailed"], []).ShowDialog(this);
+            }
+            Registration = new RegisteredServerDraft(name, registeredDescription.Text?.Trim() ?? "", profile);
+            Close(true);
+        }
+
+        async Task SubmitConnection(bool browse, bool testOnly = false)
+        {
+            if (attempt != null || !connect.IsEnabled || SelectedAuthentication() is not { } mode)
+                return;
+
+            if (!ValidateForm(mode))
+                return;
+
+            var serverName = server.Text!.Trim();
+            var profile = BuildProfile(mode, browse);
             if (browse && !await BrowseDatabaseDialog.ConfirmAsync(this, language, serverName))
                 return;
 
@@ -1138,7 +1256,7 @@ internal sealed class ConnectDialog : Window
                     }
                     profile = profile with { Login = status.Principal ?? "" };
                 }
-                var persistPassword = !browse && passwordStore is not null && submittedKey.HasValue &&
+                var persistPassword = !browse && !testOnly && passwordStore is not null && submittedKey.HasValue &&
                     await (keyringAvailability ??= passwordStore.IsAvailableAsync()).WaitAsync(cancellation.Token);
                 cancellation.Token.ThrowIfCancellationRequested();
                 connected = await TryOpen(profile, allowTrustPrompt: true, persistPassword);
@@ -1178,6 +1296,8 @@ internal sealed class ConnectDialog : Window
                 if (busy)
                 {
                     connect.IsEnabled = false;
+                    test.IsEnabled = false;
+                    save.IsEnabled = false;
                     return;
                 }
                 deviceCode.IsVisible = false;
@@ -1208,6 +1328,14 @@ internal sealed class ConnectDialog : Window
                         ShowDeviceCode, cancellation.Token);
                     if (!opened || cancellation.IsCancellationRequested || !IsVisible)
                         return false;
+                    if (testOnly)
+                    {
+                        // P2-004 §5 Test †: report success and keep the dialog open.
+                        SetBusy(false);
+                        focusAfterAttempt = server;
+                        await ShowTestSucceeded();
+                        return false;
+                    }
                     if (persistPassword && passwordStore is not null && submittedKey is { } key)
                     {
                         keyringLookup?.Cancel();
@@ -1330,6 +1458,36 @@ internal sealed class ConnectDialog : Window
                         deviceCode.IsVisible = true;
                     }
                 });
+        }
+
+        Task ShowTestSucceeded()
+        {
+            var ok = CreateButton("TestSucceededOk", "DialogOk");
+            ok.IsDefault = true;
+            ok.IsCancel = true;
+            ok.MinWidth = 80;
+            var message = new TextBlock { Name = "TestSucceededMessage", TextWrapping = TextWrapping.Wrap };
+            message.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "RegisteredServerTestSucceeded"));
+            var notice = new Window
+            {
+                Name = "RegisteredServerTestResult",
+                Width = 380,
+                SizeToContent = SizeToContent.Height,
+                CanResize = false,
+                CanMinimize = false,
+                CanMaximize = false,
+                ShowInTaskbar = false,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Content = new StackPanel
+                {
+                    Margin = new Thickness(16),
+                    Spacing = 12,
+                    Children = { message, new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, Children = { ok } } }
+                }
+            };
+            notice.Bind(TitleProperty, LocExtension.Bind(language, dialogTitleKey));
+            ok.Click += (_, _) => notice.Close();
+            return notice.ShowDialog(this);
         }
 
         Task<bool> ConfirmCertificateTrust(string serverName, string providerMessage)
