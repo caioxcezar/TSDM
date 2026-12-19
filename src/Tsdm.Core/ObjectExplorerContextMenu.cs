@@ -396,7 +396,7 @@ public static class ObjectExplorerContextMenuBuilder
     [
         ObjectExplorerContextMenuItem.Action("ObjectExplorerNewDatabase", "ObjectExplorerNewDatabase", "New Database...", "NewDatabase"),
         ObjectExplorerContextMenuItem.Separator(),
-        ObjectExplorerContextMenuItem.Action("ObjectExplorerRestoreDatabase", "ObjectExplorerRestoreDatabase", "Restore Database...", "RestoreDatabase", isEnabled: false),
+        ObjectExplorerContextMenuItem.Action("ObjectExplorerRestoreDatabase", "ObjectExplorerRestoreDatabase", "Restore Database...", "RestoreDatabase"),
         ObjectExplorerContextMenuItem.Action("ObjectExplorerRestoreFilesAndFilegroups", "ObjectExplorerRestoreFilesAndFilegroups", "Restore Files and Filegroups...", "RestoreFilesAndFilegroups", isEnabled: false),
         ObjectExplorerContextMenuItem.Separator(),
         BuildFilterSubmenu(node),
@@ -408,7 +408,7 @@ public static class ObjectExplorerContextMenuBuilder
     /// ---, Refresh. Reports ▸ hidden before P2-016.</summary>
     private static List<ObjectExplorerContextMenuItem> BuildSystemDatabasesFolderMenu() =>
     [
-        ObjectExplorerContextMenuItem.Action("ObjectExplorerRestoreDatabase", "ObjectExplorerRestoreDatabase", "Restore Database...", "RestoreDatabase", isEnabled: false),
+        ObjectExplorerContextMenuItem.Action("ObjectExplorerRestoreDatabase", "ObjectExplorerRestoreDatabase", "Restore Database...", "RestoreDatabase"),
         ObjectExplorerContextMenuItem.Action("ObjectExplorerRestoreFilesAndFilegroups", "ObjectExplorerRestoreFilesAndFilegroups", "Restore Files and Filegroups...", "RestoreFilesAndFilegroups", isEnabled: false),
         ObjectExplorerContextMenuItem.Separator(),
         ObjectExplorerContextMenuItem.Action("Refresh", "Refresh", "Refresh", "RefreshObjectExplorer")
@@ -487,11 +487,10 @@ public static class ObjectExplorerContextMenuBuilder
             "ObjectExplorerRestore",
             "Restore",
             [
-                ObjectExplorerContextMenuItem.Action("ObjectExplorerRestoreDatabaseSubitem", "ObjectExplorerRestoreDatabaseSubitem", "Database...", "RestoreDatabase", isEnabled: false),
+                ObjectExplorerContextMenuItem.Action("ObjectExplorerRestoreDatabaseSubitem", "ObjectExplorerRestoreDatabaseSubitem", "Database...", "RestoreDatabase"),
                 ObjectExplorerContextMenuItem.Action("ObjectExplorerRestoreFilesAndFilegroupsSubitem", "ObjectExplorerRestoreFilesAndFilegroupsSubitem", "Files and Filegroups...", "RestoreFilesAndFilegroups", isEnabled: false),
                 ObjectExplorerContextMenuItem.Action("ObjectExplorerRestoreTransactionLog", "ObjectExplorerRestoreTransactionLog", "Transaction Log...", "RestoreTransactionLog", isEnabled: false)
-            ],
-            isEnabled: false);
+            ]);
 
         return ObjectExplorerContextMenuItem.Submenu(
             "ObjectExplorerTasks",
