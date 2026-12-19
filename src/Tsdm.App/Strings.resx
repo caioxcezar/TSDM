@@ -14486,4 +14486,116 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>Snippets</value>
     <comment>Accessible name of the inline snippet picker list.</comment>
   </data>
+  <data name="ImportExportSpecifyTransfer" xml:space="preserve">
+    <value>Specify Table Copy or Query</value>
+    <comment>P2-010 §4 wizard page title.</comment>
+  </data>
+  <data name="ImportExportTransferInstruction" xml:space="preserve">
+    <value>Specify whether to copy one or more tables and views or the results of a query from the data source.</value>
+    <comment>Instruction on Specify Table Copy or Query.</comment>
+  </data>
+  <data name="ImportExportCopyTables" xml:space="preserve">
+    <value>Copy data from one or more tables or views</value>
+    <comment>P2-010 §4 Specify Table Copy or Query option.</comment>
+  </data>
+  <data name="ImportExportWriteQuery" xml:space="preserve">
+    <value>Write a query to specify the data to transfer</value>
+    <comment>P2-010 §4 Specify Table Copy or Query option.</comment>
+  </data>
+  <data name="ImportExportProvideQuery" xml:space="preserve">
+    <value>Provide a Source Query</value>
+    <comment>P2-010 §4 wizard page title.</comment>
+  </data>
+  <data name="ImportExportQueryInstruction" xml:space="preserve">
+    <value>Type the SQL statement that selects the data to copy from the source database.</value>
+    <comment>Instruction on Provide a Source Query.</comment>
+  </data>
+  <data name="ImportExportSqlStatement" xml:space="preserve">
+    <value>SQL statement:</value>
+    <comment>Label of the query box on Provide a Source Query.</comment>
+  </data>
+  <data name="ImportExportParse" xml:space="preserve">
+    <value>Parse</value>
+    <comment>Button that checks the source query on Provide a Source Query.</comment>
+  </data>
+  <data name="ImportExportParsing" xml:space="preserve">
+    <value>Parsing the statement...</value>
+    <comment>Status while Parse runs.</comment>
+  </data>
+  <data name="ImportExportParseValid" xml:space="preserve">
+    <value>This SQL statement is valid.</value>
+    <comment>Status after a successful Parse.</comment>
+  </data>
+  <data name="ImportExportParseFailed" xml:space="preserve">
+    <value>The statement could not be parsed: {0}</value>
+    <comment>Status when Parse fails. {0} is the engine's error message.</comment>
+  </data>
+  <data name="ImportExportParseNoResult" xml:space="preserve">
+    <value>The statement does not return a result set, so there is no data to transfer.</value>
+    <comment>Status when the parsed statement returns no columns.</comment>
+  </data>
+  <data name="ImportExportPickQuery" xml:space="preserve">
+    <value>Open SQL Query File</value>
+    <comment>Title of the file picker opened by Browse... on Provide a Source Query.</comment>
+  </data>
+  <data name="ImportExportSqlFilter" xml:space="preserve">
+    <value>SQL files</value>
+    <comment>File type filter name in the query file picker.</comment>
+  </data>
+  <data name="ImportExportQueryFileUnreadable" xml:space="preserve">
+    <value>The file could not be read: {0}</value>
+    <comment>Status when the chosen query file cannot be read. {0} is the error message.</comment>
+  </data>
+  <data name="ImportExportSelectTables" xml:space="preserve">
+    <value>Select Source Tables and Views</value>
+    <comment>P2-010 §4 wizard page title.</comment>
+  </data>
+  <data name="ImportExportTablesInstruction" xml:space="preserve">
+    <value>Choose one or more tables and views to copy.</value>
+    <comment>Instruction on Select Source Tables and Views.</comment>
+  </data>
+  <data name="ImportExportTablesLabel" xml:space="preserve">
+    <value>Tables and views:</value>
+    <comment>Label of the source list on Select Source Tables and Views.</comment>
+  </data>
+  <data name="ImportExportSourceColumn" xml:space="preserve">
+    <value>Source</value>
+    <comment>Column header on Select Source Tables and Views.</comment>
+  </data>
+  <data name="ImportExportDestinationColumn" xml:space="preserve">
+    <value>Destination</value>
+    <comment>Column header on Select Source Tables and Views.</comment>
+  </data>
+  <data name="ImportExportSourceSelectedField" xml:space="preserve">
+    <value>Copy {0}</value>
+    <comment>Accessible name of a source row check box. {0} is the source name.</comment>
+  </data>
+  <data name="ImportExportDestinationField" xml:space="preserve">
+    <value>Destination for {0}</value>
+    <comment>Accessible name of a destination drop-down. {0} is the source name.</comment>
+  </data>
+  <data name="ImportExportLoadingTables" xml:space="preserve">
+    <value>Loading tables and views...</value>
+    <comment>Status while Select Source Tables and Views reads the source and destination.</comment>
+  </data>
+  <data name="ImportExportTablesFailed" xml:space="preserve">
+    <value>The tables could not be read: {0}</value>
+    <comment>Status when the table lists cannot be read. {0} is the error message.</comment>
+  </data>
+  <data name="ImportExportNoTables" xml:space="preserve">
+    <value>The source database has no tables or views.</value>
+    <comment>Status when there is nothing to list.</comment>
+  </data>
+  <data name="ImportExportPreview" xml:space="preserve">
+    <value>Preview...</value>
+    <comment>Button that shows the first rows of the current source.</comment>
+  </data>
+  <data name="ImportExportPreviewTitle" xml:space="preserve">
+    <value>Preview Data</value>
+    <comment>Title of the preview window on Select Source Tables and Views.</comment>
+  </data>
+  <data name="ImportExportPreviewFailed" xml:space="preserve">
+    <value>The preview could not be read: {0}</value>
+    <comment>Status when Preview fails. {0} is the error message.</comment>
+  </data>
 </root>
