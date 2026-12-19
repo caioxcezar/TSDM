@@ -326,10 +326,10 @@ internal sealed class ActivityMonitorView : DockPanel
 internal sealed class ActivityMonitorChart : Control
 {
     public static readonly StyledProperty<IBrush?> StrokeProperty =
-        AvaloniaProperty.Register<ActivityMonitorChart, IBrush?>(nameof(Stroke), Brushes.SteelBlue);
+        AvaloniaProperty.Register<ActivityMonitorChart, IBrush?>(nameof(Stroke));
 
     public static readonly StyledProperty<IBrush?> GridProperty =
-        AvaloniaProperty.Register<ActivityMonitorChart, IBrush?>(nameof(Grid), Brushes.Gray);
+        AvaloniaProperty.Register<ActivityMonitorChart, IBrush?>(nameof(Grid));
 
     private IReadOnlyList<ActivityMonitorPoint> _points = [];
 
