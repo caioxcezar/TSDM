@@ -12,11 +12,24 @@ public sealed record ScriptBatch(string Text, int Start, int Length, int StartLi
     /// the run also keeps this batch from being sent.</summary>
     public IReadOnlyList<SqlCmdIssue> ScriptIssues { get; init; } = [];
 
+    /// <summary>SQLCMD commands that act when the run reaches this batch (P2-008 §7.3).</summary>
+    public IReadOnlyList<SqlCmdAction> SqlCmdActions { get; init; } = [];
+
+    /// <summary>State shared by the batches of one SQLCMD-mode run; null outside SQLCMD mode.</summary>
+    public SqlCmdRunState? SqlCmdRun { get; init; }
+
+    /// <summary>For each line of <see cref="Text"/>, the zero-based line of the split text it comes
+    /// from, when <c>:r</c> inserted lines; null when the batch's lines are the split text's own.</summary>
+    public IReadOnlyList<int>? SourceLines { get; init; }
+
     /// <summary>Translates a server line number (1-based, relative to the batch) to an editor
     /// line. <paramref name="firstLine"/> is the editor line on which the split text begins,
-    /// which is the selection's first line when a selection was run.</summary>
+    /// which is the selection's first line when a selection was run. Lines from a <c>:r</c> file
+    /// map to the line of its <c>:r</c>.</summary>
     public int EditorLine(int serverLine, int firstLine = 1) =>
-        serverLine <= 0 ? serverLine : serverLine + StartLine + firstLine - 1;
+        serverLine <= 0 ? serverLine
+        : SourceLines is { Count: > 0 } sources ? sources[Math.Min(serverLine - 1, sources.Count - 1)] + firstLine
+        : serverLine + StartLine + firstLine - 1;
 }
 
 /// <summary>Splits T-SQL scripts on batch separator lines (QE-003 §7 Batch splitting). The

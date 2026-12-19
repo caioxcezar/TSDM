@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Tsdm.Core.Tests;
 
-public class SqlCmdScriptTests
+public partial class SqlCmdScriptTests
 {
     private static string? NoEnvironment(string name) => null;
 
@@ -104,11 +104,11 @@ public class SqlCmdScriptTests
     [Fact]
     public void P2008_OtherCommands_WarnWithoutStopping()
     {
-        var batches = Split("SELECT 1\nGO\n:listvar\nGO\nSELECT 2\n!! ls");
+        var batches = Split("SELECT 1\nGO\n:listvar\nGO\nSELECT 2\n:perftrace x");
         Assert.Equal(2, batches.Count);
         var warning = Assert.Single(batches[1].ScriptIssues, issue => issue.Argument == ":listvar");
         Assert.False(warning.StopsRun);
-        Assert.Contains(batches[1].ScriptIssues, issue => issue.Argument == "!!");
+        Assert.Contains(batches[1].ScriptIssues, issue => issue.Argument == ":perftrace");
     }
 
     [Fact]
