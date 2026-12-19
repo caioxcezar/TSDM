@@ -156,6 +156,12 @@ public interface IObjectExplorerConnection : IAsyncDisposable
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Bringing databases online is not supported by this connection.");
 
+    /// <summary>Reads the history rows of the given Agent jobs for the Log File Viewer (P2-013 §4, §7.7).</summary>
+    Task<IReadOnlyList<AgentJobHistoryEntry>> LoadAgentJobHistoryAsync(
+        IReadOnlyList<string> jobNames,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Agent jobs are not supported by this connection.");
+
     /// <summary>Lists the steps of Agent job <paramref name="jobName"/> in step order (P2-013 §7.6).</summary>
     Task<IReadOnlyList<AgentJobStep>> LoadAgentJobStepsAsync(
         string jobName,

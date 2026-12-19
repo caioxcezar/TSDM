@@ -160,6 +160,18 @@ Document tab `Log File Viewer - <server>`:
 Columns †: Date, Step ID, Server, Job Name, Step Name, Notifications, Message, Duration, Sql
 Severity, Sql Message ID, Operator Emailed, Retries Attempted. Job runs are expandable to show
 their steps. Refresh and Filter are documented.
+TSDM reads `msdb.dbo.sysjobhistory` for the checked jobs. A run is its step 0 (job outcome) row with
+the step rows written since the job's previous outcome, newest run first. Steps written after the
+last outcome show as an `In progress` run. Runs start collapsed; ⊞/⊟ or +/− and →/← expand and
+collapse them, and steps list newest first. Step Name reads `(Job outcome)` on run rows. The Message
+cell shows the first line, and Selected row details shows the full text. Notifications reads
+`Notified: <operators>` from the emailed and paged operators. View History on a job checks only that
+job; on the Jobs folder it checks every job. A second View History reuses the server's tab and adds
+the job. Checking `Job History` checks every job. Filter... (`Filter Settings`) offers Start date,
+End date (whole day), Computer, Message contains (any row of the run) and Outcome (Failed,
+Succeeded, Retry, Canceled, In progress), plus `Clear Filter`. The summary reads
+`<No filter applied | Filter applied>. <n> runs.` Stop cancels a running read. Load Log, Export,
+Search..., Delete, the user filter and the SQL Server Agent error logs are not offered yet †.
 
 ### SQL Server Agent Properties (could)
 Pages (documented names and fields):

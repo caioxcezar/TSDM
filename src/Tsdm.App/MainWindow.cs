@@ -831,6 +831,9 @@ public sealed partial class MainWindow : Window
                 parameter => _ = OpenStandardReportAsync(parameter as string),
                 parameter => FindStandardReportTarget(parameter as string) != null);
             Commands.Global.Register("ActivityMonitor", () => _ = OpenActivityMonitorAsync(), () => GetTargetDocumentDock() != null);
+            // P2-013 §4, §6: View History on a job or the Jobs folder opens the Log File Viewer.
+            Commands.Global.Register(ObjectExplorerContextMenuBuilder.AgentJobHistoryCommandName, () => _ = OpenJobHistoryAsync(),
+                () => GetTargetDocumentDock() != null && JobHistoryTarget() is not null);
             Commands.Global.Register("DisconnectAllQueries", async () => await DisconnectAllQueriesAsync(),
                 HasDisconnectableQueryEditor);
             // SH-003 control 7: always asks for the connection; Cancel opens no editor †.
@@ -4649,6 +4652,56 @@ public sealed partial class MainWindow : Window
                 ? Explorer.Roots.Single(root => root.Connection is IActivityMonitorSource) : null;
 
         // P2-002 §7.1: Ctrl+Alt+A or server ▸ Activity Monitor opens a monitor tab on its own connection.
+        // The Jobs folder for View History: the selected Jobs folder, or the parent of the selected job.
+        ObjectExplorerNode? JobHistoryTarget() => Explorer.SelectedNode switch
+        {
+            { ServerRoot.Connection: null } => null,
+            { FolderKind: ObjectExplorerFolderKind.Jobs } folder => folder,
+            { } job when ObjectExplorerAgent.IsJob(job) => job.Parent,
+            _ => null
+        };
+
+        // P2-013 §4: one Log File Viewer tab per server, titled "Log File Viewer - <server>"; View History on a job
+        // checks that job, on the Jobs folder every job.
+        async Task OpenJobHistoryAsync()
+        {
+            var selectedNode = Explorer.SelectedNode;
+            if (JobHistoryTarget() is not { } folder || folder.ServerRoot.Connection is not { } connection)
+                return;
+            if (!folder.HasCompletedLoad)
+                await Explorer.ExpandNodeAsync(folder);
+            var jobs = folder.Children.Where(ObjectExplorerAgent.IsJob).Select(job => job.ObjectName!).ToList();
+            var job = selectedNode is { ObjectName: { } name } && ObjectExplorerAgent.IsJob(selectedNode) ? name : null;
+            var serverRoot = folder.ServerRoot;
+            if (factory.GetOpenDocuments(layout).FirstOrDefault(doc =>
+                    doc.Content is LogFileViewerView open && open.ServerRoot == serverRoot) is { } existing)
+            {
+                ActivateDocumentWindow(existing);
+                var open = (LogFileViewerView)existing.Content!;
+                if (job is null)
+                {
+                    open.SetJobs(jobs, null);
+                    await open.RefreshAsync();
+                }
+                else
+                {
+                    await open.ShowJobAsync(job);
+                }
+                return;
+            }
+
+            var serverName = !string.IsNullOrWhiteSpace(connection.Facts.Server) ? connection.Facts.Server : serverRoot.BaseText;
+            var view = new LogFileViewerView(language, serverRoot, (names, token) => connection.LoadAgentJobHistoryAsync(names, token));
+            view.SetJobs(jobs, job is null ? null : [job]);
+            InsertNewDocument(new Document
+            {
+                Id = FormattableString.Invariant($"log-file-viewer-{++activityMonitorNumber}"),
+                Title = language.Format("JobHistoryTabTitle", serverName),
+                Content = view
+            });
+            await view.RefreshAsync();
+        }
+
         async Task OpenActivityMonitorAsync()
         {
             if (GetTargetDocumentDock() == null)
