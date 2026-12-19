@@ -2942,7 +2942,8 @@ public sealed partial class MainWindow : Window
             }
 
             if (source?.FindAncestorOfType<SqlEditor>() is { } completionEditor &&
-                completionEditor.TryHandleCompletionKeyDown(e))
+                (completionEditor.TryHandleCompletionKeyDown(e) ||
+                 (!KeyEngine.IsWaitingForChord && completionEditor.TryHandleSnippetKeyDown(e))))
             {
                 CancelPendingChord();
                 return true;

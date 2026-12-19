@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CodeSnippets xmlns="http://schemas.microsoft.com/VisualStudio/2005/CodeSnippet">
+  <CodeSnippet Format="1.0.0">
+    <Header>
+      <Title>Drop a Column</Title>
+      <Shortcut></Shortcut>
+      <Description>Drops a column from a table.</Description>
+      <Author>TSDM</Author>
+      <SnippetTypes>
+        <SnippetType>Expansion</SnippetType>
+      </SnippetTypes>
+    </Header>
+    <Snippet>
+      <Declarations>
+        <Literal>
+          <ID>TableName</ID>
+          <ToolTip>Table to change</ToolTip>
+          <Default>dbo.TableName</Default>
+        </Literal>
+        <Literal>
+          <ID>ColumnName</ID>
+          <ToolTip>Column to drop</ToolTip>
+          <Default>ColumnName</Default>
+        </Literal>
+      </Declarations>
+      <Code Language="SQL"><![CDATA[ALTER TABLE $TableName$
+	DROP COLUMN $ColumnName$;$end$
+]]></Code>
+    </Snippet>
+  </CodeSnippet>
+</CodeSnippets>

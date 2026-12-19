@@ -14477,5 +14477,13 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
   <data name="BackupContentsTypeDifferentialPartial" xml:space="preserve">
     <value>Differential Partial</value>
     <comment>Contents backup set type for a differential partial backup.</comment>
+    </data>
+  <data name="SnippetPickerPrompt" xml:space="preserve">
+    <value>Insert Snippet:</value>
+    <comment>P2-007 inline snippet picker prompt, followed by the folder breadcrumb and the typed filter.</comment>
+  </data>
+  <data name="SnippetPickerName" xml:space="preserve">
+    <value>Snippets</value>
+    <comment>Accessible name of the inline snippet picker list.</comment>
   </data>
 </root>

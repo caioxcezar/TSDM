@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CodeSnippets xmlns="http://schemas.microsoft.com/VisualStudio/2005/CodeSnippet">
+  <CodeSnippet Format="1.0.0">
+    <Header>
+      <Title>Drop DML Trigger</Title>
+      <Shortcut></Shortcut>
+      <Description>Drops a DML trigger if it exists.</Description>
+      <Author>TSDM</Author>
+      <SnippetTypes>
+        <SnippetType>Expansion</SnippetType>
+      </SnippetTypes>
+    </Header>
+    <Snippet>
+      <Declarations>
+        <Literal>
+          <ID>SchemaName</ID>
+          <ToolTip>Schema that owns the trigger</ToolTip>
+          <Default>dbo</Default>
+        </Literal>
+        <Literal>
+          <ID>TriggerName</ID>
+          <ToolTip>Name of the trigger</ToolTip>
+          <Default>trg_TableName_Change</Default>
+        </Literal>
+      </Declarations>
+      <Code Language="SQL"><![CDATA[DROP TRIGGER IF EXISTS $SchemaName$.$TriggerName$;$end$
+]]></Code>
+    </Snippet>
+  </CodeSnippet>
+</CodeSnippets>

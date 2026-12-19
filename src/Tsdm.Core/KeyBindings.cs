@@ -850,6 +850,7 @@ public static class DefaultKeyBindings
         Bind("Uppercase", "Ctrl+Shift+U", KeyBindingScopes.TextEditor);
         Bind("Lowercase", "Ctrl+Shift+L", KeyBindingScopes.TextEditor);
         Bind("FormatSql", "Ctrl+K, Ctrl+Q", KeyBindingScopes.TextEditor);
+        Bind("InsertSnippet", "Ctrl+K, Ctrl+X", KeyBindingScopes.TextEditor);
         Bind("TransposeLine", "Shift+Alt+T", KeyBindingScopes.TextEditor);
         Bind("DeleteWhitespace", "Ctrl+K, Ctrl+\\", KeyBindingScopes.TextEditor);
         Bind("MoveLinesUp", "Alt+Up", KeyBindingScopes.TextEditor);

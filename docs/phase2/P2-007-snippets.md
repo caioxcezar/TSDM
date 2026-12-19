@@ -23,7 +23,9 @@ Insert Snippet: Table > |
 First level lists folders (Function, Index, Login, Role, Schema, Stored Procedure, Synonym,
 Table, Trigger, User, User Defined Data Type, User Defined Table Type, User Defined Type, View,
 My Code Snippets †); selecting a folder drills in (breadcrumb `Folder >`); selecting a snippet
-inserts it.
+inserts it. Folders with no snippet of the requested kind are hidden, except My Code Snippets,
+which is always listed. The filter matches anywhere in a name, case-insensitively, and selects the
+first name that starts with it.
 
 **Code Snippets Manager** (Tools menu, Ctrl+K, Ctrl+B):
 ```
@@ -63,7 +65,9 @@ Editor context menu and Edit ▸ IntelliSense: `Insert Snippet...` (Ctrl+K, Ctrl
    Description, Author, SnippetTypes (Expansion / SurroundsWith), Declarations (Literal: ID,
    ToolTip, Default) and a Code element with `$ID$` markers, `$selected$` and `$end$`. TSDM
    reads that format (language `SQL`) so users can bring their own files, and ships original
-   snippet content.
+   snippet content. In an expansion, `$selected$` inserts nothing. A literal declared
+   `Editable="false"` inserts its default as plain text. Markers that name no declared literal stay as
+   text, and a doubled delimiter (`$$`) inserts one delimiter.
 4. Invalid snippet files are skipped on import with a message naming the file and reason.
 5. Snippets work with or without a connection and in SQLCMD mode.
 6. Insertion is one undo step.

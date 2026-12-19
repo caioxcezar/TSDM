@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CodeSnippets xmlns="http://schemas.microsoft.com/VisualStudio/2005/CodeSnippet">
+  <CodeSnippet Format="1.0.0">
+    <Header>
+      <Title>Create View</Title>
+      <Shortcut></Shortcut>
+      <Description>Creates a view.</Description>
+      <Author>TSDM</Author>
+      <SnippetTypes>
+        <SnippetType>Expansion</SnippetType>
+      </SnippetTypes>
+    </Header>
+    <Snippet>
+      <Declarations>
+        <Literal>
+          <ID>SchemaName</ID>
+          <ToolTip>Schema that owns the view</ToolTip>
+          <Default>dbo</Default>
+        </Literal>
+        <Literal>
+          <ID>ViewName</ID>
+          <ToolTip>Name of the view</ToolTip>
+          <Default>ViewName</Default>
+        </Literal>
+        <Literal>
+          <ID>SourceTable</ID>
+          <ToolTip>Table the view reads</ToolTip>
+          <Default>dbo.TableName</Default>
+        </Literal>
+      </Declarations>
+      <Code Language="SQL"><![CDATA[CREATE VIEW $SchemaName$.$ViewName$
+AS
+SELECT *
+FROM $SourceTable$;$end$
+]]></Code>
+    </Snippet>
+  </CodeSnippet>
+</CodeSnippets>

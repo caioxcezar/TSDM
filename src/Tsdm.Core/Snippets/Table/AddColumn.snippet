@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CodeSnippets xmlns="http://schemas.microsoft.com/VisualStudio/2005/CodeSnippet">
+  <CodeSnippet Format="1.0.0">
+    <Header>
+      <Title>Add a Column</Title>
+      <Shortcut></Shortcut>
+      <Description>Adds a nullable column to a table.</Description>
+      <Author>TSDM</Author>
+      <SnippetTypes>
+        <SnippetType>Expansion</SnippetType>
+      </SnippetTypes>
+    </Header>
+    <Snippet>
+      <Declarations>
+        <Literal>
+          <ID>TableName</ID>
+          <ToolTip>Table to change</ToolTip>
+          <Default>dbo.TableName</Default>
+        </Literal>
+        <Literal>
+          <ID>ColumnName</ID>
+          <ToolTip>Name of the new column</ToolTip>
+          <Default>ColumnName</Default>
+        </Literal>
+        <Literal>
+          <ID>ColumnType</ID>
+          <ToolTip>Data type of the new column</ToolTip>
+          <Default>int</Default>
+        </Literal>
+      </Declarations>
+      <Code Language="SQL"><![CDATA[ALTER TABLE $TableName$
+	ADD $ColumnName$ $ColumnType$ NULL;$end$
+]]></Code>
+    </Snippet>
+  </CodeSnippet>
+</CodeSnippets>

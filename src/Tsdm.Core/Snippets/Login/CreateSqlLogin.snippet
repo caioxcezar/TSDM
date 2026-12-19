@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CodeSnippets xmlns="http://schemas.microsoft.com/VisualStudio/2005/CodeSnippet">
+  <CodeSnippet Format="1.0.0">
+    <Header>
+      <Title>Create SQL Login</Title>
+      <Shortcut></Shortcut>
+      <Description>Creates a login that uses SQL Server authentication.</Description>
+      <Author>TSDM</Author>
+      <SnippetTypes>
+        <SnippetType>Expansion</SnippetType>
+      </SnippetTypes>
+    </Header>
+    <Snippet>
+      <Declarations>
+        <Literal>
+          <ID>LoginName</ID>
+          <ToolTip>Name of the login</ToolTip>
+          <Default>LoginName</Default>
+        </Literal>
+        <Literal>
+          <ID>Password</ID>
+          <ToolTip>Initial password</ToolTip>
+          <Default>ChangeMe!123</Default>
+        </Literal>
+        <Literal>
+          <ID>DefaultDatabase</ID>
+          <ToolTip>Default database</ToolTip>
+          <Default>master</Default>
+        </Literal>
+      </Declarations>
+      <Code Language="SQL"><![CDATA[CREATE LOGIN [$LoginName$]
+WITH PASSWORD = N'$Password$',
+	DEFAULT_DATABASE = [$DefaultDatabase$],
+	CHECK_POLICY = ON;$end$
+]]></Code>
+    </Snippet>
+  </CodeSnippet>
+</CodeSnippets>
