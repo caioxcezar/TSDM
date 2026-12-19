@@ -41,7 +41,7 @@ Parameters. `Test` and `Save` replace `Connect` and `Options` (documented).
 | Control | Behavior |
 | --- | --- |
 | Tree | Root `Local Server Groups`; groups nest; servers are leaves showing the registered name (tooltip: real server name + description). |
-| Registered server name | Defaults to the Server name; can be a friendly name (documented). |
+| Registered server name | Defaults to the Server name; can be a friendly name (documented). Unique among the servers of its group, and group names among sibling groups (case-insensitive) †. |
 | Test | Attempts the connection and reports "Connection test was successful." † or the error. |
 | Save | Stores the registration (password only if Remember password; keyring). |
 

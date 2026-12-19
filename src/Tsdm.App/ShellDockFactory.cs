@@ -46,6 +46,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
     internal const string ErrorListId = "ErrorList";
     internal const string PropertiesId = "Properties";
     internal const string TemplateBrowserId = "TemplateBrowser";
+    internal const string RegisteredServersId = "Registered Servers";
     private readonly Localizer _language;
     private readonly CommandRegistry _commands;
     private readonly ObjectExplorerModel _explorer;
@@ -236,6 +237,80 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
             if (_templateBrowserView != null)
                 _templateBrowserView.Host = value;
         }
+    }
+
+    /// <summary>Supplies the Registered Servers store (P2-004 §7.8); set by the shell.</summary>
+    internal Func<RegisteredServerStore>? RegisteredServerStore { get; set; }
+
+    internal RegisteredServersView? RegisteredServersView { get; private set; }
+
+    /// <summary>Carries out the actions chosen in Registered Servers (P2-004 §6, §7).</summary>
+    internal IRegisteredServersHost? RegisteredServersHost
+    {
+        get => _registeredServersHost;
+        set
+        {
+            _registeredServersHost = value;
+            if (RegisteredServersView != null)
+                RegisteredServersView.Host = value;
+        }
+    }
+
+    private IRegisteredServersHost? _registeredServersHost;
+
+    /// <summary>Shows Registered Servers tabbed with Object Explorer on first use (P2-004 §4, Ctrl+Alt+G).</summary>
+    internal RegisteredServersView? ShowRegisteredServers(IRootDock root)
+    {
+        var tool = FindTool(root, RegisteredServersId);
+        if (tool == null)
+        {
+            tool = new Tool { Id = RegisteredServersId };
+            if (FindTool(root, ExplorerId) is { Owner: IToolDock explorerPane } && FindRoot(explorerPane) == root)
+            {
+                BindRegisteredServers(tool);
+                AddDockable(explorerPane, tool);
+            }
+            else
+            {
+                if (FindDockable(root, d => d.Id == "documents") is not IDocumentDock documents)
+                    return null;
+                var pane = CreateToolDock();
+                pane.Id = "registered-servers-dock";
+                pane.Alignment = Alignment.Left;
+                SplitToDock(documents, pane, DockOperation.Left);
+                pane.Proportion = DefaultExplorerWidth / DefaultWindowWidth;
+                documents.Proportion = 1 - pane.Proportion;
+                BindRegisteredServers(tool);
+                AddDockable(pane, tool);
+            }
+        }
+        else if (tool.Content is not global::Tsdm.App.RegisteredServersView)
+        {
+            BindRegisteredServers(tool);
+        }
+        if (tool.DockingState.HasFlag(DockingWindowState.Hidden))
+        {
+            RestoreDockable(tool);
+            if (_hiddenAutoHide.Remove(tool))
+                PinDockable(tool);
+        }
+        if (IsDockablePinned(tool))
+            PreviewPinnedDockable(tool);
+        SetActiveDockable(tool);
+        if (FindRoot(tool)?.Window is { Host: null } window)
+            window.Present(window.IsModal);
+        ActivateWindow(tool);
+        if (RegisteredServersView is { } view)
+            FocusToolContent(view.Tree, view.FocusTree);
+        return RegisteredServersView;
+    }
+
+    private void BindRegisteredServers(Tool tool)
+    {
+        if (RegisteredServersView == null && RegisteredServerStore?.Invoke() is { } store)
+            RegisteredServersView = new RegisteredServersView(_language, store) { Host = _registeredServersHost };
+        BindTitle(tool, "RegisteredServers");
+        tool.Content = RegisteredServersView;
     }
 
     internal Func<ObjectExplorerNode, ScriptAsRequest, ScriptAsAction, ScriptAsTarget, Task>? ScriptRequested
@@ -1832,6 +1907,8 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
             oldProperties.Content = null;
         if (FindTool(current, TemplateBrowserId) is { } oldTemplates)
             oldTemplates.Content = null;
+        if (FindTool(current, RegisteredServersId) is { } oldRegisteredServers)
+            oldRegisteredServers.Content = null;
         foreach (var document in openDocuments)
         {
             if (document.Owner is IDock owner)
@@ -1988,6 +2065,8 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
             BindProperties(properties);
         if (FindTool(root, TemplateBrowserId) is Tool templates)
             BindTemplateBrowser(templates);
+        if (FindTool(root, RegisteredServersId) is Tool registeredServers)
+            BindRegisteredServers(registeredServers);
         if (FindDockable(root, d => d.Id == "documents") is DocumentDock documents)
             documents.EmptyContent = string.Empty;
         InitLayout(root);

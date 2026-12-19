@@ -13664,5 +13664,142 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
   <data name="ActivityMonitorOutputChannel" xml:space="preserve">
     <value>Activity Monitor</value>
     <comment>Output window channel name (P2-002 §7.3).</comment>
+    </data>
+  <data name="RegisteredServerNewTitle" xml:space="preserve">
+    <value>New Server Registration</value>
+    <comment>Registered Servers registration dialog title (P2-004 §4).</comment>
+  </data>
+  <data name="RegisteredServerEditTitle" xml:space="preserve">
+    <value>Edit Server Registration Properties</value>
+    <comment>Registered Servers dialog title when editing a registration (Properties...).</comment>
+  </data>
+  <data name="RegisteredServerGroup" xml:space="preserve">
+    <value>Registered server</value>
+    <comment>Section heading at the bottom of the registration dialog General tab.</comment>
+  </data>
+  <data name="RegisteredServerNameLabel" xml:space="preserve">
+    <value>Registered server name:</value>
+    <comment>Registration dialog field label; the friendly name shown in the tree.</comment>
+  </data>
+  <data name="RegisteredServerDescriptionLabel" xml:space="preserve">
+    <value>Registered server description:</value>
+    <comment>Registration dialog field label.</comment>
+  </data>
+  <data name="ConnectionTabGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>Registration dialog tab that holds the login fields.</comment>
+  </data>
+  <data name="RegisteredServerTest" xml:space="preserve">
+    <value>Test</value>
+    <comment>Registration dialog button that tries the connection.</comment>
+  </data>
+  <data name="RegisteredServerSave" xml:space="preserve">
+    <value>Save</value>
+    <comment>Registration dialog button that stores the registration.</comment>
+  </data>
+  <data name="RegisteredServerTestSucceeded" xml:space="preserve">
+    <value>Connection test was successful.</value>
+    <comment>Message after a successful Test in the registration dialog.</comment>
+  </data>
+  <data name="RegisteredServersDatabaseEngine" xml:space="preserve">
+    <value>Database Engine</value>
+    <comment>Top node of the Registered Servers tree.</comment>
+  </data>
+  <data name="RegisteredServersLocalGroups" xml:space="preserve">
+    <value>Local Server Groups</value>
+    <comment>Root group node of the Registered Servers tree.</comment>
+  </data>
+  <data name="RegisteredServerToolTip" xml:space="preserve">
+    <value>{0}
+{1}</value>
+    <comment>Registered server tooltip. {0} is the real server name and {1} is the description.</comment>
+  </data>
+  <data name="RegisteredServerNewRegistration" xml:space="preserve">
+    <value>New Server Registration...</value>
+    <comment>Registered Servers group context menu item.</comment>
+  </data>
+  <data name="RegisteredServerNewGroup" xml:space="preserve">
+    <value>New Server Group...</value>
+    <comment>Registered Servers group context menu item.</comment>
+  </data>
+  <data name="RegisteredServerNewQuery" xml:space="preserve">
+    <value>New Query</value>
+    <comment>Registered Servers context menu item that opens a connected query editor.</comment>
+  </data>
+  <data name="RegisteredServerObjectExplorer" xml:space="preserve">
+    <value>Object Explorer</value>
+    <comment>Registered Servers context menu item that connects Object Explorer.</comment>
+  </data>
+  <data name="RegisteredServerTasks" xml:space="preserve">
+    <value>Tasks</value>
+    <comment>Registered Servers context submenu.</comment>
+  </data>
+  <data name="RegisteredServerMoveTo" xml:space="preserve">
+    <value>Move To...</value>
+    <comment>Registered Servers Tasks submenu item.</comment>
+  </data>
+  <data name="RegisteredServerImport" xml:space="preserve">
+    <value>Import...</value>
+    <comment>Registered Servers Tasks submenu item.</comment>
+  </data>
+  <data name="RegisteredServerExport" xml:space="preserve">
+    <value>Export...</value>
+    <comment>Registered Servers Tasks submenu item.</comment>
+  </data>
+  <data name="RegisteredServerDelete" xml:space="preserve">
+    <value>Delete</value>
+    <comment>Registered Servers context menu item.</comment>
+  </data>
+  <data name="RegisteredServerRename" xml:space="preserve">
+    <value>Rename</value>
+    <comment>Registered Servers context menu item.</comment>
+  </data>
+  <data name="RegisteredServerProperties" xml:space="preserve">
+    <value>Properties...</value>
+    <comment>Registered Servers context menu item that edits the registration or group.</comment>
+  </data>
+  <data name="RegisteredServerDeleteTitle" xml:space="preserve">
+    <value>Confirm Deletion</value>
+    <comment>Registered Servers delete confirmation title.</comment>
+  </data>
+  <data name="RegisteredServerDeleteServerConfirm" xml:space="preserve">
+    <value>Are you sure you want to delete the registered server '{0}'?</value>
+    <comment>Delete confirmation. {0} is the registered server name.</comment>
+  </data>
+  <data name="RegisteredServerDeleteGroupConfirm" xml:space="preserve">
+    <value>Are you sure you want to delete the server group '{0}' and all of its contents?</value>
+    <comment>Delete confirmation. {0} is the group name.</comment>
+  </data>
+  <data name="RegisteredServerRenameTitle" xml:space="preserve">
+    <value>Rename</value>
+    <comment>Registered Servers rename dialog title.</comment>
+  </data>
+  <data name="RegisteredServerRenamePrompt" xml:space="preserve">
+    <value>New name:</value>
+    <comment>Registered Servers rename dialog prompt.</comment>
+  </data>
+  <data name="RegisteredServerMoveTitle" xml:space="preserve">
+    <value>Move Server Registration</value>
+    <comment>Move To... dialog title.</comment>
+  </data>
+  <data name="RegisteredServerMovePrompt" xml:space="preserve">
+    <value>Select the new location:</value>
+    <comment>Move To... dialog prompt above the group tree.</comment>
+  </data>
+  <data name="ServerGroupNewTitle" xml:space="preserve">
+    <value>New Server Group Properties</value>
+    <comment>New Server Group dialog title (P2-004 §4).</comment>
+  </data>
+  <data name="ServerGroupEditTitle" xml:space="preserve">
+    <value>Edit Server Group Properties</value>
+    <comment>Server group Properties dialog title.</comment>
+  </data>
+  <data name="ServerGroupName" xml:space="preserve">
+    <value>Group name:</value>
+    <comment>Server group dialog field label.</comment>
+  </data>
+  <data name="ServerGroupDescription" xml:space="preserve">
+    <value>Group description:</value>
+    <comment>Server group dialog field label.</comment>
   </data>
 </root>

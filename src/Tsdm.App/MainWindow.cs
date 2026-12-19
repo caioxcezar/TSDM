@@ -134,6 +134,29 @@ public sealed partial class MainWindow : Window
     /// <summary>Opens a project file, connecting a query with the given profile (P2-005 §7.3).</summary>
     internal Func<string, ConnectionProfile?, Task>? OpenProjectFile { get; private set; }
 
+    /// <summary>Registered Servers storage (P2-004 §7.8); replaceable in tests.</summary>
+    internal RegisteredServerStore RegisteredServers
+    {
+        get => _registeredServers ??= new RegisteredServerStore(_registeredServersPaths!,
+            message => Console.Error.WriteLine(message));
+        set => _registeredServers = value;
+    }
+
+    private RegisteredServerStore? _registeredServers;
+    private AppPaths? _registeredServersPaths;
+
+    /// <summary>Registered Servers actions (P2-004).</summary>
+    internal RegisteredServerCommands? RegisteredServerActions { get; private set; }
+
+    /// <summary>Opens a connected query editor for a registered server (P2-004 §6).</summary>
+    internal Func<ConnectionProfile, Task>? OpenRegisteredQuery { get; private set; }
+
+    /// <summary>Connects Object Explorer to a registered server (P2-004 §6).</summary>
+    internal Func<ConnectionProfile, Task>? ConnectRegisteredExplorer { get; private set; }
+
+    /// <summary>Creates the New Server Registration / Edit Server Registration Properties dialog (P2-004 §4).</summary>
+    internal Func<ConnectionProfile?, ConnectDialogRegistration, ConnectDialog> CreateRegistrationDialog { get; private set; } = null!;
+
     /// <summary>Shows DLG-001 and returns the profile that connected, for a project's Connections folder.</summary>
     internal Func<Task<ConnectionProfile?>>? DefineConnection { get; set; }
 
@@ -325,9 +348,12 @@ public sealed partial class MainWindow : Window
         var navigator = new DocumentNavigator(language);
         var databaseSelector = new AvailableDatabasesSelector(language);
         var shortcutUsesControl = false;
+        var configDirectory = Path.GetDirectoryName(optionsSettings.FilePath)!;
+        _registeredServersPaths = new AppPaths(configDirectory, configDirectory, configDirectory, configDirectory);
         var factory = new ShellDockFactory(language, Commands, Explorer, Bookmarks, OutputLog, KeyMap, HandleShortcutKeyDown)
         {
-            Settings = optionsSettings
+            Settings = optionsSettings,
+            RegisteredServerStore = () => RegisteredServers
         };
         var layout = factory.CreateLayout();
         try
@@ -391,6 +417,8 @@ public sealed partial class MainWindow : Window
         solutionCommands.Register(Commands.Global);
         solutionCommands.Workspace.Changed += (_, _) => Commands.Refresh();
         Solutions = solutionCommands;
+        RegisteredServerActions = new RegisteredServerCommands(this, factory, () => layout, language);
+        RegisteredServerActions.Register(Commands.Global);
         Commands.Global.Register("Output", () => factory.ShowOutput(layout));
         IReadOnlyList<ErrorListEntry> errorEntries = [];
         Commands.Global.Register("ErrorList", () => factory.ShowErrorList(layout)?.SetEntries(errorEntries));
@@ -4984,10 +5012,8 @@ public sealed partial class MainWindow : Window
             }
         }
 
-        async Task<bool> ShowConnectDialog(ConnectionProfile? initialProfile = null)
-        {
-            IServerSession? pending = null;
-            var open = OpenExplorerSession ?? (OpenExplorerSessionHandler)(async (candidate, secret, deviceCode, token) =>
+        OpenExplorerSessionHandler CreateExplorerOpener() =>
+            OpenExplorerSession ?? (OpenExplorerSessionHandler)(async (candidate, secret, deviceCode, token) =>
                 await ObjectExplorerSession.OpenAsync(
                     candidate,
                     Opener(candidate, secret, deviceCode, pooled: true),
@@ -4995,6 +5021,20 @@ public sealed partial class MainWindow : Window
                     token,
                     ScriptingOpener(candidate, secret, deviceCode),
                     OutputLog));
+
+        async Task AttachExplorerSession(IServerSession session)
+        {
+            var (_, added) = Explorer.ConnectServer(session, key => language[key], language["ObjectExplorerServerNode"]);
+            if (!added)
+                await DisposeQuietlyAsync(session);
+            factory.ShowObjectExplorer(layout);
+            Commands.Refresh();
+        }
+
+        async Task<bool> ShowConnectDialog(ConnectionProfile? initialProfile = null)
+        {
+            IServerSession? pending = null;
+            var open = CreateExplorerOpener();
             var connected = await CreateConnectDialog(async (profile, password, showDeviceCode, token) =>
             {
                 if (pending is not null)
@@ -5020,11 +5060,7 @@ public sealed partial class MainWindow : Window
                 return false;
             }
 
-            var (_, added) = Explorer.ConnectServer(pending, key => language[key], language["ObjectExplorerServerNode"]);
-            if (!added)
-                await DisposeQuietlyAsync(pending);
-            factory.ShowObjectExplorer(layout);
-            Commands.Refresh();
+            await AttachExplorerSession(pending);
             return true;
         }
 
@@ -5055,26 +5091,30 @@ public sealed partial class MainWindow : Window
                     await QuerySession.OpenAsync(profile.Server, Opener(profile, password, showDeviceCode), token, profile,
                         ScriptingOpener(profile, password, showDeviceCode)));
 
+        // The remembered password, an empty one for methods without a password, or null when none is remembered.
+        async Task<string?> ReadRememberedPasswordAsync(ConnectionProfile profile)
+        {
+            if (profile.Authentication is not (ConnectionAuthentication.SqlLogin or ConnectionAuthentication.EntraPassword
+                or ConnectionAuthentication.EntraServicePrincipal))
+                return string.Empty;
+            try
+            {
+                return await PasswordStore.ReadAsync(
+                    ConnectionPasswordKey.Create(profile.Server, profile.Authentication, profile.Login), CancellationToken.None);
+            }
+            catch (Exception error) when (error is InvalidOperationException or DllNotFoundException or EntryPointNotFoundException)
+            {
+                return null;
+            }
+        }
+
         // P2-005 §7.3: a project query connects with its associated connection. A remembered password
         // (or a method without one) connects directly; otherwise DLG-001 opens pre-filled to ask for it.
         async Task<IQuerySession?> ConnectAssociatedAsync(ConnectionProfile profile)
         {
             if (profile.Authentication != ConnectionAuthentication.EntraMfa)
             {
-                string? password = string.Empty;
-                if (profile.Authentication is ConnectionAuthentication.SqlLogin or ConnectionAuthentication.EntraPassword
-                    or ConnectionAuthentication.EntraServicePrincipal)
-                {
-                    try
-                    {
-                        password = await PasswordStore.ReadAsync(
-                            ConnectionPasswordKey.Create(profile.Server, profile.Authentication, profile.Login), CancellationToken.None);
-                    }
-                    catch (Exception error) when (error is InvalidOperationException or DllNotFoundException or EntryPointNotFoundException)
-                    {
-                        password = null;
-                    }
-                }
+                var password = await ReadRememberedPasswordAsync(profile);
                 if (password != null)
                 {
                     try
@@ -5101,6 +5141,46 @@ public sealed partial class MainWindow : Window
             }
             await OpenStorageFilesAsync([file], mode, connect);
         }
+
+        // P2-004 §6, AC 3: New Query on a registered server connects with the remembered password and opens
+        // the editor without DLG-001; without one, DLG-001 opens pre-filled to ask for it.
+        OpenRegisteredQuery = async profile =>
+        {
+            if (await ConnectAssociatedAsync(profile) is { } session)
+                OpenQuery(session);
+        };
+        // P2-004 §6: Object Explorer on a registered server connects it the same way.
+        ConnectRegisteredExplorer = async profile =>
+        {
+            if (profile.Authentication != ConnectionAuthentication.EntraMfa &&
+                await ReadRememberedPasswordAsync(profile) is { } password)
+            {
+                try
+                {
+                    await AttachExplorerSession(await CreateExplorerOpener()(profile, password, _ => Task.CompletedTask,
+                        CancellationToken.None));
+                    return;
+                }
+                catch (Exception error) when (error is DbException or CertificateValidationException or EntraSignInException
+                    or KerberosAuthenticationException or InvalidOperationException or IOException or ArgumentException)
+                {
+                    // Fall back to the Connect dialog, which shows the error and asks again.
+                }
+            }
+            await ShowConnectDialog(profile);
+        };
+        // P2-004 §4: New Server Registration is DLG-001 with Test / Save; Test opens and closes a query session.
+        CreateRegistrationDialog = (profile, registration) =>
+            new ConnectDialog(language, async (candidate, password, showDeviceCode, token) =>
+                {
+                    var session = await CreateQueryOpener()(candidate, password, showDeviceCode, token);
+                    await DisposeQuietlyAsync(session);
+                    return true;
+                }, history: history, passwordStore: PasswordStore, kerberosTicketCache: KerberosTicketCache,
+                initialProfile: profile,
+                browseDatabases: (candidate, password, showDeviceCode, token) =>
+                    SqlConnections.BrowseDatabasesAsync(Opener(candidate, password, showDeviceCode), token),
+                registration: registration);
 
         OpenProjectFile = (path, profile) => OpenFilePathAsync(path, OpenConnectionMode.Disconnected,
             profile == null ? null : () => ConnectAssociatedAsync(profile));
