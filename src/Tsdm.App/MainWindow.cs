@@ -1354,6 +1354,7 @@ public sealed partial class MainWindow : Window
             {
                 targetEditor.AttachBookmarks(Bookmarks, () => GetBookmarkDocumentKey(targetTab));
                 targetEditor.IncrementalSearch.Attach(Status, SearchState);
+                targetEditor.QuickFind.Attach(Status, SearchState);
                 targetEditor.ShellStatus = Status;
                 targetEditor.IncrementalSearch.Ended += (_, _) => RecordEditorLocation(targetTab, targetEditor);
                 targetEditor.TextArea.Caret.PositionChanged += (_, _) =>
@@ -2384,6 +2385,7 @@ public sealed partial class MainWindow : Window
             }
             editor.AttachBookmarks(Bookmarks, () => GetBookmarkDocumentKey(tab));
             editor.IncrementalSearch.Attach(Status, SearchState);
+            editor.QuickFind.Attach(Status, SearchState);
             editor.IncrementalSearch.Ended += (_, _) => RecordEditorLocation(tab, editor);
             editor.TextArea.Caret.PositionChanged += (_, _) =>
             {
