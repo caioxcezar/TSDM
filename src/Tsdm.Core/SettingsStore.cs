@@ -25,6 +25,10 @@ public sealed class SettingsStore
     public static readonly Setting<bool> FlatFileImportSkipIntroduction =
         new("importFlatFile.skipIntroduction", false);
 
+    /// <summary>P2-010 Welcome to the Import and Export Wizard "Do not show this starting page again" (default off).</summary>
+    public static readonly Setting<bool> ImportExportSkipWelcome =
+        new("importExport.skipWelcome", false);
+
     /// <summary>DLG-009 Generate Scripts Introduction "Do not show this page again" (default off).</summary>
     public static readonly Setting<bool> GenerateScriptsSkipIntroduction =
         new("generateScripts.skipIntroduction", false);
@@ -647,6 +651,7 @@ public sealed class SettingsStore
     /// <summary>Full path to the backing settings JSON file.</summary>
     public string FilePath => _file;
     public string StateDirectory => _paths.State;
+    public string DataDirectory => _paths.Data;
 
     /// <summary>Raised after a setting is updated (with the setting key) or after <see cref="Reload"/>
     /// (with null) so open editors and tool windows apply changes immediately.</summary>

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Tsdm.Core;
 
 namespace Tsdm.Data;
 
@@ -39,8 +40,14 @@ public abstract record BatchEvent
     /// database could be read, so the session's current database is not known.</summary>
     public sealed record DatabaseUnknown : BatchEvent;
     public sealed record BatchEnd(bool Success) : BatchEvent;
+    /// <summary>One showplan XML document the server returned because TSDM asked for an estimated
+    /// or actual execution plan (P2-001 §7, §9).</summary>
+    public sealed record Plan(string Xml) : BatchEvent;
     /// <summary>Before the first run of a <c>GO n</c> batch.</summary>
     public sealed record LoopStart(int Count) : BatchEvent;
     /// <summary>After the last run of a <c>GO n</c> batch.</summary>
     public sealed record LoopEnd(int Count) : BatchEvent;
+    /// <summary>A SQLCMD-mode issue reported before its batch (P2-008 §7). <see cref="Line"/> is an
+    /// editor line.</summary>
+    public sealed record ScriptIssue(SqlCmdIssueKind Kind, string Argument, int Line) : BatchEvent;
 }

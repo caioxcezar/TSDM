@@ -51,7 +51,7 @@ Facets · --- · Start PowerShell · --- · Reports ▸ (Standard Reports ▸, C
 | --- | | |
 | 5 | Activity Monitor | P2-002; disabled before. |
 | --- | | |
-| 6 | Reports ▸ | Standard Reports ▸ (P2-016; hidden before). Custom Reports... is dropped. |
+| 6 | Reports ▸ | Standard Reports ▸ (P2-016). Custom Reports... is dropped. |
 | --- | | |
 | 7 | Refresh | Re-reads server facts. |
 | 8 | Properties | DLG-003. Not bold: double-click on the server expands it. |
@@ -74,7 +74,7 @@ Application... · --- · Start PowerShell · --- · Reports ▸ · --- · Refres
 | --- | | |
 | 5 | Filter ▸ | Remove Filter, Filter Settings (OE-005). |
 | --- | | |
-| 6 | Reports ▸ | Standard Reports ▸ (P2-016; hidden before). |
+| 6 | Reports ▸ | Hidden: P2-016 gives Standard Reports only to server and database nodes, and Custom Reports... is dropped. |
 | --- | | |
 | 7 | Refresh | |
 
@@ -95,7 +95,7 @@ Policies, Facets, Start PowerShell and the cloud link:
 | --- | | |
 | 4 | Tasks ▸ | Submenu 6.3.1. |
 | --- | | |
-| 5 | Reports ▸ | P2-016; hidden before. |
+| 5 | Reports ▸ | Standard Reports ▸ (P2-016). Custom Reports... is dropped. |
 | --- | | |
 | 6 | Rename | In-place edit; runs `ALTER DATABASE … MODIFY NAME`. |
 | 7 | Delete | DLG-011. |
@@ -338,7 +338,7 @@ Database role and schema node menus were not captured; they follow the user patt
 | Other "list only" objects with scripting support | Script `<Type>` as ▸ (CREATE To, DROP To), ---, Refresh |
 | Synonym | New Synonym..., Script Synonym as ▸, Delete, ---, Refresh, Properties |
 | User-defined type / table type / sequence | New …, Script … as ▸, View Dependencies, Delete, ---, Refresh |
-| Extended Events session | Phase 1: Script Session as ▸, ---, Refresh (OE-002 §3–4). Start Session / Stop Session and Delete are part of P2-014. |
+| Extended Events session | Start Session, Stop Session (P2-014; the row matching the current state is disabled), ---, Script Session as ▸, ---, Refresh (OE-002 §3–4). Watch Live Data and Delete are part of P2-014. |
 | XEvent Profiler node (C-XEVENT) | Refresh (Reports dropped) |
 | XEvent Profiler session `Standard` / `TSQL` (C-XEVENT-SESSION) | Stop Session, **Launch Session**, ---, Refresh (P2-014) |
 | Server Objects (C-SERVEROBJECTS) | New ▸, ---, Refresh |
@@ -418,7 +418,8 @@ Alt+Enter Properties (TSDM addition; the reference's Object Explorer menus show 
 - [ ] Right-clicking a user database shows New Database..., New Query, Script Database as ▸, Tasks ▸, Rename, Delete, Refresh, Properties in that order.
 - [ ] Database ▸ Tasks shows Take Offline, Bring Online, ---, Shrink ▸, ---, Back Up..., Restore ▸, ---, Generate Scripts..., ---, Import Flat File..., Import Data..., and Export Data... in that order. Generate Scripts... opens DLG-009 for that database.
   Import Flat File... opens the source and preview steps of P2-009 for online, writable user
-  databases. Import Data... and Export Data... are disabled until implemented.
+  databases. Import Data... (online, writable databases) and Export Data... (online databases) open
+  the P2-010 wizard with that database as destination or source.
 - [ ] Right-clicking an Indexes folder shows New Index ▸, Rebuild All, Reorganize All, Disable All, ---, Filter ▸, ---, Refresh.
 - [ ] System databases have no Rename or Delete.
 - [ ] Double-clicking a stored procedure expands it to its Parameters folder; Modify opens an editor containing its ALTER PROCEDURE script.

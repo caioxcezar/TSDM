@@ -124,6 +124,9 @@ public sealed record QueryExecutionOptions
     public QueryGridResultOptions Grid { get; init; } = QueryGridResultOptions.Default;
     public QueryTextResultOptions Text { get; init; } = QueryTextResultOptions.Default;
 
+    // Results ▸ Multiserver
+    public QueryMultiserverResultOptions Multiserver { get; init; } = QueryMultiserverResultOptions.Default;
+
     public static QueryExecutionOptions Default { get; } = new();
 
     /// <summary>Tri-state value for the <c>SET ANSI_DEFAULTS</c> master check box:
@@ -194,7 +197,8 @@ public sealed record QueryExecutionOptions
             SetAnsiWarnings = settings.Get(SettingsStore.QuerySetAnsiWarnings),
             SetAnsiNulls = settings.Get(SettingsStore.QuerySetAnsiNulls),
             Grid = QueryGridResultOptions.FromDefaults(settings),
-            Text = QueryTextResultOptions.FromDefaults(settings)
+            Text = QueryTextResultOptions.FromDefaults(settings),
+            Multiserver = QueryMultiserverResultOptions.FromDefaults(settings)
         });
     }
 
@@ -223,7 +227,8 @@ public sealed record QueryExecutionOptions
             LockTimeoutMilliseconds = Math.Clamp(options.LockTimeoutMilliseconds, MinimumLockTimeoutMilliseconds, MaximumLockTimeoutMilliseconds),
             QueryGovernorCostLimit = Math.Clamp(options.QueryGovernorCostLimit, MinimumQueryGovernorCostLimit, MaximumQueryGovernorCostLimit),
             Grid = QueryGridResultOptions.Normalize(options.Grid ?? QueryGridResultOptions.Default),
-            Text = QueryTextResultOptions.Normalize(options.Text ?? QueryTextResultOptions.Default)
+            Text = QueryTextResultOptions.Normalize(options.Text ?? QueryTextResultOptions.Default),
+            Multiserver = options.Multiserver ?? QueryMultiserverResultOptions.Default
         };
     }
 

@@ -151,7 +151,7 @@ public sealed class ConnectionHistory(AppPaths paths, Action<string> report)
         Persist(() => _store.Update(Servers, FavoriteServers, (entries, favorites) =>
             update(DistinctProfiles(entries ?? []).ToArray(), DistinctProfiles(favorites ?? []).ToArray())));
 
-    private static ConnectionProfile StripSecrets(ConnectionProfile profile)
+    internal static ConnectionProfile StripSecrets(ConnectionProfile profile)
     {
         if (string.IsNullOrWhiteSpace(profile.AdditionalParameters))
             return profile;

@@ -6082,6 +6082,26 @@
     <value>Text</value>
     <comment>Results &gt; Text tree node in Query Options (QE-008).</comment>
   </data>
+  <data name="QueryOptionsNodeMultiserver" xml:space="preserve">
+    <value>Multiserver</value>
+    <comment>Results &gt; Multiserver tree node in Query Options (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsMultiserverCategoryMisc" xml:space="preserve">
+    <value>Misc</value>
+    <comment>Property grid category on Query Options Results &gt; Multiserver (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsMultiserverInsertLoginNameColumn" xml:space="preserve">
+    <value>InsertLoginNameColumn</value>
+    <comment>Property name on Query Options Results &gt; Multiserver, shown as the reference shows it (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsMultiserverInsertServerNameColumn" xml:space="preserve">
+    <value>InsertServerNameColumn</value>
+    <comment>Property name on Query Options Results &gt; Multiserver, shown as the reference shows it (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsMultiserverMergeResults" xml:space="preserve">
+    <value>MergeResults</value>
+    <comment>Property name on Query Options Results &gt; Multiserver, shown as the reference shows it (QE-008).</comment>
+  </data>
   <data name="OptionsQueryRowCount" xml:space="preserve">
     <value>SET ROWCOUNT</value>
     <comment>Control or choice label in Tools &gt; Options &gt; Query Execution (DLG-010).</comment>
@@ -6814,6 +6834,310 @@
     <value>Transaction Log...</value>
     <comment>Object Explorer Database -&gt; Tasks -&gt; Restore submenu item (OE-004, C-DATABASE-TASKS).</comment>
   </data>
+  <data name="RestoreDatabaseTitle" xml:space="preserve">
+    <value>Restore Database</value>
+    <comment>Restore Database task dialog title without a database (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreDatabaseTitleWithName" xml:space="preserve">
+    <value>Restore Database - {0}</value>
+    <comment>Restore Database task dialog title. {0} is the database name (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreDatabasePageGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>Restore Database page name (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreDatabasePageFiles" xml:space="preserve">
+    <value>Files</value>
+    <comment>Restore Database page name (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreDatabasePageOptions" xml:space="preserve">
+    <value>Options</value>
+    <comment>Restore Database page name (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreDatabaseOptionsPlaceholder" xml:space="preserve">
+    <value>Restore options, tail-log backup and connection handling will be added in a follow-up update. The restore overwrites nothing and ends WITH RECOVERY.</value>
+    <comment>Placeholder on the Restore Database Options page before P-31 (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreSourceSection" xml:space="preserve">
+    <value>Source</value>
+    <comment>Restore Database General page section caption (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreSourceDatabaseOption" xml:space="preserve">
+    <value>Database:</value>
+    <comment>Restore Database source option for backup history (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreSourceDeviceOption" xml:space="preserve">
+    <value>Device:</value>
+    <comment>Restore Database source option for backup files (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreBrowseDevices" xml:space="preserve">
+    <value>Select backup devices</value>
+    <comment>Tooltip and accessible name of the Device [...] button (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreDatabaseLabel" xml:space="preserve">
+    <value>Database:</value>
+    <comment>Database field label in the Restore Database Source and Destination sections (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreSourceDatabaseName" xml:space="preserve">
+    <value>Source database</value>
+    <comment>Accessible name of the database list under Device (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreDestinationSection" xml:space="preserve">
+    <value>Destination</value>
+    <comment>Restore Database General page section caption (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreDestinationDatabaseName" xml:space="preserve">
+    <value>Destination database</value>
+    <comment>Accessible name of the Destination database combo (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreDestinationRequired" xml:space="preserve">
+    <value>Enter a destination database name.</value>
+    <comment>Validation message when the destination database is empty (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreToLabel" xml:space="preserve">
+    <value>Restore to:</value>
+    <comment>Restore Database Destination field label (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreToLastBackup" xml:space="preserve">
+    <value>The last backup taken ({0})</value>
+    <comment>Restore to value. {0} is the finish date of the last planned backup (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreToLastBackupNone" xml:space="preserve">
+    <value>The last backup taken</value>
+    <comment>Restore to value before a plan exists (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreTimeline" xml:space="preserve">
+    <value>Timeline...</value>
+    <comment>Restore Database Timeline button (P2-012 §5).</comment>
+  </data>
+  <data name="RestorePlanSection" xml:space="preserve">
+    <value>Restore plan</value>
+    <comment>Restore Database General page section caption (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreBackupSetsLabel" xml:space="preserve">
+    <value>Backup sets to restore:</value>
+    <comment>Label of the backup sets grid (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreVerifyMedia" xml:space="preserve">
+    <value>Verify Backup Media</value>
+    <comment>Button that verifies the checked backup sets (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnRestore" xml:space="preserve">
+    <value>Restore</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnComponent" xml:space="preserve">
+    <value>Component</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnType" xml:space="preserve">
+    <value>Type</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnServer" xml:space="preserve">
+    <value>Server</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnDatabase" xml:space="preserve">
+    <value>Database</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnPosition" xml:space="preserve">
+    <value>Position</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnFirstLsn" xml:space="preserve">
+    <value>First LSN</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnLastLsn" xml:space="preserve">
+    <value>Last LSN</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnCheckpointLsn" xml:space="preserve">
+    <value>Checkpoint LSN</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnFullLsn" xml:space="preserve">
+    <value>Full LSN</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnStartDate" xml:space="preserve">
+    <value>Start Date</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnFinishDate" xml:space="preserve">
+    <value>Finish Date</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnSize" xml:space="preserve">
+    <value>Size</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnUserName" xml:space="preserve">
+    <value>User Name</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreColumnExpiration" xml:space="preserve">
+    <value>Expiration</value>
+    <comment>Backup sets grid column (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreSetCheckName" xml:space="preserve">
+    <value>Restore {0} (position {1})</value>
+    <comment>Accessible name of a backup set check box. {0} is the set name, {1} its position (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreComponentDatabase" xml:space="preserve">
+    <value>Database</value>
+    <comment>Backup sets Component value (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreComponentFile" xml:space="preserve">
+    <value>File</value>
+    <comment>Backup sets Component value for file backups (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreTypeFull" xml:space="preserve">
+    <value>Full</value>
+    <comment>Backup set type (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreTypeDifferential" xml:space="preserve">
+    <value>Differential</value>
+    <comment>Backup set type (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreTypeLog" xml:space="preserve">
+    <value>Transaction Log</value>
+    <comment>Backup set type (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreTypeFile" xml:space="preserve">
+    <value>File</value>
+    <comment>Backup set type (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreTypeFileDifferential" xml:space="preserve">
+    <value>File Differential</value>
+    <comment>Backup set type (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreTypePartial" xml:space="preserve">
+    <value>Partial</value>
+    <comment>Backup set type (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreTypePartialDifferential" xml:space="preserve">
+    <value>Partial Differential</value>
+    <comment>Backup set type (P2-012 §5).</comment>
+  </data>
+  <data name="RestorePlanNoBackupSelected" xml:space="preserve">
+    <value>No backupset selected to be restored.</value>
+    <comment>Restore plan banner when no backup set is checked (P2-012 §5) †.</comment>
+  </data>
+  <data name="RestorePlanNoFullBackup" xml:space="preserve">
+    <value>Select a full database backup to start the restore plan.</value>
+    <comment>Restore plan banner when no full backup is checked (P2-012 §5) †.</comment>
+  </data>
+  <data name="RestorePlanMultipleFullBackups" xml:space="preserve">
+    <value>Select only one full database backup.</value>
+    <comment>Restore plan banner when several full backups are checked (P2-012 §5) †.</comment>
+  </data>
+  <data name="RestorePlanDifferentialNotBasedOnFull" xml:space="preserve">
+    <value>The selected differential backup is not based on the selected full backup.</value>
+    <comment>Restore plan banner for a mismatched differential (P2-012 §5) †.</comment>
+  </data>
+  <data name="RestorePlanLogChainBroken" xml:space="preserve">
+    <value>The selected transaction log backups do not form an unbroken log chain.</value>
+    <comment>Restore plan banner for a log chain gap (P2-012 §5) †.</comment>
+  </data>
+  <data name="RestorePlanUnsupportedComponent" xml:space="preserve">
+    <value>File, filegroup and partial backups cannot be restored with Restore Database.</value>
+    <comment>Restore plan banner for file or partial backup sets (P2-012 §7.7) †.</comment>
+  </data>
+  <data name="RestoreVerifyValid" xml:space="preserve">
+    <value>{0} (position {1}) on {2}: valid.</value>
+    <comment>Verify Backup Media result line. {0} set name, {1} position, {2} device path (P2-012 §5) †.</comment>
+  </data>
+  <data name="RestoreVerifyInvalid" xml:space="preserve">
+    <value>{0} (position {1}) on {2}: not valid. {3}</value>
+    <comment>Verify Backup Media failure line. {3} is the server message (P2-012 §5) †.</comment>
+  </data>
+  <data name="RestoreDatabaseSucceeded" xml:space="preserve">
+    <value>Database '{0}' restored successfully.</value>
+    <comment>Notice after a successful restore. {0} is the database name (P2-012 §7.5) †.</comment>
+  </data>
+  <data name="RestoreFilesLogicalName" xml:space="preserve">
+    <value>Logical File Name</value>
+    <comment>Restore Database Files grid column (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreFilesFileType" xml:space="preserve">
+    <value>File Type</value>
+    <comment>Restore Database Files grid column (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreFilesOriginalName" xml:space="preserve">
+    <value>Original File Name</value>
+    <comment>Restore Database Files grid column (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreFilesRestoreAs" xml:space="preserve">
+    <value>Restore As</value>
+    <comment>Restore Database Files grid column (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreFileTypeData" xml:space="preserve">
+    <value>Rows Data</value>
+    <comment>Restore Database file type (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreFileTypeLog" xml:space="preserve">
+    <value>Log</value>
+    <comment>Restore Database file type (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreFileTypeFilestream" xml:space="preserve">
+    <value>Filestream Data</value>
+    <comment>Restore Database file type (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreFileTypeFullText" xml:space="preserve">
+    <value>Full-Text Catalog</value>
+    <comment>Restore Database file type (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreSelectDevicesTitle" xml:space="preserve">
+    <value>Select backup devices</value>
+    <comment>Title of the Select backup devices dialog (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreMediaTypeLabel" xml:space="preserve">
+    <value>Backup media type:</value>
+    <comment>Select backup devices media type label (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreMediaTypeFile" xml:space="preserve">
+    <value>File</value>
+    <comment>Select backup devices media type; TSDM offers File only (P2-012 §10).</comment>
+  </data>
+  <data name="RestoreBackupMediaLabel" xml:space="preserve">
+    <value>Backup media:</value>
+    <comment>Select backup devices list label (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreDevicesAdd" xml:space="preserve">
+    <value>Add</value>
+    <comment>Select backup devices button (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreDevicesRemove" xml:space="preserve">
+    <value>Remove</value>
+    <comment>Select backup devices button (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreDevicesContents" xml:space="preserve">
+    <value>Contents</value>
+    <comment>Select backup devices button that lists a device's backup sets (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreDevicesContentsEmpty" xml:space="preserve">
+    <value>The backup media contains no backup sets.</value>
+    <comment>Contents report for an empty device (P2-012 §5) †.</comment>
+  </data>
+  <data name="RestoreDevicesContentsLine" xml:space="preserve">
+    <value>{0}. {1} ({2}, {3}, {4})</value>
+    <comment>Contents report line: position, name, type, database, finish date (P2-012 §5) †.</comment>
+  </data>
+  <data name="RestoreFilterBackupFiles" xml:space="preserve">
+    <value>Backup Files (*.bak)</value>
+    <comment>Server file picker filter for backup files (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreFilterLogBackupFiles" xml:space="preserve">
+    <value>Transaction Log Backup Files (*.trn)</value>
+    <comment>Server file picker filter for log backup files (P2-012 §5).</comment>
+  </data>
   <data name="ObjectExplorerGenerateScripts" xml:space="preserve">
     <value>Generate Scripts...</value>
     <comment>Object Explorer Database -&gt; Tasks menu item that opens the Generate Scripts wizard (OE-004, C-DATABASE-TASKS).</comment>
@@ -6829,6 +7153,166 @@
   <data name="ObjectExplorerExportData" xml:space="preserve">
     <value>Export Data...</value>
     <comment>Object Explorer Database -&gt; Tasks menu item for the Export Data wizard (OE-004, C-DATABASE-TASKS).</comment>
+  </data>
+  <data name="ImportExportTitle" xml:space="preserve">
+    <value>Import and Export Wizard</value>
+    <comment>Import and Export Wizard window title (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportWelcome" xml:space="preserve">
+    <value>Welcome to the Import and Export Wizard</value>
+    <comment>Import and Export Wizard page title (P2-010 §4 page 1).</comment>
+  </data>
+  <data name="ImportExportWelcomeDescription" xml:space="preserve">
+    <value>This wizard copies data between a database on the connected server and a delimited or fixed-width text file, in either direction, or between two databases. On the following pages you choose the data source and the destination, select what to copy and review the column mappings before the copy runs.</value>
+    <comment>Welcome page description (P2-010 §2).</comment>
+  </data>
+  <data name="ImportExportSkipWelcome" xml:space="preserve">
+    <value>Do not show this starting page again.</value>
+    <comment>Welcome page check box (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportChooseSource" xml:space="preserve">
+    <value>Choose a Data Source</value>
+    <comment>Import and Export Wizard page title (P2-010 §4 page 2).</comment>
+  </data>
+  <data name="ImportExportChooseDestination" xml:space="preserve">
+    <value>Choose a Destination</value>
+    <comment>Import and Export Wizard page title (P2-010 §4 page 3).</comment>
+  </data>
+  <data name="ImportExportSourceInstruction" xml:space="preserve">
+    <value>Select the source from which to copy data.</value>
+    <comment>Choose a Data Source instruction.</comment>
+  </data>
+  <data name="ImportExportDestinationInstruction" xml:space="preserve">
+    <value>Specify where to copy data to.</value>
+    <comment>Choose a Destination instruction.</comment>
+  </data>
+  <data name="ImportExportDataSourceLabel" xml:space="preserve">
+    <value>Data source:</value>
+    <comment>Choose a Data Source provider drop-down label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportDestinationLabel" xml:space="preserve">
+    <value>Destination:</value>
+    <comment>Choose a Destination provider drop-down label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportFlatFileSource" xml:space="preserve">
+    <value>Flat File Source</value>
+    <comment>Provider name on Choose a Data Source (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportFlatFileDestination" xml:space="preserve">
+    <value>Flat File Destination</value>
+    <comment>Provider name on Choose a Destination (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportSqlServer" xml:space="preserve">
+    <value>SQL Server</value>
+    <comment>Provider name for the engine through TSDM's driver (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportFileToFile" xml:space="preserve">
+    <value>A flat file cannot be copied to another flat file. Choose SQL Server as the data source or the destination.</value>
+    <comment>Shown on Choose a Destination when both providers are flat files.</comment>
+  </data>
+  <data name="ImportExportFileName" xml:space="preserve">
+    <value>File name:</value>
+    <comment>Flat file provider label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportPickSource" xml:space="preserve">
+    <value>Choose a source file</value>
+    <comment>Open file picker title for the flat file source.</comment>
+  </data>
+  <data name="ImportExportPickDestination" xml:space="preserve">
+    <value>Choose a destination file</value>
+    <comment>Save file picker title for the flat file destination.</comment>
+  </data>
+  <data name="ImportExportFileUnreadable" xml:space="preserve">
+    <value>The file does not exist or cannot be read.</value>
+    <comment>Flat file source validation (P2-010 §7 rule 2).</comment>
+  </data>
+  <data name="ImportExportFolderMissing" xml:space="preserve">
+    <value>Enter a file name in an existing folder.</value>
+    <comment>Flat file destination validation.</comment>
+  </data>
+  <data name="ImportExportLocale" xml:space="preserve">
+    <value>Locale:</value>
+    <comment>Flat file destination label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportUnicode" xml:space="preserve">
+    <value>Unicode</value>
+    <comment>Flat file destination check box (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportCodePageLabel" xml:space="preserve">
+    <value>Code page:</value>
+    <comment>Flat file destination label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportCodePage65001" xml:space="preserve">
+    <value>65001 (UTF-8)</value>
+    <comment>Code page choice.</comment>
+  </data>
+  <data name="ImportExportCodePage1252" xml:space="preserve">
+    <value>1252 (ANSI - Latin I)</value>
+    <comment>Code page choice.</comment>
+  </data>
+  <data name="ImportExportCodePage28591" xml:space="preserve">
+    <value>28591 (ISO 8859-1 Latin I)</value>
+    <comment>Code page choice.</comment>
+  </data>
+  <data name="ImportExportCodePage20127" xml:space="preserve">
+    <value>20127 (US-ASCII)</value>
+    <comment>Code page choice.</comment>
+  </data>
+  <data name="ImportExportFormatLabel" xml:space="preserve">
+    <value>Format:</value>
+    <comment>Flat file destination label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportFormatDelimited" xml:space="preserve">
+    <value>Delimited</value>
+    <comment>Flat file format choice (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportFormatFixedWidth" xml:space="preserve">
+    <value>Fixed width</value>
+    <comment>Flat file format choice (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportFormatRaggedRight" xml:space="preserve">
+    <value>Ragged right</value>
+    <comment>Flat file format choice (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportTextQualifier" xml:space="preserve">
+    <value>Text qualifier:</value>
+    <comment>Flat file destination label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportNone" xml:space="preserve">
+    <value>&lt;none&gt;</value>
+    <comment>Placeholder for an empty text qualifier (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportColumnNames" xml:space="preserve">
+    <value>Column names in the first data row</value>
+    <comment>Flat file destination check box (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportDatabase" xml:space="preserve">
+    <value>Database:</value>
+    <comment>SQL Server provider database drop-down label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportRefresh" xml:space="preserve">
+    <value>Refresh</value>
+    <comment>Reads the database list with the entered login information.</comment>
+  </data>
+  <data name="ImportExportRefreshPrompt" xml:space="preserve">
+    <value>Enter the login information, then select Refresh to list the databases.</value>
+    <comment>SQL Server provider status before the database list is read.</comment>
+  </data>
+  <data name="ImportExportLoginRequired" xml:space="preserve">
+    <value>Enter a server name and user name to list the databases.</value>
+    <comment>SQL Server provider status when login information is missing.</comment>
+  </data>
+  <data name="ImportExportLoadingDatabases" xml:space="preserve">
+    <value>Reading the database list...</value>
+    <comment>SQL Server provider status while connecting.</comment>
+  </data>
+  <data name="ImportExportNoDatabases" xml:space="preserve">
+    <value>The login cannot see any database on this server.</value>
+    <comment>SQL Server provider status for an empty database list.</comment>
+  </data>
+  <data name="ImportExportConnectFailed" xml:space="preserve">
+    <value>Cannot connect to the server: {0}</value>
+    <comment>SQL Server provider status. {0} is the driver error message.</comment>
   </data>
   <data name="ObjectExplorerModify" xml:space="preserve">
     <value>Modify</value>
@@ -6865,6 +7349,106 @@
   <data name="ErrorLogLoadFailed" xml:space="preserve">
     <value>The log could not be read: {0}</value>
     <comment>Error log viewer status when reading the log fails. {0} is the server error message.</comment>
+  </data>
+  <data name="ObjectExplorerXEventProfiler" xml:space="preserve">
+    <value>XEvent Profiler</value>
+    <comment>Server-level Object Explorer folder with the XEvent Profiler sessions (P2-014 §4).</comment>
+  </data>
+  <data name="XEventProfilerStandard" xml:space="preserve">
+    <value>Standard</value>
+    <comment>XEvent Profiler session node that captures completed batches, RPCs and logins (P2-014 §7.2).</comment>
+  </data>
+  <data name="XEventProfilerTsql" xml:space="preserve">
+    <value>TSQL</value>
+    <comment>XEvent Profiler session node that captures starting batches and RPCs (P2-014 §7.2).</comment>
+  </data>
+  <data name="XEventLaunchSession" xml:space="preserve">
+    <value>Launch Session</value>
+    <comment>Default context menu item of an XEvent Profiler session: creates and starts the session and opens the live viewer (P2-014 §6).</comment>
+  </data>
+  <data name="XEventStartSession" xml:space="preserve">
+    <value>Start Session</value>
+    <comment>Context menu item that starts an Extended Events session on the server (P2-014 §6).</comment>
+  </data>
+  <data name="XEventStopSession" xml:space="preserve">
+    <value>Stop Session</value>
+    <comment>Context menu item that stops an Extended Events session on the server (P2-014 §6).</comment>
+  </data>
+  <data name="XEventViewerTabTitle" xml:space="preserve">
+    <value>{0} - XEvent Profiler: {1} (Live Data)</value>
+    <comment>XEvent Profiler viewer tab title (P2-014 §4). {0} is the server name; {1} is the session node text (Standard or TSQL).</comment>
+  </data>
+  <data name="XEventViewerStart" xml:space="preserve">
+    <value>Start</value>
+    <comment>Viewer toolbar button that resumes the data feed (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerStartName" xml:space="preserve">
+    <value>Start data feed</value>
+    <comment>Accessible name of the viewer Start button (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerPause" xml:space="preserve">
+    <value>Pause</value>
+    <comment>Viewer toolbar button that freezes the grid while the session keeps running (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerPauseName" xml:space="preserve">
+    <value>Pause data feed</value>
+    <comment>Accessible name of the viewer Pause button (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerStop" xml:space="preserve">
+    <value>Stop</value>
+    <comment>Viewer toolbar button that stops the event session on the server (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerStopName" xml:space="preserve">
+    <value>Stop session</value>
+    <comment>Accessible name of the viewer Stop button (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerClear" xml:space="preserve">
+    <value>Clear</value>
+    <comment>Viewer toolbar button that empties the grid without affecting the session (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerClearName" xml:space="preserve">
+    <value>Clear data</value>
+    <comment>Accessible name of the viewer Clear button (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerEventsName" xml:space="preserve">
+    <value>Events</value>
+    <comment>Accessible name of the viewer event grid (P2-014 §4).</comment>
+  </data>
+  <data name="XEventViewerStatusRunning" xml:space="preserve">
+    <value>Receiving data: {0:N0} events</value>
+    <comment>Viewer status while the data feed runs. {0} is the number of events shown (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerStatusPaused" xml:space="preserve">
+    <value>Paused: {0:N0} events</value>
+    <comment>Viewer status while the data feed is paused. {0} is the number of events shown (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerStatusStopped" xml:space="preserve">
+    <value>Session stopped: {0:N0} events</value>
+    <comment>Viewer status after the session stopped. {0} is the number of events shown (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerStatusDropped" xml:space="preserve">
+    <value>({0:N0} older events dropped)</value>
+    <comment>Appended to the viewer status when the grid capacity dropped events. {0} is the dropped count (P2-014 §7.5).</comment>
+  </data>
+  <data name="XEventViewerStatusError" xml:space="preserve">
+    <value>Live data could not be read: {0}</value>
+    <comment>Viewer status when reading or changing the session fails. {0} is the server message (P2-014 §7.7).</comment>
+  </data>
+  <data name="XEventErrorTitle" xml:space="preserve">
+    <value>XEvent Profiler</value>
+    <comment>Title of the error dialog shown when an Extended Events session command fails (P2-014 §7.7).</comment>
+  </data>
+  <data name="XEventLaunchErrorHeading" xml:space="preserve">
+    <value>Unable to launch session '{0}'.</value>
+    <comment>Error heading when Launch Session fails. {0} is the session name (P2-014 §7.7).</comment>
+  </data>
+  <data name="XEventStartErrorHeading" xml:space="preserve">
+    <value>Unable to start session '{0}'.</value>
+    <comment>Error heading when Start Session fails. {0} is the session name (P2-014 §7.7).</comment>
+  </data>
+  <data name="XEventStopErrorHeading" xml:space="preserve">
+    <value>Unable to stop session '{0}'.</value>
+    <comment>Error heading when Stop Session fails. {0} is the session name (P2-014 §7.7).</comment>
   </data>
   <data name="ObjectExplorerViewLog" xml:space="preserve">
     <value>View Log</value>
@@ -13061,6 +13645,839 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>Data row {0:N0} could not be loaded. Values: {1}. Check the column types and constraints, or allow nulls in Modify Columns.</value>
     <comment>Import error. {0} is the one-based data record number excluding the header and {1} is a preview of the row values.</comment>
   </data>
+  <data name="ExecutionPlanTab" xml:space="preserve">
+    <value>Execution plan</value>
+    <comment>Results pane tab that shows a query's execution plan.</comment>
+  </data>
+  <data name="ExecutionPlanQueryCost" xml:space="preserve">
+    <value>Query {0}: Query cost (relative to the batch): {1}%</value>
+    <comment>Execution plan section heading. {0} is the one-based statement number; {1} is the statement's share of its batch cost as a whole number.</comment>
+  </data>
+  <data name="ExecutionPlanOperatorWithLogical" xml:space="preserve">
+    <value>{0} ({1})</value>
+    <comment>Execution plan operator name. {0} is the physical operation and {1} the logical operation, both as SQL Server reports them.</comment>
+  </data>
+  <data name="ExecutionPlanOperatorCost" xml:space="preserve">
+    <value>Cost: {0} %</value>
+    <comment>Execution plan operator cost. {0} is the operator's share of its statement cost as a whole number.</comment>
+  </data>
+  <data name="ExecutionPlanEstimatedRows" xml:space="preserve">
+    <value>Estimated rows: {0}</value>
+    <comment>Execution plan operator detail. {0} is the optimizer's estimated row count.</comment>
+  </data>
+  <data name="ExecutionPlanActualRows" xml:space="preserve">
+    <value>Actual rows: {0}</value>
+    <comment>Execution plan operator detail in an actual plan. {0} is the number of rows the operator returned.</comment>
+  </data>
+  <data name="ExecutionPlanPartSeparator" xml:space="preserve">
+    <value>  ·  </value>
+    <comment>Separator between the parts of one execution plan operator line.</comment>
+  </data>
+  <data name="ExecutionPlanUnreadable" xml:space="preserve">
+    <value>The execution plan could not be read: {0}</value>
+    <comment>Messages tab error. {0} is the XML parser's message.</comment>
+    </data>
+  <data name="ObjectExplorerAgent" xml:space="preserve">
+    <value>SQL Server Agent</value>
+    <comment>Agent node in Object Explorer. Keeps the engine's job service name (OE-002 §4).</comment>
+  </data>
+  <data name="ObjectExplorerAgentXpsDisabled" xml:space="preserve">
+    <value>SQL Server Agent (Agent XPs disabled)</value>
+    <comment>Agent node text when the Agent XPs server option is off (P2-013 §4).</comment>
+  </data>
+  <data name="ObjectExplorerAgentJobs" xml:space="preserve">
+    <value>Jobs</value>
+    <comment>Jobs folder under SQL Server Agent.</comment>
+  </data>
+  <data name="ObjectExplorerJobActivityMonitor" xml:space="preserve">
+    <value>Job Activity Monitor</value>
+    <comment>Job Activity Monitor node under SQL Server Agent.</comment>
+  </data>
+  <data name="ObjectExplorerAgentAlerts" xml:space="preserve">
+    <value>Alerts</value>
+    <comment>Alerts folder under SQL Server Agent.</comment>
+  </data>
+  <data name="ObjectExplorerAgentOperators" xml:space="preserve">
+    <value>Operators</value>
+    <comment>Operators folder under SQL Server Agent.</comment>
+  </data>
+  <data name="ObjectExplorerAgentProxies" xml:space="preserve">
+    <value>Proxies</value>
+    <comment>Proxies folder under SQL Server Agent.</comment>
+  </data>
+  <data name="ObjectExplorerAgentErrorLogs" xml:space="preserve">
+    <value>Error Logs</value>
+    <comment>Agent error logs folder under SQL Server Agent.</comment>
+  </data>
+  <data name="ObjectExplorerViewJobActivity" xml:space="preserve">
+    <value>View Job Activity</value>
+    <comment>Job Activity Monitor context menu default item.</comment>
+  </data>
+  <data name="ObjectExplorerNewAlert" xml:space="preserve">
+    <value>New Alert...</value>
+    <comment>Alerts folder context menu item.</comment>
+  </data>
+  <data name="ObjectExplorerNewOperator" xml:space="preserve">
+    <value>New Operator...</value>
+    <comment>Operators folder context menu item.</comment>
+  </data>
+  <data name="ObjectExplorerNewProxy" xml:space="preserve">
+    <value>New Proxy...</value>
+    <comment>Proxies folder context menu item.</comment>
+  </data>
+  <data name="ObjectExplorerConfigureAgentErrorLogs" xml:space="preserve">
+    <value>Configure</value>
+    <comment>Agent Error Logs folder context menu item.</comment>
+  </data>
+  <data name="ObjectExplorerRecycleAgentErrorLog" xml:space="preserve">
+    <value>Recycle</value>
+    <comment>Agent Error Logs folder context menu item.</comment>
+  </data>
+  <data name="ObjectExplorerNewAgentJobSubitem" xml:space="preserve">
+    <value>Job...</value>
+    <comment>SQL Server Agent ▸ New submenu item.</comment>
+  </data>
+  <data name="ObjectExplorerNewAgentScheduleSubitem" xml:space="preserve">
+    <value>Schedule...</value>
+    <comment>SQL Server Agent ▸ New submenu item.</comment>
+  </data>
+  <data name="ObjectExplorerNewAgentOperatorSubitem" xml:space="preserve">
+    <value>Operator...</value>
+    <comment>SQL Server Agent ▸ New submenu item.</comment>
+  </data>
+  <data name="ObjectExplorerNewAgentAlertSubitem" xml:space="preserve">
+    <value>Alert...</value>
+    <comment>SQL Server Agent ▸ New submenu item.</comment>
+  </data>
+  <data name="ObjectExplorerNewAgentJob" xml:space="preserve">
+    <value>New Job...</value>
+    <comment>Jobs folder and job context menu item.</comment>
+  </data>
+  <data name="ObjectExplorerManageJobCategories" xml:space="preserve">
+    <value>Manage Job Categories</value>
+    <comment>Jobs folder context menu item.</comment>
+  </data>
+  <data name="ObjectExplorerViewHistory" xml:space="preserve">
+    <value>View History</value>
+    <comment>Jobs folder and job context menu item.</comment>
+  </data>
+  <data name="ObjectExplorerStartAgentJob" xml:space="preserve">
+    <value>Start Job at Step...</value>
+    <comment>Job context menu item.</comment>
+  </data>
+  <data name="ObjectExplorerStopAgentJob" xml:space="preserve">
+    <value>Stop Job</value>
+    <comment>Job context menu item.</comment>
+  </data>
+  <data name="ObjectExplorerScriptJobAs" xml:space="preserve">
+    <value>Script Job as</value>
+    <comment>Job context menu submenu.</comment>
+  </data>
+  <data name="AgentStartJobAtStepTitle" xml:space="preserve">
+    <value>Start Job on '{0}'</value>
+    <comment>Start step picker title. {0} is the server name.</comment>
+  </data>
+  <data name="AgentStartJobAtStepHeading" xml:space="preserve">
+    <value>Start execution of job '{0}' at step:</value>
+    <comment>Start step picker heading. {0} is the job name.</comment>
+  </data>
+  <data name="AgentStartJobAtStepList" xml:space="preserve">
+    <value>Job steps</value>
+    <comment>Accessible name of the start step list.</comment>
+  </data>
+  <data name="AgentStartJobAtStepStart" xml:space="preserve">
+    <value>Start</value>
+    <comment>Start step picker confirm button.</comment>
+  </data>
+  <data name="AgentStartJobsTitle" xml:space="preserve">
+    <value>Start Jobs - {0}</value>
+    <comment>Start job progress dialog title. {0} is the server name.</comment>
+  </data>
+  <data name="AgentStartJobAction" xml:space="preserve">
+    <value>Start Job '{0}'</value>
+    <comment>Start job progress row. {0} is the job name.</comment>
+  </data>
+  <data name="AgentExecuteJobAction" xml:space="preserve">
+    <value>Execute job '{0}'</value>
+    <comment>Job execution progress row. {0} is the job name.</comment>
+  </data>
+  <data name="AgentStopJobsTitle" xml:space="preserve">
+    <value>Stop Jobs - {0}</value>
+    <comment>Stop job progress dialog title. {0} is the server name.</comment>
+  </data>
+  <data name="AgentStopJobAction" xml:space="preserve">
+    <value>Stop Job '{0}'</value>
+    <comment>Stop job progress row. {0} is the job name.</comment>
+  </data>
+  <data name="AgentJobProgressStatus" xml:space="preserve">
+    <value>Status</value>
+    <comment>Status column header in the job progress dialog.</comment>
+  </data>
+  <data name="AgentJobProgressClose" xml:space="preserve">
+    <value>Close</value>
+    <comment>Job progress dialog button. Closing does not stop the job.</comment>
+  </data>
+  <data name="AgentJobStatusPending" xml:space="preserve">
+    <value>Pending</value>
+    <comment>Job progress row that has not started.</comment>
+  </data>
+  <data name="AgentJobStatusStopped" xml:space="preserve">
+    <value>Stopped</value>
+    <comment>Job progress row whose tracking stopped or whose job was canceled.</comment>
+  </data>
+  <data name="AgentJobCommandError" xml:space="preserve">
+    <value>The Agent job command could not be completed.</value>
+    <comment>Error dialog heading for Agent job commands.</comment>
+    </data>
+  <data name="TemplateBrowserTitle" xml:space="preserve">
+    <value>Template Browser</value>
+    <comment>Tool window title (P2-003 §4).</comment>
+  </data>
+  <data name="TemplateBrowserRoot" xml:space="preserve">
+    <value>SQL Server Templates</value>
+    <comment>Root folder of the Template Browser tree (P2-003 §7.5).</comment>
+  </data>
+  <data name="TemplateBrowserRecent" xml:space="preserve">
+    <value>Recently Used Templates</value>
+    <comment>Heading of the Template Browser's lower list (P2-003 §4).</comment>
+  </data>
+  <data name="TemplateBrowserOpen" xml:space="preserve">
+    <value>Open</value>
+    <comment>Template Browser template context menu item.</comment>
+  </data>
+  <data name="TemplateBrowserEdit" xml:space="preserve">
+    <value>Edit</value>
+    <comment>Template Browser template context menu item.</comment>
+  </data>
+  <data name="TemplateBrowserCut" xml:space="preserve">
+    <value>Cut</value>
+    <comment>Template Browser context menu item.</comment>
+  </data>
+  <data name="TemplateBrowserCopy" xml:space="preserve">
+    <value>Copy</value>
+    <comment>Template Browser context menu item.</comment>
+  </data>
+  <data name="TemplateBrowserPaste" xml:space="preserve">
+    <value>Paste</value>
+    <comment>Template Browser folder context menu item.</comment>
+  </data>
+  <data name="TemplateBrowserDelete" xml:space="preserve">
+    <value>Delete</value>
+    <comment>Template Browser context menu item and delete confirmation title.</comment>
+  </data>
+  <data name="TemplateBrowserRename" xml:space="preserve">
+    <value>Rename</value>
+    <comment>Template Browser context menu item and name of the in-place name editor.</comment>
+  </data>
+  <data name="TemplateBrowserNew" xml:space="preserve">
+    <value>New</value>
+    <comment>Template Browser folder context submenu.</comment>
+  </data>
+  <data name="TemplateBrowserNewFolder" xml:space="preserve">
+    <value>Folder</value>
+    <comment>Template Browser New submenu item.</comment>
+  </data>
+  <data name="TemplateBrowserNewTemplate" xml:space="preserve">
+    <value>Template</value>
+    <comment>Template Browser New submenu item.</comment>
+  </data>
+  <data name="TemplateBrowserSearch" xml:space="preserve">
+    <value>Search...</value>
+    <comment>Template Browser folder context menu item.</comment>
+  </data>
+  <data name="TemplateBrowserNewFolderName" xml:space="preserve">
+    <value>New Folder</value>
+    <comment>Default name of a folder created by New &gt; Folder.</comment>
+  </data>
+  <data name="TemplateBrowserNewTemplateName" xml:space="preserve">
+    <value>New Template</value>
+    <comment>Default name of a template created by New &gt; Template.</comment>
+  </data>
+  <data name="TemplateBrowserDeleteConfirm" xml:space="preserve">
+    <value>'{0}' will be deleted permanently.</value>
+    <comment>Delete confirmation. {0} is the template or folder name.</comment>
+  </data>
+  <data name="TemplateBrowserNameEmpty" xml:space="preserve">
+    <value>Enter a name.</value>
+    <comment>Rename error when the name is blank.</comment>
+  </data>
+  <data name="TemplateBrowserNameInvalid" xml:space="preserve">
+    <value>'{0}' is not a valid name. Names cannot contain / or \ or other characters file names do not allow.</value>
+    <comment>Rename error. {0} is the typed name.</comment>
+  </data>
+  <data name="TemplateBrowserNameExists" xml:space="preserve">
+    <value>An item named '{0}' already exists in this folder.</value>
+    <comment>Rename error. {0} is the typed name.</comment>
+  </data>
+  <data name="TemplateBrowserSearchTitle" xml:space="preserve">
+    <value>Search Templates</value>
+    <comment>Title of the Template Browser search prompt.</comment>
+  </data>
+  <data name="TemplateBrowserSearchPrompt" xml:space="preserve">
+    <value>Find a template whose name contains:</value>
+    <comment>Label of the Template Browser search prompt.</comment>
+  </data>
+  <data name="TemplateBrowserSearchNone" xml:space="preserve">
+    <value>No template name contains '{0}'.</value>
+    <comment>Search result when nothing matches. {0} is the search text.</comment>
+    </data>
+  <data name="ObjectExplorerReports" xml:space="preserve">
+    <value>Reports</value>
+    <comment>Object Explorer server and database context submenu that holds the standard reports (P2-016).</comment>
+  </data>
+  <data name="ObjectExplorerStandardReports" xml:space="preserve">
+    <value>Standard Reports</value>
+    <comment>Object Explorer Reports submenu listing the built-in standard reports (P2-016).</comment>
+  </data>
+  <data name="KeyboardScopeReport" xml:space="preserve">
+    <value>Report</value>
+    <comment>Keyboard binding scope label for the standard report viewer (P2-016 §8).</comment>
+  </data>
+  <data name="ReportPrint" xml:space="preserve">
+    <value>Print</value>
+    <comment>Report viewer toolbar button that prints the report (P2-016 §5).</comment>
+  </data>
+  <data name="ReportExport" xml:space="preserve">
+    <value>Export</value>
+    <comment>Report viewer toolbar drop-down button with the export formats (P2-016 §5).</comment>
+  </data>
+  <data name="ReportExportHtml" xml:space="preserve">
+    <value>HTML...</value>
+    <comment>Report viewer Export menu item that saves a self-contained HTML file (P2-016 §5).</comment>
+  </data>
+  <data name="ReportExportPdf" xml:space="preserve">
+    <value>PDF...</value>
+    <comment>Report viewer Export menu item that saves a PDF file (P2-016 §5).</comment>
+  </data>
+  <data name="ReportExportCsv" xml:space="preserve">
+    <value>CSV (tables only)...</value>
+    <comment>Report viewer Export menu item that saves the report tables as CSV (P2-016 §5).</comment>
+  </data>
+  <data name="ReportLoading" xml:space="preserve">
+    <value>Loading report...</value>
+    <comment>Report viewer status shown with a spinner while the report queries run.</comment>
+  </data>
+  <data name="ReportCancel" xml:space="preserve">
+    <value>Cancel</value>
+    <comment>Report viewer button that cancels the running report queries.</comment>
+  </data>
+  <data name="ReportCanceled" xml:space="preserve">
+    <value>The report was canceled. Select Refresh to run it again.</value>
+    <comment>Report viewer message after the user cancels loading.</comment>
+  </data>
+  <data name="ReportFailed" xml:space="preserve">
+    <value>The report could not be loaded. {0}</value>
+    <comment>Report viewer message when a report query fails. {0} is the server or connection error message.</comment>
+  </data>
+  <data name="ReportPermissionDenied" xml:space="preserve">
+    <value>This report needs the {0} permission, which the current login does not have. Ask an administrator to grant it, then select Refresh. Server message: {1}</value>
+    <comment>Report viewer message when the login lacks a permission (P2-016 §7 Behavior 3). {0} is the permission name, {1} the server's error message.</comment>
+  </data>
+  <data name="ReportSubtitle" xml:space="preserve">
+    <value>on {0} at {1}</value>
+    <comment>Report page subtitle. {0} is the server name and {1} the local run timestamp.</comment>
+  </data>
+  <data name="ReportTabTitle" xml:space="preserve">
+    <value>{0} - {1} - {2}</value>
+    <comment>Report document tab title. {0} is the report name, {1} the run timestamp and {2} the server name.</comment>
+  </data>
+  <data name="ReportNoRows" xml:space="preserve">
+    <value>No data to display.</value>
+    <comment>Shown in a report table or chart that has no rows.</comment>
+  </data>
+  <data name="ReportHtmlFileType" xml:space="preserve">
+    <value>HTML Files (*.html)</value>
+    <comment>File type in the report HTML export dialog.</comment>
+  </data>
+  <data name="ReportCsvFileType" xml:space="preserve">
+    <value>CSV Files (*.csv)</value>
+    <comment>File type in the report CSV export dialog.</comment>
+  </data>
+  <data name="ReportExportTitle" xml:space="preserve">
+    <value>Export Report</value>
+    <comment>Title of the report export save dialog and its error dialog.</comment>
+  </data>
+  <data name="ReportExportFailed" xml:space="preserve">
+    <value>The report could not be exported.</value>
+    <comment>Heading of the error dialog when writing a report export fails.</comment>
+  </data>
+  <data name="ReportSortColumn" xml:space="preserve">
+    <value>Sort by {0}</value>
+    <comment>Accessible name of a report table header button. {0} is the column header.</comment>
+  </data>
+  <data name="ReportToolbarName" xml:space="preserve">
+    <value>Report toolbar</value>
+    <comment>Accessible name of the report viewer toolbar.</comment>
+  </data>
+  <data name="ReportPageName" xml:space="preserve">
+    <value>Report page</value>
+    <comment>Accessible name of the report viewer page.</comment>
+    </data>
+  <data name="ActivityMonitorTabTitle" xml:space="preserve">
+    <value>{0} - Activity Monitor</value>
+    <comment>Activity Monitor document tab title (P2-002 §4). {0} is the server name.</comment>
+  </data>
+  <data name="ActivityMonitorPaneOverview" xml:space="preserve">
+    <value>Overview</value>
+    <comment>Activity Monitor pane header (P2-002 §4).</comment>
+  </data>
+  <data name="ActivityMonitorPaneProcesses" xml:space="preserve">
+    <value>Processes</value>
+    <comment>Activity Monitor pane header (P2-002 §4).</comment>
+  </data>
+  <data name="ActivityMonitorPaneResourceWaits" xml:space="preserve">
+    <value>Resource Waits</value>
+    <comment>Activity Monitor pane header (P2-002 §4).</comment>
+  </data>
+  <data name="ActivityMonitorPaneDataFileIo" xml:space="preserve">
+    <value>Data File I/O</value>
+    <comment>Activity Monitor pane header (P2-002 §4).</comment>
+  </data>
+  <data name="ActivityMonitorPaneRecentExpensiveQueries" xml:space="preserve">
+    <value>Recent Expensive Queries</value>
+    <comment>Activity Monitor pane header (P2-002 §4).</comment>
+  </data>
+  <data name="ActivityMonitorPaneActiveExpensiveQueries" xml:space="preserve">
+    <value>Active Expensive Queries</value>
+    <comment>Activity Monitor pane header (P2-002 §4).</comment>
+  </data>
+  <data name="ActivityMonitorGraphProcessorTime" xml:space="preserve">
+    <value>% Processor Time</value>
+    <comment>Activity Monitor Overview graph caption (P2-002 §4).</comment>
+  </data>
+  <data name="ActivityMonitorGraphWaitingTasks" xml:space="preserve">
+    <value>Waiting Tasks</value>
+    <comment>Activity Monitor Overview graph caption (P2-002 §4).</comment>
+  </data>
+  <data name="ActivityMonitorGraphDatabaseIo" xml:space="preserve">
+    <value>Database I/O (MB/sec)</value>
+    <comment>Activity Monitor Overview graph caption (P2-002 §4).</comment>
+  </data>
+  <data name="ActivityMonitorGraphBatchRequests" xml:space="preserve">
+    <value>Batch Requests/sec</value>
+    <comment>Activity Monitor Overview graph caption (P2-002 §4).</comment>
+  </data>
+  <data name="ActivityMonitorNoValue" xml:space="preserve">
+    <value>-</value>
+    <comment>Activity Monitor graph value shown before the first sample.</comment>
+  </data>
+  <data name="ActivityMonitorRefreshInterval" xml:space="preserve">
+    <value>Refresh Interval</value>
+    <comment>Activity Monitor Overview context menu submenu (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorInterval1Second" xml:space="preserve">
+    <value>1 second</value>
+    <comment>Activity Monitor refresh interval (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorInterval5Seconds" xml:space="preserve">
+    <value>5 seconds</value>
+    <comment>Activity Monitor refresh interval (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorInterval10Seconds" xml:space="preserve">
+    <value>10 seconds</value>
+    <comment>Activity Monitor refresh interval, the default (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorInterval30Seconds" xml:space="preserve">
+    <value>30 seconds</value>
+    <comment>Activity Monitor refresh interval (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorInterval1Minute" xml:space="preserve">
+    <value>1 minute</value>
+    <comment>Activity Monitor refresh interval (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorInterval5Minutes" xml:space="preserve">
+    <value>5 minutes</value>
+    <comment>Activity Monitor refresh interval (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorInterval15Minutes" xml:space="preserve">
+    <value>15 minutes</value>
+    <comment>Activity Monitor refresh interval (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorInterval1Hour" xml:space="preserve">
+    <value>1 hour</value>
+    <comment>Activity Monitor refresh interval (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorPause" xml:space="preserve">
+    <value>Pause</value>
+    <comment>Activity Monitor Overview context menu item (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorResume" xml:space="preserve">
+    <value>Resume</value>
+    <comment>Activity Monitor Overview context menu item (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorRefresh" xml:space="preserve">
+    <value>Refresh</value>
+    <comment>Activity Monitor Overview context menu item (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorPaused" xml:space="preserve">
+    <value>Paused</value>
+    <comment>Activity Monitor banner while updates are paused (P2-002 §7.3).</comment>
+  </data>
+  <data name="ActivityMonitorNoViewServerState" xml:space="preserve">
+    <value>Activity Monitor needs the VIEW SERVER STATE permission on this server. Ask an administrator to grant it, then reopen Activity Monitor.</value>
+    <comment>Activity Monitor message for a login without VIEW SERVER STATE (P2-002 §7.1).</comment>
+  </data>
+  <data name="ActivityMonitorConnectionFailed" xml:space="preserve">
+    <value>Activity Monitor could not connect: {0}</value>
+    <comment>Activity Monitor message when its own connection fails. {0} is the server error.</comment>
+  </data>
+  <data name="ActivityMonitorPollFailed" xml:space="preserve">
+    <value>Activity Monitor paused because the server could not be read: {0}</value>
+    <comment>Activity Monitor message and Output line after a failed refresh (P2-002 §7.3). {0} is the error.</comment>
+  </data>
+  <data name="ActivityMonitorOutputChannel" xml:space="preserve">
+    <value>Activity Monitor</value>
+    <comment>Output window channel name (P2-002 §7.3).</comment>
+    </data>
+  <data name="RegisteredServerNewTitle" xml:space="preserve">
+    <value>New Server Registration</value>
+    <comment>Registered Servers registration dialog title (P2-004 §4).</comment>
+  </data>
+  <data name="RegisteredServerEditTitle" xml:space="preserve">
+    <value>Edit Server Registration Properties</value>
+    <comment>Registered Servers dialog title when editing a registration (Properties...).</comment>
+  </data>
+  <data name="RegisteredServerGroup" xml:space="preserve">
+    <value>Registered server</value>
+    <comment>Section heading at the bottom of the registration dialog General tab.</comment>
+  </data>
+  <data name="RegisteredServerNameLabel" xml:space="preserve">
+    <value>Registered server name:</value>
+    <comment>Registration dialog field label; the friendly name shown in the tree.</comment>
+  </data>
+  <data name="RegisteredServerDescriptionLabel" xml:space="preserve">
+    <value>Registered server description:</value>
+    <comment>Registration dialog field label.</comment>
+  </data>
+  <data name="ConnectionTabGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>Registration dialog tab that holds the login fields.</comment>
+  </data>
+  <data name="RegisteredServerTest" xml:space="preserve">
+    <value>Test</value>
+    <comment>Registration dialog button that tries the connection.</comment>
+  </data>
+  <data name="RegisteredServerSave" xml:space="preserve">
+    <value>Save</value>
+    <comment>Registration dialog button that stores the registration.</comment>
+  </data>
+  <data name="RegisteredServerTestSucceeded" xml:space="preserve">
+    <value>Connection test was successful.</value>
+    <comment>Message after a successful Test in the registration dialog.</comment>
+  </data>
+  <data name="RegisteredServersDatabaseEngine" xml:space="preserve">
+    <value>Database Engine</value>
+    <comment>Top node of the Registered Servers tree.</comment>
+  </data>
+  <data name="RegisteredServersLocalGroups" xml:space="preserve">
+    <value>Local Server Groups</value>
+    <comment>Root group node of the Registered Servers tree.</comment>
+  </data>
+  <data name="RegisteredServerToolTip" xml:space="preserve">
+    <value>{0}
+{1}</value>
+    <comment>Registered server tooltip. {0} is the real server name and {1} is the description.</comment>
+  </data>
+  <data name="RegisteredServerNewRegistration" xml:space="preserve">
+    <value>New Server Registration...</value>
+    <comment>Registered Servers group context menu item.</comment>
+  </data>
+  <data name="RegisteredServerNewGroup" xml:space="preserve">
+    <value>New Server Group...</value>
+    <comment>Registered Servers group context menu item.</comment>
+  </data>
+  <data name="RegisteredServerNewQuery" xml:space="preserve">
+    <value>New Query</value>
+    <comment>Registered Servers context menu item that opens a connected query editor.</comment>
+  </data>
+  <data name="RegisteredServerObjectExplorer" xml:space="preserve">
+    <value>Object Explorer</value>
+    <comment>Registered Servers context menu item that connects Object Explorer.</comment>
+  </data>
+  <data name="RegisteredServerTasks" xml:space="preserve">
+    <value>Tasks</value>
+    <comment>Registered Servers context submenu.</comment>
+  </data>
+  <data name="RegisteredServerMoveTo" xml:space="preserve">
+    <value>Move To...</value>
+    <comment>Registered Servers Tasks submenu item.</comment>
+  </data>
+  <data name="RegisteredServerImport" xml:space="preserve">
+    <value>Import...</value>
+    <comment>Registered Servers Tasks submenu item.</comment>
+  </data>
+  <data name="RegisteredServerExport" xml:space="preserve">
+    <value>Export...</value>
+    <comment>Registered Servers Tasks submenu item.</comment>
+  </data>
+  <data name="RegisteredServerDelete" xml:space="preserve">
+    <value>Delete</value>
+    <comment>Registered Servers context menu item.</comment>
+  </data>
+  <data name="RegisteredServerRename" xml:space="preserve">
+    <value>Rename</value>
+    <comment>Registered Servers context menu item.</comment>
+  </data>
+  <data name="RegisteredServerProperties" xml:space="preserve">
+    <value>Properties...</value>
+    <comment>Registered Servers context menu item that edits the registration or group.</comment>
+  </data>
+  <data name="RegisteredServerDeleteTitle" xml:space="preserve">
+    <value>Confirm Deletion</value>
+    <comment>Registered Servers delete confirmation title.</comment>
+  </data>
+  <data name="RegisteredServerDeleteServerConfirm" xml:space="preserve">
+    <value>Are you sure you want to delete the registered server '{0}'?</value>
+    <comment>Delete confirmation. {0} is the registered server name.</comment>
+  </data>
+  <data name="RegisteredServerDeleteGroupConfirm" xml:space="preserve">
+    <value>Are you sure you want to delete the server group '{0}' and all of its contents?</value>
+    <comment>Delete confirmation. {0} is the group name.</comment>
+  </data>
+  <data name="RegisteredServerRenameTitle" xml:space="preserve">
+    <value>Rename</value>
+    <comment>Registered Servers rename dialog title.</comment>
+  </data>
+  <data name="RegisteredServerRenamePrompt" xml:space="preserve">
+    <value>New name:</value>
+    <comment>Registered Servers rename dialog prompt.</comment>
+  </data>
+  <data name="RegisteredServerMoveTitle" xml:space="preserve">
+    <value>Move Server Registration</value>
+    <comment>Move To... dialog title.</comment>
+  </data>
+  <data name="RegisteredServerMovePrompt" xml:space="preserve">
+    <value>Select the new location:</value>
+    <comment>Move To... dialog prompt above the group tree.</comment>
+  </data>
+  <data name="ServerGroupNewTitle" xml:space="preserve">
+    <value>New Server Group Properties</value>
+    <comment>New Server Group dialog title (P2-004 §4).</comment>
+  </data>
+  <data name="ServerGroupEditTitle" xml:space="preserve">
+    <value>Edit Server Group Properties</value>
+    <comment>Server group Properties dialog title.</comment>
+  </data>
+  <data name="ServerGroupName" xml:space="preserve">
+    <value>Group name:</value>
+    <comment>Server group dialog field label.</comment>
+  </data>
+  <data name="ServerGroupDescription" xml:space="preserve">
+    <value>Group description:</value>
+    <comment>Server group dialog field label.</comment>
+    </data>
+  <data name="SqlCmdVariableNotDefinedMessage" xml:space="preserve">
+    <value>'{0}' scripting variable not defined.</value>
+    <comment>SQLCMD mode error (P2-008 §7). {0} is the variable name. The batch is not sent.</comment>
+  </data>
+  <data name="SqlCmdCommandNotSupportedMessage" xml:space="preserve">
+    <value>Command is not supported.</value>
+    <comment>SQLCMD mode warning for a skipped command (P2-008 §7).</comment>
+  </data>
+  <data name="SqlCmdSyntaxErrorMessage" xml:space="preserve">
+    <value>Incorrect syntax was encountered while parsing {0}.</value>
+    <comment>SQLCMD mode error (P2-008 §7 †). {0} is the command, for example :setvar.</comment>
+    </data>
+  <data name="BackupTitle" xml:space="preserve">
+    <value>Back Up Database - {0}</value>
+    <comment>Window title of the Back Up Database task dialog (P2-011 §4). {0} is the database name.</comment>
+  </data>
+  <data name="BackupPageGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>Back Up Database page list entry (P2-011 §4).</comment>
+  </data>
+  <data name="BackupPageMediaOptions" xml:space="preserve">
+    <value>Media Options</value>
+    <comment>Back Up Database page list entry (P2-011 §4).</comment>
+  </data>
+  <data name="BackupPageBackupOptions" xml:space="preserve">
+    <value>Backup Options</value>
+    <comment>Back Up Database page list entry (P2-011 §4).</comment>
+  </data>
+  <data name="BackupPageMediaOptionsPlaceholder" xml:space="preserve">
+    <value>Media options use the defaults: append to the existing backup set without verification.</value>
+    <comment>Placeholder for the Back Up Database Media Options page until its controls are implemented.</comment>
+  </data>
+  <data name="BackupPageBackupOptionsPlaceholder" xml:space="preserve">
+    <value>Backup set options use the defaults: the default backup set name, no expiration, the server compression setting and no encryption.</value>
+    <comment>Placeholder for the Back Up Database Backup Options page until its controls are implemented.</comment>
+  </data>
+  <data name="BackupSourceHeader" xml:space="preserve">
+    <value>Source</value>
+    <comment>Back Up Database General page group heading (P2-011 §4).</comment>
+  </data>
+  <data name="BackupDestinationHeader" xml:space="preserve">
+    <value>Destination</value>
+    <comment>Back Up Database General page group heading (P2-011 §4).</comment>
+  </data>
+  <data name="BackupDatabaseLabel" xml:space="preserve">
+    <value>Database:</value>
+    <comment>Back Up Database General page label for the database drop-down (P2-011 §4).</comment>
+  </data>
+  <data name="BackupRecoveryModelLabel" xml:space="preserve">
+    <value>Recovery model:</value>
+    <comment>Back Up Database General page label for the read-only recovery model (P2-011 §4).</comment>
+  </data>
+  <data name="BackupTypeLabel" xml:space="preserve">
+    <value>Backup type:</value>
+    <comment>Back Up Database General page label for the backup type drop-down (P2-011 §4).</comment>
+  </data>
+  <data name="BackupTypeFull" xml:space="preserve">
+    <value>Full</value>
+    <comment>Backup type choice (P2-011 §5). Also used in the default backup set name.</comment>
+  </data>
+  <data name="BackupTypeDifferential" xml:space="preserve">
+    <value>Differential</value>
+    <comment>Backup type choice (P2-011 §5). Also used in the default backup set name.</comment>
+  </data>
+  <data name="BackupTypeTransactionLog" xml:space="preserve">
+    <value>Transaction Log</value>
+    <comment>Backup type choice (P2-011 §5). Also used in the default backup set name.</comment>
+  </data>
+  <data name="BackupCopyOnlyLabel" xml:space="preserve">
+    <value>Copy-only backup</value>
+    <comment>Back Up Database General page check box (P2-011 §4).</comment>
+  </data>
+  <data name="BackupComponentLabel" xml:space="preserve">
+    <value>Backup component:</value>
+    <comment>Back Up Database General page label for the component radio buttons (P2-011 §4).</comment>
+  </data>
+  <data name="BackupComponentDatabaseLabel" xml:space="preserve">
+    <value>Database</value>
+    <comment>Back Up Database backup component radio button (P2-011 §4).</comment>
+  </data>
+  <data name="BackupComponentFilesLabel" xml:space="preserve">
+    <value>Files and filegroups</value>
+    <comment>Back Up Database backup component radio button (P2-011 §4).</comment>
+  </data>
+  <data name="BackupToLabel" xml:space="preserve">
+    <value>Back up to:</value>
+    <comment>Back Up Database General page label for the destination type drop-down (P2-011 §4).</comment>
+  </data>
+  <data name="BackupToDisk" xml:space="preserve">
+    <value>Disk</value>
+    <comment>Only destination type offered on Linux (P2-011 §5, §10).</comment>
+  </data>
+  <data name="BackupDestinationsLabel" xml:space="preserve">
+    <value>Backup destinations</value>
+    <comment>Accessible name of the Back Up Database destination list (P2-011 §4).</comment>
+  </data>
+  <data name="BackupAdd" xml:space="preserve">
+    <value>Add...</value>
+    <comment>Back Up Database button that adds a destination (P2-011 §4).</comment>
+  </data>
+  <data name="BackupRemove" xml:space="preserve">
+    <value>Remove</value>
+    <comment>Back Up Database button that removes the selected destination (P2-011 §4).</comment>
+  </data>
+  <data name="BackupContentsButton" xml:space="preserve">
+    <value>Contents</value>
+    <comment>Back Up Database button that lists the backup sets in the selected destination (P2-011 §4).</comment>
+  </data>
+  <data name="BackupValidationDatabase" xml:space="preserve">
+    <value>Select a database to back up.</value>
+    <comment>Back Up Database validation message when no database is selected.</comment>
+  </data>
+  <data name="BackupValidationDestination" xml:space="preserve">
+    <value>Add at least one backup destination.</value>
+    <comment>Back Up Database validation message when the destination list is empty.</comment>
+  </data>
+  <data name="BackupCompleted" xml:space="preserve">
+    <value>The backup of database '{0}' completed successfully.</value>
+    <comment>Back Up Database success message (P2-011 §7.2, best guess). {0} is the database name.</comment>
+  </data>
+  <data name="BackupSelectDestinationTitle" xml:space="preserve">
+    <value>Select Backup Destination</value>
+    <comment>Window title of the dialog opened by Add... on the Back Up Database General page (P2-011 §5).</comment>
+  </data>
+  <data name="BackupSelectDestinationPrompt" xml:space="preserve">
+    <value>Select the file or backup device for the backup destination.</value>
+    <comment>Prompt in Select Backup Destination (P2-011 §5, best guess).</comment>
+  </data>
+  <data name="BackupDestinationFileLabel" xml:space="preserve">
+    <value>File name:</value>
+    <comment>Select Backup Destination radio button for a server file (P2-011 §5).</comment>
+  </data>
+  <data name="BackupDestinationDeviceLabel" xml:space="preserve">
+    <value>Backup device:</value>
+    <comment>Select Backup Destination radio button for a backup device (P2-011 §5).</comment>
+  </data>
+  <data name="BackupDestinationBrowse" xml:space="preserve">
+    <value>Browse for a backup file on the server</value>
+    <comment>Accessible name of the ... button in Select Backup Destination.</comment>
+  </data>
+  <data name="BackupFileFilter" xml:space="preserve">
+    <value>Backup Files (*.bak;*.trn)</value>
+    <comment>File type filter in the server file picker opened from Select Backup Destination (P2-011 §5).</comment>
+  </data>
+  <data name="BackupContentsTitle" xml:space="preserve">
+    <value>Backup Media Contents</value>
+    <comment>Window title of the Contents list (P2-011 §5, best guess).</comment>
+  </data>
+  <data name="BackupContentsHeading" xml:space="preserve">
+    <value>Backup sets in {0}:</value>
+    <comment>Heading of the Contents list. {0} is the backup file or device name.</comment>
+  </data>
+  <data name="BackupContentsName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Contents column header (P2-011 §5).</comment>
+  </data>
+  <data name="BackupContentsType" xml:space="preserve">
+    <value>Type</value>
+    <comment>Contents column header (P2-011 §5).</comment>
+  </data>
+  <data name="BackupContentsDatabase" xml:space="preserve">
+    <value>Database</value>
+    <comment>Contents column header.</comment>
+  </data>
+  <data name="BackupContentsDate" xml:space="preserve">
+    <value>Date</value>
+    <comment>Contents column header (P2-011 §5).</comment>
+  </data>
+  <data name="BackupContentsSize" xml:space="preserve">
+    <value>Size</value>
+    <comment>Contents column header (P2-011 §5).</comment>
+  </data>
+  <data name="BackupContentsPosition" xml:space="preserve">
+    <value>Position</value>
+    <comment>Contents column header (P2-011 §5).</comment>
+  </data>
+  <data name="BackupContentsSizeValue" xml:space="preserve">
+    <value>{0:N2} MB</value>
+    <comment>Contents backup set size. {0} is the size in megabytes.</comment>
+  </data>
+  <data name="BackupContentsEmpty" xml:space="preserve">
+    <value>The destination contains no backup sets.</value>
+    <comment>Contents message when the file or device holds no backup sets.</comment>
+  </data>
+  <data name="BackupContentsTypeFull" xml:space="preserve">
+    <value>Full</value>
+    <comment>Contents backup set type for a full database backup.</comment>
+  </data>
+  <data name="BackupContentsTypeLog" xml:space="preserve">
+    <value>Transaction Log</value>
+    <comment>Contents backup set type for a log backup.</comment>
+  </data>
+  <data name="BackupContentsTypeFile" xml:space="preserve">
+    <value>File</value>
+    <comment>Contents backup set type for a file backup.</comment>
+  </data>
+  <data name="BackupContentsTypeDifferential" xml:space="preserve">
+    <value>Differential</value>
+    <comment>Contents backup set type for a differential database backup.</comment>
+  </data>
+  <data name="BackupContentsTypeDifferentialFile" xml:space="preserve">
+    <value>Differential File</value>
+    <comment>Contents backup set type for a differential file backup.</comment>
+  </data>
+  <data name="BackupContentsTypePartial" xml:space="preserve">
+    <value>Partial</value>
+    <comment>Contents backup set type for a partial backup.</comment>
+  </data>
+  <data name="BackupContentsTypeDifferentialPartial" xml:space="preserve">
+    <value>Differential Partial</value>
+    <comment>Contents backup set type for a differential partial backup.</comment>
+    </data>
   <data name="SnippetPickerPrompt" xml:space="preserve">
     <value>Insert Snippet:</value>
     <comment>P2-007 inline snippet picker prompt, followed by the folder breadcrumb and the typed filter.</comment>

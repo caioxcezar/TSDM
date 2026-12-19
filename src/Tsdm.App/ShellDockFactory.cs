@@ -45,6 +45,8 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
     internal const string OutputId = "Output";
     internal const string ErrorListId = "ErrorList";
     internal const string PropertiesId = "Properties";
+    internal const string TemplateBrowserId = "TemplateBrowser";
+    internal const string RegisteredServersId = "Registered Servers";
     private readonly Localizer _language;
     private readonly CommandRegistry _commands;
     private readonly ObjectExplorerModel _explorer;
@@ -210,6 +212,106 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
     }
 
     private ISolutionExplorerHost? _solutionHost;
+
+    /// <summary>Template library shown by the Template Browser (P2-003 §7.5, §10).</summary>
+    internal TemplateLibrary Templates
+    {
+        get => _templates ??= new TemplateLibrary(TemplateLibrary.UserRootFor(
+            Settings?.DataDirectory ?? Path.Combine(Path.GetTempPath(), $"tsdm-templates-{Environment.ProcessId}")));
+        init => _templates = value;
+    }
+
+    private TemplateLibrary? _templates;
+    private TemplateBrowserView? _templateBrowserView;
+    private ITemplateBrowserHost? _templateHost;
+
+    internal TemplateBrowserView? TemplateBrowserView => _templateBrowserView;
+
+    /// <summary>Carries out the Template Browser's Open and Edit actions (P2-003 §7).</summary>
+    internal ITemplateBrowserHost? TemplateHost
+    {
+        get => _templateHost;
+        set
+        {
+            _templateHost = value;
+            if (_templateBrowserView != null)
+                _templateBrowserView.Host = value;
+        }
+    }
+
+    /// <summary>Supplies the Registered Servers store (P2-004 §7.8); set by the shell.</summary>
+    internal Func<RegisteredServerStore>? RegisteredServerStore { get; set; }
+
+    internal RegisteredServersView? RegisteredServersView { get; private set; }
+
+    /// <summary>Carries out the actions chosen in Registered Servers (P2-004 §6, §7).</summary>
+    internal IRegisteredServersHost? RegisteredServersHost
+    {
+        get => _registeredServersHost;
+        set
+        {
+            _registeredServersHost = value;
+            if (RegisteredServersView != null)
+                RegisteredServersView.Host = value;
+        }
+    }
+
+    private IRegisteredServersHost? _registeredServersHost;
+
+    /// <summary>Shows Registered Servers tabbed with Object Explorer on first use (P2-004 §4, Ctrl+Alt+G).</summary>
+    internal RegisteredServersView? ShowRegisteredServers(IRootDock root)
+    {
+        var tool = FindTool(root, RegisteredServersId);
+        if (tool == null)
+        {
+            tool = new Tool { Id = RegisteredServersId };
+            if (FindTool(root, ExplorerId) is { Owner: IToolDock explorerPane } && FindRoot(explorerPane) == root)
+            {
+                BindRegisteredServers(tool);
+                AddDockable(explorerPane, tool);
+            }
+            else
+            {
+                if (FindDockable(root, d => d.Id == "documents") is not IDocumentDock documents)
+                    return null;
+                var pane = CreateToolDock();
+                pane.Id = "registered-servers-dock";
+                pane.Alignment = Alignment.Left;
+                SplitToDock(documents, pane, DockOperation.Left);
+                pane.Proportion = DefaultExplorerWidth / DefaultWindowWidth;
+                documents.Proportion = 1 - pane.Proportion;
+                BindRegisteredServers(tool);
+                AddDockable(pane, tool);
+            }
+        }
+        else if (tool.Content is not global::Tsdm.App.RegisteredServersView)
+        {
+            BindRegisteredServers(tool);
+        }
+        if (tool.DockingState.HasFlag(DockingWindowState.Hidden))
+        {
+            RestoreDockable(tool);
+            if (_hiddenAutoHide.Remove(tool))
+                PinDockable(tool);
+        }
+        if (IsDockablePinned(tool))
+            PreviewPinnedDockable(tool);
+        SetActiveDockable(tool);
+        if (FindRoot(tool)?.Window is { Host: null } window)
+            window.Present(window.IsModal);
+        ActivateWindow(tool);
+        if (RegisteredServersView is { } view)
+            FocusToolContent(view.Tree, view.FocusTree);
+        return RegisteredServersView;
+    }
+
+    private void BindRegisteredServers(Tool tool)
+    {
+        if (RegisteredServersView == null && RegisteredServerStore?.Invoke() is { } store)
+            RegisteredServersView = new RegisteredServersView(_language, store) { Host = _registeredServersHost };
+        BindTitle(tool, "RegisteredServers");
+        tool.Content = RegisteredServersView;
+    }
 
     internal Func<ObjectExplorerNode, ScriptAsRequest, ScriptAsAction, ScriptAsTarget, Task>? ScriptRequested
     {
@@ -1468,6 +1570,48 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         }
     }
 
+    /// <summary>Shows the Template Browser, docked right on first use (P2-003 §4, Ctrl+Alt+T).</summary>
+    internal TemplateBrowserView? ShowTemplateBrowser(IRootDock root)
+    {
+        var tool = FindTool(root, TemplateBrowserId);
+        if (tool == null)
+        {
+            if (FindDockable(root, d => d.Id == "documents") is not IDocumentDock documents)
+                return null;
+            var pane = CreateToolDock();
+            pane.Id = "template-browser-dock";
+            pane.Alignment = Alignment.Right;
+            SplitToDock(documents, pane, DockOperation.Right);
+            pane.Proportion = 0.25;
+            documents.Proportion = 0.75;
+            tool = new Tool { Id = TemplateBrowserId };
+            BindTemplateBrowser(tool);
+            AddDockable(pane, tool);
+        }
+        else if (tool.Content is not global::Tsdm.App.TemplateBrowserView)
+        {
+            BindTemplateBrowser(tool);
+        }
+        if (tool.DockingState.HasFlag(DockingWindowState.Hidden))
+        {
+            RestoreDockable(tool);
+            if (_hiddenAutoHide.Remove(tool))
+                PinDockable(tool);
+        }
+        if (IsDockablePinned(tool))
+            PreviewPinnedDockable(tool);
+        SetActiveDockable(tool);
+        if (FindRoot(tool)?.Window is { Host: null } window)
+            window.Present(window.IsModal);
+        ActivateWindow(tool);
+        if (_templateBrowserView is { } view)
+        {
+            view.RefreshRecent();
+            FocusToolContent(view.Tree, () => view.Tree.Focus());
+        }
+        return _templateBrowserView;
+    }
+
     internal BookmarksView? ShowBookmarks(IRootDock root)
     {
         var tool = FindTool(root, BookmarksId);
@@ -1761,6 +1905,10 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
             oldErrorList.Content = null;
         if (FindTool(current, PropertiesId) is { } oldProperties)
             oldProperties.Content = null;
+        if (FindTool(current, TemplateBrowserId) is { } oldTemplates)
+            oldTemplates.Content = null;
+        if (FindTool(current, RegisteredServersId) is { } oldRegisteredServers)
+            oldRegisteredServers.Content = null;
         foreach (var document in openDocuments)
         {
             if (document.Owner is IDock owner)
@@ -1915,6 +2063,10 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
             BindErrorList(errorList);
         if (FindTool(root, PropertiesId) is Tool properties)
             BindProperties(properties);
+        if (FindTool(root, TemplateBrowserId) is Tool templates)
+            BindTemplateBrowser(templates);
+        if (FindTool(root, RegisteredServersId) is Tool registeredServers)
+            BindRegisteredServers(registeredServers);
         if (FindDockable(root, d => d.Id == "documents") is DocumentDock documents)
             documents.EmptyContent = string.Empty;
         InitLayout(root);
@@ -1971,6 +2123,13 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         }
         BindTitle(tool, "ErrorList");
         tool.Content = ErrorListView;
+    }
+
+    private void BindTemplateBrowser(Tool tool)
+    {
+        _templateBrowserView ??= new TemplateBrowserView(_language, Templates, Settings) { Host = TemplateHost };
+        BindTitle(tool, "TemplateBrowserTitle");
+        tool.Content = _templateBrowserView;
     }
 
     private void BindProperties(Tool tool)

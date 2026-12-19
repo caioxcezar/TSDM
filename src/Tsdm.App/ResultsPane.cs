@@ -24,6 +24,8 @@ internal sealed class ResultsPane : DockPanel
     private const string GridIcon = "M1,1 H11 V11 H1 Z M1,4.5 H11 M1,8 H11 M4.5,1 V11 M8,1 V11";
     private const string PageIcon = "M2,1 H8 L10,3 V11 H2 Z M4,5 H8 M4,7 H8 M4,9 H8";
     private const string StatisticsIcon = "M1,11 H11 M3,11 V6 M6,11 V2 M9,11 V4";
+    // Original icon: three linked operator boxes, root on the left (P2-001 §4).
+    private const string PlanIcon = "M1,4.5 H4 V7.5 H1 Z M8,1 H11 V4 H8 Z M8,8 H11 V11 H8 Z M4,6 H6 V2.5 H8 M6,6 V9.5 H8";
     private const double DefaultMinimumGridHeight = 120;
     private const double GridSplitterHeight = 4;
 
@@ -34,6 +36,7 @@ internal sealed class ResultsPane : DockPanel
     private readonly Border _gridZoomBar;
     private readonly DropDownButton _gridZoomButton;
     private readonly ClientStatisticsView _statistics;
+    private readonly ExecutionPlanView _plan;
     private readonly List<ResultGrid> _gridList = [];
     private readonly StringBuilder _messages = new();
     private readonly StringBuilder _pendingText = new();
@@ -129,6 +132,15 @@ internal sealed class ResultsPane : DockPanel
             Content = _statistics,
             Header = Header(StatisticsIcon, "ClientStatisticsTab")
         };
+        _plan = new ExecutionPlanView(language);
+        ExecutionPlanTab = new TabItem
+        {
+            Name = "ExecutionPlanTab",
+            IsVisible = false,
+            Content = _plan,
+            Header = Header(PlanIcon, "ExecutionPlanTab")
+        };
+        ExecutionPlanTab.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ExecutionPlanTab"));
         ResultsTab.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ResultsTab"));
         MessagesTab.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "MessagesTab"));
         ClientStatisticsTab.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ClientStatisticsTab"));
@@ -137,7 +149,7 @@ internal sealed class ResultsPane : DockPanel
             Name = "ResultTabs",
             TabStripPlacement = Avalonia.Controls.Dock.Top,
             Classes = { "resultTabs" },
-            Items = { ResultsTab, MessagesTab, ClientStatisticsTab }
+            Items = { ResultsTab, MessagesTab, ExecutionPlanTab, ClientStatisticsTab }
         };
         Tabs.SelectionChanged += (_, _) => UpdateGridZoomBarVisibility();
         Children.Add(_gridZoomBar);
@@ -148,6 +160,7 @@ internal sealed class ResultsPane : DockPanel
             {
                 UpdateHeaders();
                 _statistics.Refresh();
+                _plan.Refresh();
             }
         };
         UpdateHeaders();
@@ -157,6 +170,9 @@ internal sealed class ResultsPane : DockPanel
     public TabItem ResultsTab { get; }
     public TabItem MessagesTab { get; }
     public TabItem ClientStatisticsTab { get; }
+    /// <summary>The Execution plan tab after Messages (P2-001 §4); shown while the pane holds a plan.</summary>
+    public TabItem ExecutionPlanTab { get; }
+    public ExecutionPlanView ExecutionPlan => _plan;
     public MessageEditor Messages { get; }
     public TextEditor TextView { get; }
     public Border GridZoomBar => _gridZoomBar;
@@ -332,6 +348,7 @@ internal sealed class ResultsPane : DockPanel
             _programmaticTextScroll = false;
         }
         ResultsTab.Content = destination == ResultDestination.Text ? TextView : _gridScroll;
+        ShowExecutionPlan(null);
         UpdateHeaders();
         UpdateGridZoomBarVisibility();
     }
@@ -458,6 +475,20 @@ internal sealed class ResultsPane : DockPanel
         ClientStatisticsTab.IsVisible = trials.Count > 0;
     }
 
+    /// <summary>Shows <paramref name="plan"/> in the Execution plan tab, or hides the tab for null.
+    /// With <paramref name="activate"/> the tab becomes the selected one (P2-001 §7.1).</summary>
+    public void ShowExecutionPlan(ExecutionPlan? plan, bool activate = false)
+    {
+        _plan.ShowPlan(plan);
+        var visible = plan is { Statements.Count: > 0 };
+        if (!visible && Tabs.SelectedItem == ExecutionPlanTab)
+            Tabs.SelectedItem = ResultsTab.IsVisible ? ResultsTab : MessagesTab;
+        ExecutionPlanTab.IsVisible = visible;
+        if (visible && activate)
+            Tabs.SelectedItem = ExecutionPlanTab;
+        UpdateGridZoomBarVisibility();
+    }
+
     public bool SelectAdjacentTab(int delta)
     {
         var visible = Tabs.Items.OfType<TabItem>().Where(item => item.IsVisible).ToArray();
@@ -489,6 +520,10 @@ internal sealed class ResultsPane : DockPanel
         else if (Tabs.SelectedItem == ClientStatisticsTab)
         {
             return _statistics.Focus();
+        }
+        else if (Tabs.SelectedItem == ExecutionPlanTab)
+        {
+            return _plan.Focus();
         }
 
         return Tabs.Focus();

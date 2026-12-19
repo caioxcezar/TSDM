@@ -109,12 +109,21 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     // QE-004 §5: per-editor toggle, defaulted from Options at creation.
     private bool _intelliSenseEnabled =
         settings?.Get(SettingsStore.IntelliSenseEnabled) ?? SettingsStore.IntelliSenseEnabled.DefaultValue;
-    // P-23 owns SQLCMD behavior; this editor only tracks the mode so IntelliSense can respect it (QE-004 §7).
+    // P2-008: per-editor SQLCMD Mode; drives command shading, preprocessing and IntelliSense (QE-004 §7).
     private bool _sqlCmdMode =
         settings?.Get(SettingsStore.QueryOpenSqlCmdMode) ?? SettingsStore.QueryOpenSqlCmdMode.DefaultValue;
     private bool _includeClientStatistics = settings?.Get(SettingsStore.QueryIncludeClientStatistics)
         ?? SettingsStore.QueryIncludeClientStatistics.DefaultValue;
     private readonly ClientStatisticsHistory _clientStatistics = new();
+    // P2-001 §7.2: per-editor Include Actual Execution Plan toggle, defaulted from Options at creation.
+    private bool _includeActualPlan = settings?.Get(SettingsStore.QueryIncludeActualExecutionPlan)
+        ?? SettingsStore.QueryIncludeActualExecutionPlan.DefaultValue;
+    // Showplan documents of the current run, grouped by the batch that returned them.
+    private readonly List<IReadOnlyList<string>> _planBatches = [];
+    private List<string> _planBatch = [];
+
+    /// <summary>What a run sends: the script itself, a syntax check, or an estimated plan request.</summary>
+    private enum RunKind { Execute, Parse, EstimatedPlan }
     internal bool IsSaving { get; private set; }
 
     internal static readonly AttachedProperty<QueryDocument?> StateProperty =
@@ -178,6 +187,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             if (_sqlCmdMode == value)
                 return;
             _sqlCmdMode = value;
+            SetSqlCmdHighlighting(value);
             OnIntelliSenseStateChanged();
         }
     }
@@ -202,6 +212,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         "IntelliSenseEnabled" => _intelliSenseEnabled,
         "SqlCmdMode" => _sqlCmdMode,
         "ClientStatistics" => _includeClientStatistics,
+        "ActualPlan" => _includeActualPlan,
         "WordWrap" => ActiveEditor.WordWrap,
         _ => false
     };
@@ -306,6 +317,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         view.SplitChanged += (_, _) => _refreshCommands();
         SetEngineMajorVersion(Session?.EngineMajorVersion);
         SetBatchSeparator(_queryOptions.BatchSeparator);
+        SetSqlCmdHighlighting(_sqlCmdMode);
         ApplyIntelliSenseOptions();
         view.MarginBar.SetFileFormat(_format);
         if (settings != null)
@@ -357,6 +369,13 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         commands.Register("ExecuteQuery", async () => await ExecuteAsync(), () => !IsExecuting && !_preparing && !IsClosed);
         commands.Register("ParseQuery", async () => await ParseAsync(),
             () => Session != null && !IsExecuting && !_preparing && !IsClosed);
+        commands.Register("EstimatedPlan", async () => await DisplayEstimatedPlanAsync(),
+            () => !IsExecuting && !_preparing && !IsClosed);
+        commands.Register("ActualPlan", () =>
+        {
+            _includeActualPlan = !_includeActualPlan;
+            ToggleStateChanged?.Invoke(this, EventArgs.Empty);
+        }, () => !IsExecuting && !_preparing && !IsClosed);
         commands.Register("ListMembers", () => ActiveEditor.TriggerCompletion(), () => IsIntelliSenseActive);
         commands.Register("CompleteWord", () => ActiveEditor.TriggerCompletion(completeWord: true), () => IsIntelliSenseActive);
         commands.Register("QuickInfo", () => ActiveEditor.ShowQuickInfoAtCaret(), () => IsIntelliSenseActive);
@@ -502,6 +521,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     {
         secondary.EngineMajorVersion = Session?.EngineMajorVersion;
         secondary.BatchSeparator = _queryOptions.BatchSeparator;
+        secondary.SqlCmdMode = _sqlCmdMode;
         secondary.CompletionProvider = ProvideCompletion;
         secondary.QuickInfoProvider = ProvideQuickInfo;
         secondary.ShowDiagnostics(ShowSquiggles ? Diagnostics : []);
@@ -527,6 +547,13 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         if (view.SecondaryEditor is { } secondary)
             secondary.EngineMajorVersion = version;
         ScheduleDiagnostics();
+    }
+
+    private void SetSqlCmdHighlighting(bool enabled)
+    {
+        editor.SqlCmdMode = enabled;
+        if (view.SecondaryEditor is { } secondary)
+            secondary.SqlCmdMode = enabled;
     }
 
     private void SetBatchSeparator(string separator)
@@ -561,7 +588,15 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     private Task ParseAsync()
     {
         var (sql, firstLine) = CaptureText();
-        return ExecuteSqlAsync(sql, firstLine, parseOnly: true);
+        return ExecuteSqlAsync(sql, firstLine, RunKind.Parse);
+    }
+
+    /// <summary>Sends the selection, or the whole text, with plan-only mode on: nothing executes and
+    /// the Execution plan tab becomes active (P2-001 §7.1). Errors go to Messages.</summary>
+    internal Task DisplayEstimatedPlanAsync()
+    {
+        var (sql, firstLine) = CaptureText();
+        return ExecuteSqlAsync(sql, firstLine, RunKind.EstimatedPlan);
     }
 
     internal async Task ExecuteQueryShortcutAsync(string commandName)
@@ -580,11 +615,13 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         await ExecuteSqlAsync(batch, 1);
     }
 
-    private async Task ExecuteSqlAsync(string sql, int firstLine, bool parseOnly = false)
+    private async Task ExecuteSqlAsync(string sql, int firstLine, RunKind kind = RunKind.Execute)
     {
         if (IsExecuting || _preparing || IsClosed)
             return;
-        var destination = parseOnly ? ResultDestination.Grid : Destination;
+        var parseOnly = kind == RunKind.Parse;
+        // A parse or an estimated plan returns no result sets, so the pane shows only Messages and the plan.
+        var destination = kind == RunKind.Execute ? Destination : ResultDestination.Grid;
         ReportTarget? reportTarget = null;
         if (Session == null && !parseOnly && _reconnectSource != null)
         {
@@ -652,6 +689,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _runGridOptions = _queryOptions.Grid;
         _runTextOptions = _queryOptions.Text;
         _gridColumnTypes = [];
+        _planBatches.Clear();
+        _planBatch = [];
         _pane.JsonInTextAsLink = _runGridOptions.DisplayJsonAsHyperlink;
         _pane.RetainLineBreaksOnCopy = _runGridOptions.RetainLineBreaksOnCopyOrSave;
         _pane.QuoteCsvOnSave = _runGridOptions.QuoteCsvStrings;
@@ -673,7 +712,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         if (_reestablishedSession != null && ReferenceEquals(_reestablishedSession, Session))
             Message(language["ConnectionReestablishedMessage"]);
         _reestablishedSession = null;
-        if (!parseOnly && !string.IsNullOrEmpty(sql))
+        if (kind == RunKind.Execute && !string.IsNullOrEmpty(sql))
         {
             if (destination == ResultDestination.Grid && _runGridOptions.IncludeQuery)
                 _pane.AppendMessage(sql);
@@ -690,7 +729,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         UpdateTitle();
         ConnectionChanged?.Invoke(this, EventArgs.Empty);
         _refreshCommands();
-        await (_running = RunAsync(Session!, sql, firstLine, run, execution, parseOnly));
+        await (_running = RunAsync(Session!, sql, firstLine, run, execution, kind));
     }
 
     /// <summary>The text Execute sends and the editor line it starts on (QE-003 §7 What text is
@@ -1475,9 +1514,11 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     }
 
     private async Task RunAsync(IQuerySession current, string sql, int firstLine, long run,
-        CancellationTokenSource execution, bool parseOnly)
+        CancellationTokenSource execution, RunKind kind)
     {
+        var parseOnly = kind == RunKind.Parse;
         BatchResult result;
+        var sqlCmdMode = _sqlCmdMode;
         try
         {
             var cancellationToken = execution.Token;
@@ -1488,9 +1529,17 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 _sessionOptionsPending = false;
             }
             current.CommandTimeoutSeconds = _queryOptions.ExecutionTimeoutSeconds;
-            var batches = BatchSplitter.Split(sql, _queryOptions.BatchSeparator);
+            // P2-008 §7: SQLCMD mode applies commands and $(var) before batches are sent.
+            var batches = sqlCmdMode
+                ? SqlCmdScript.Split(sql, _queryOptions.BatchSeparator)
+                : BatchSplitter.Split(sql, _queryOptions.BatchSeparator);
             if (parseOnly)
                 result = await current.ParseAsync(batches, PostEvent, firstLine, cancellationToken);
+            else if (kind == RunKind.EstimatedPlan)
+                result = await current.DisplayEstimatedPlanAsync(batches, PostEvent, firstLine, cancellationToken);
+            else if (_includeActualPlan)
+                result = await current.ExecuteWithActualPlanAsync(batches, PostEvent, _includeClientStatistics,
+                    firstLine, cancellationToken);
             else if (_includeClientStatistics)
                 result = await current.ExecuteWithStatisticsAsync(batches, PostEvent, firstLine, cancellationToken);
             else
@@ -1517,7 +1566,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             result = new BatchResult(BatchOutcome.Failed, !parseOnly && current.IsOpen);
         }
         // Posted after every event of this run, so the status is applied last.
-        PostRunCompletion(() => FinishRunAsync(run, execution, result, parseOnly));
+        PostRunCompletion(() => FinishRunAsync(run, execution, result, kind));
     }
 
     private void CancelExecution()
@@ -1683,7 +1732,16 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             case BatchEvent.DatabaseUnknown:
                 _runDatabaseUnknown = true;
                 break;
+            case BatchEvent.Plan plan:
+                _batchHasOutput = true;
+                _planBatch.Add(plan.Xml);
+                break;
             case BatchEvent.BatchEnd end:
+                if (_planBatch.Count > 0)
+                {
+                    _planBatches.Add(_planBatch);
+                    _planBatch = [];
+                }
                 if (end.Success && !_batchHasOutput)
                     Message(language["CommandsCompletedMessage"]);
                 _batchHasOutput = false;
@@ -1698,7 +1756,46 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             case BatchEvent.LoopEnd loop:
                 Message(language.Format("ExecutionLoopEndMessage", loop.Count));
                 break;
+            case BatchEvent.ScriptIssue issue:
+                ReportScriptIssue(issue);
+                break;
         }
+    }
+
+    /// <summary>Shows the plans this run captured in the Execution plan tab (P2-001 §4, §7).</summary>
+    private void ShowCapturedPlan(bool activate)
+    {
+        if (_planBatch.Count > 0)
+        {
+            _planBatches.Add(_planBatch);
+            _planBatch = [];
+        }
+        if (_planBatches.Count == 0)
+            return;
+        try
+        {
+            _pane.ShowExecutionPlan(ExecutionPlan.Parse(_planBatches), activate);
+        }
+        catch (FormatException ex)
+        {
+            _pane.AppendMessage(language.Format("ExecutionPlanUnreadable", ex.Message), isError: true);
+        }
+    }
+
+    /// <summary>Shows a SQLCMD-mode issue in Messages (P2-008 §7); errors link to their editor line.</summary>
+    private void ReportScriptIssue(BatchEvent.ScriptIssue issue)
+    {
+        _batchHasOutput = true;
+        var text = issue.Kind switch
+        {
+            SqlCmdIssueKind.UndefinedVariable => language.Format("SqlCmdVariableNotDefinedMessage", issue.Argument),
+            SqlCmdIssueKind.SyntaxError => language.Format("SqlCmdSyntaxErrorMessage", issue.Argument),
+            _ => language["SqlCmdCommandNotSupportedMessage"]
+        };
+        var isError = issue.Kind != SqlCmdIssueKind.UnsupportedCommand;
+        if (isError)
+            _runErrors = true;
+        Message(text, isError, isError ? issue.Line : null);
     }
 
     private void ReportDiagnostic(BatchEvent.Diagnostic message)
@@ -1905,8 +2002,10 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         }
     }
 
-    private async Task FinishRunAsync(long run, CancellationTokenSource execution, BatchResult result, bool parseOnly)
+    private async Task FinishRunAsync(long run, CancellationTokenSource execution, BatchResult result, RunKind kind)
     {
+        var parseOnly = kind == RunKind.Parse;
+        var executes = kind == RunKind.Execute;
         if (IsClosed || !ReferenceEquals(_execution, execution) ||
             (!_gate.Accepts(run) && !_userCancellationRequested))
             return;
@@ -1991,12 +2090,13 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             else if (result.Outcome == BatchOutcome.Succeeded && !_runErrors)
                 state = ResultRunState.Succeeded;
         }
-        if (!_userCancellationRequested && !parseOnly && result.Statistics is { } statistics)
+        if (!_userCancellationRequested && executes && result.Statistics is { } statistics)
         {
             _clientStatistics.Record(statistics);
             _pane.ShowClientStatistics(_clientStatistics.Trials);
         }
         _pane.ShowTabs(ResultTabs.For(_runDestination, state, _resultSets, TextMessagesSeparated));
+        ShowCapturedPlan(activate: kind == RunKind.EstimatedPlan);
         if (view.ResultsInSeparateTab)
         {
             var switchToResults = _runDestination == ResultDestination.Grid
@@ -2018,9 +2118,9 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         if (Session is { } activeSession)
             RememberProfile(activeSession);
         // QE-008 Disconnect after the query executes: the next Execute shows DLG-001 even after a loss.
-        if (!parseOnly && _queryOptions.DisconnectAfterExecution)
+        if (executes && _queryOptions.DisconnectAfterExecution)
             ForgetLostConnection();
-        if (!parseOnly && _queryOptions.DisconnectAfterExecution && Session is { } toDisconnect)
+        if (executes && _queryOptions.DisconnectAfterExecution && Session is { } toDisconnect)
         {
             Session = null;
             SetEngineMajorVersion(null);

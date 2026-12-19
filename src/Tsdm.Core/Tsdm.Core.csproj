@@ -7,6 +7,8 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="SqlVocabulary/*.json" LogicalName="Tsdm.Core.SqlVocabulary.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Templates/Sql/**/*.sql" LogicalName="Tsdm.Core.Templates/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="StandardReports/*.json" LogicalName="Tsdm.Core.StandardReports.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Snippets/**/*.snippet" LogicalName="Tsdm.Core.Snippets.%(RecursiveDir)%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="Tsdm.Core.Tests" />
     <PackageReference Include="Microsoft.SqlServer.TransactSql.ScriptDom" />

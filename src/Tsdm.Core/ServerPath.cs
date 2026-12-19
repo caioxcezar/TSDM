@@ -43,6 +43,8 @@ public sealed class ServerPath
         !string.IsNullOrWhiteSpace(name) && name is not "." and not ".." &&
         name.IndexOf(Separator, StringComparison.Ordinal) < 0 && (Separator == '/' || name.IndexOfAny(['/', ':', '*', '?', '"', '<', '>', '|']) < 0);
 
+    /// <summary>Matches <paramref name="name"/> against a filter; <c>;</c> separates alternatives (for example <c>*.bak;*.trn</c>).</summary>
     public bool Matches(string pattern, string name) =>
-        pattern == "*.*" || FileSystemName.MatchesSimpleExpression(pattern, name, ignoreCase: Separator == '\\');
+        pattern.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Any(part =>
+            part == "*.*" || FileSystemName.MatchesSimpleExpression(part, name, ignoreCase: Separator == '\\'));
 }

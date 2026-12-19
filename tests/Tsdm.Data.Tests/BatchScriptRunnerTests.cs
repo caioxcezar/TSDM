@@ -49,6 +49,32 @@ public class BatchScriptRunnerTests
         Assert.Equal(13, Assert.Single(events.OfType<Diagnostic>()).Line);
     }
 
+    [Fact]
+    public async Task P2008_03_UndefinedVariable_ReportsAndSendsNoFurtherBatches()
+    {
+        var session = new FakeSession();
+        List<BatchEvent> events = [];
+        var outcome = await BatchScriptRunner.RunAsync(session,
+            SqlCmdScript.Split("SELECT 1\nGO\nSELECT $(x)\nGO\nSELECT 3", "GO", _ => null), events.Add, firstLine: 5,
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(BatchOutcome.Failed, outcome.Outcome);
+        Assert.True(outcome.CanReuseConnection);
+        Assert.Equal(["SELECT 1\n"], session.Sent);
+        Assert.Equal(new ScriptIssue(SqlCmdIssueKind.UndefinedVariable, "x", 7), Assert.Single(events.OfType<ScriptIssue>()));
+    }
+
+    [Fact]
+    public async Task P2008_UnsupportedCommand_WarnsAndRunsTheRest()
+    {
+        var session = new FakeSession();
+        List<BatchEvent> events = [];
+        var outcome = await BatchScriptRunner.RunAsync(session, SqlCmdScript.Split("SELECT 1\nGO\n:help", "GO", _ => null),
+            events.Add, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(BatchOutcome.Succeeded, outcome.Outcome);
+        Assert.Equal(["SELECT 1\n"], session.Sent);
+        Assert.Equal(SqlCmdIssueKind.UnsupportedCommand, Assert.Single(events.OfType<ScriptIssue>()).Kind);
+    }
+
     [Theory]
     [InlineData(BatchOutcome.Canceled, true)]
     [InlineData(BatchOutcome.Canceled, false)]

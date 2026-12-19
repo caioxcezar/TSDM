@@ -49,6 +49,8 @@ public class ObjectExplorerContextMenuTests
                     "---",
                     "Tasks",
                     "---",
+                    "Reports",
+                    "---",
                     "Rename",
                     "Delete",
                     "---",
@@ -81,12 +83,14 @@ public class ObjectExplorerContextMenuTests
                     "---",
                     "Activity Monitor",
                     "---",
+                    "Reports",
+                    "---",
                     "Refresh",
                     "Properties"
                 ],
                 serverControls.Select(FormatMenuControl).ToArray());
             Assert.False(Assert.Single(serverControls.OfType<MenuItem>(), m => m.Name == "ObjectExplorerRegister").IsEnabled);
-            Assert.False(Assert.Single(serverControls.OfType<MenuItem>(), m => m.Name == "ObjectExplorerActivityMonitor").IsEnabled);
+            Assert.True(Assert.Single(serverControls.OfType<MenuItem>(), m => m.Name == "ObjectExplorerActivityMonitor").IsEnabled);
         }
         finally
         {
@@ -117,6 +121,8 @@ public class ObjectExplorerContextMenuTests
                     "Script Database as",
                     "---",
                     "Tasks",
+                    "---",
+                    "Reports",
                     "---",
                     "Refresh",
                     "Properties"

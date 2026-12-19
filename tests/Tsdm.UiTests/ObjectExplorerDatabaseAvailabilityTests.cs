@@ -78,13 +78,13 @@ public partial class ObjectExplorerDatabaseAvailabilityTests
             Assert.True(takeOffline.Command!.CanExecute(null));
             Assert.False(bringOnline.IsEnabled);
             Assert.False(shrink.IsEnabled);
-            Assert.False(backUp.IsEnabled);
-            Assert.False(restore.IsEnabled);
+            Assert.True(backUp.IsEnabled);
+            Assert.True(restore.IsEnabled);
             Assert.True(generateScripts.IsEnabled);
             Assert.True(generateScripts.Command!.CanExecute(null));
             Assert.True(importFlatFile.IsEnabled);
-            Assert.False(importData.IsEnabled);
-            Assert.False(exportData.IsEnabled);
+            Assert.True(importData.IsEnabled);
+            Assert.True(exportData.IsEnabled);
 
             explorerView.NodeContextMenu.Hide();
 

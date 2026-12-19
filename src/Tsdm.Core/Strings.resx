@@ -543,4 +543,124 @@
     <value>[{0:yyyy-MM-dd HH:mm:ss.fff'Z'}] Failed {1} ({2:0.###} ms)</value>
     <comment>Object Explorer output for a failed query. {0} is a UTC timestamp, {1} is the tree node path, and {2} is the elapsed time in milliseconds.</comment>
   </data>
+  <data name="ReportActivityTopConnections" xml:space="preserve">
+    <value>Activity - Top Connections</value>
+    <comment>Standard server report name (P2-016 §4).</comment>
+  </data>
+  <data name="ReportIndexUsageStatistics" xml:space="preserve">
+    <value>Index Usage Statistics</value>
+    <comment>Standard database report name (P2-016 §4).</comment>
+  </data>
+  <data name="ReportConnections" xml:space="preserve">
+    <value>Connections</value>
+    <comment>Report label: number of connections.</comment>
+  </data>
+  <data name="ReportLogins" xml:space="preserve">
+    <value>Logins</value>
+    <comment>Report label: number of distinct logins.</comment>
+  </data>
+  <data name="ReportHosts" xml:space="preserve">
+    <value>Hosts</value>
+    <comment>Report label: number of distinct client hosts.</comment>
+  </data>
+  <data name="ReportConnectionsByLogin" xml:space="preserve">
+    <value>Connections by Login</value>
+    <comment>Report pie chart title: connections grouped by login.</comment>
+  </data>
+  <data name="ReportTopConnections" xml:space="preserve">
+    <value>Top Connections</value>
+    <comment>Report table title: connection groups ordered by connection count.</comment>
+  </data>
+  <data name="ReportLoginName" xml:space="preserve">
+    <value>Login Name</value>
+    <comment>Report column header.</comment>
+  </data>
+  <data name="ReportHostName" xml:space="preserve">
+    <value>Host Name</value>
+    <comment>Report column header.</comment>
+  </data>
+  <data name="ReportProgramName" xml:space="preserve">
+    <value>Program Name</value>
+    <comment>Report column header.</comment>
+  </data>
+  <data name="ReportReads" xml:space="preserve">
+    <value>Reads</value>
+    <comment>Report column header: network reads.</comment>
+  </data>
+  <data name="ReportWrites" xml:space="preserve">
+    <value>Writes</value>
+    <comment>Report column header: network writes.</comment>
+  </data>
+  <data name="ReportFirstConnectTime" xml:space="preserve">
+    <value>First Connect Time</value>
+    <comment>Report column header: earliest connection time in the group.</comment>
+  </data>
+  <data name="ReportIndexesUsed" xml:space="preserve">
+    <value>Indexes Used</value>
+    <comment>Report label: number of indexes with usage statistics.</comment>
+  </data>
+  <data name="ReportUserReads" xml:space="preserve">
+    <value>User Reads</value>
+    <comment>Report label: total user seeks, scans and lookups.</comment>
+  </data>
+  <data name="ReportUserUpdates" xml:space="preserve">
+    <value>User Updates</value>
+    <comment>Report label and column header: user updates.</comment>
+  </data>
+  <data name="ReportIndexUsage" xml:space="preserve">
+    <value>Index Usage</value>
+    <comment>Report table title: per-index usage.</comment>
+  </data>
+  <data name="ReportObjectName" xml:space="preserve">
+    <value>Object Name</value>
+    <comment>Report column header: schema-qualified object name.</comment>
+  </data>
+  <data name="ReportIndexName" xml:space="preserve">
+    <value>Index Name</value>
+    <comment>Report column header.</comment>
+  </data>
+  <data name="ReportIndexType" xml:space="preserve">
+    <value>Index Type</value>
+    <comment>Report column header.</comment>
+  </data>
+  <data name="ReportUserSeeks" xml:space="preserve">
+    <value>User Seeks</value>
+    <comment>Report column header.</comment>
+  </data>
+  <data name="ReportUserScans" xml:space="preserve">
+    <value>User Scans</value>
+    <comment>Report column header.</comment>
+  </data>
+  <data name="ReportUserLookups" xml:space="preserve">
+    <value>User Lookups</value>
+    <comment>Report column header.</comment>
+  </data>
+  <data name="ReportLastUserRead" xml:space="preserve">
+    <value>Last User Read</value>
+    <comment>Report column header: latest seek, scan or lookup time.</comment>
+    </data>
+  <data name="RegisteredServersStorageError" xml:space="preserve">
+    <value>Could not access registered servers: {0}</value>
+    <comment>Diagnostic when reading or writing registered-servers.json fails. {0} is the system error.</comment>
+  </data>
+  <data name="RegisteredServersNameRequired" xml:space="preserve">
+    <value>Enter a name.</value>
+    <comment>Registered Servers validation when a group or registered server name is empty.</comment>
+  </data>
+  <data name="RegisteredServersNameTooLong" xml:space="preserve">
+    <value>The name can have at most {0} characters.</value>
+    <comment>Registered Servers validation. {0} is the maximum name length.</comment>
+  </data>
+  <data name="RegisteredServersDuplicateName" xml:space="preserve">
+    <value>An item named '{0}' already exists in this group.</value>
+    <comment>Registered Servers validation when a sibling group or server has the same name. {0} is the name.</comment>
+  </data>
+  <data name="RegisteredServersMoveIntoSelf" xml:space="preserve">
+    <value>The group '{0}' cannot be moved into itself or one of its subgroups.</value>
+    <comment>Registered Servers Move To error. {0} is the group name.</comment>
+  </data>
+  <data name="RegisteredServersMissing" xml:space="preserve">
+    <value>The registered server or group no longer exists.</value>
+    <comment>Registered Servers error when the selected item was deleted meanwhile.</comment>
+  </data>
 </root>

@@ -23,6 +23,8 @@ public class ObjectExplorerContextMenuTests
                 "---",
                 "Activity Monitor",
                 "---",
+                "Reports",
+                "---",
                 "Refresh",
                 "Properties"
             ],
@@ -34,7 +36,7 @@ public class ObjectExplorerContextMenuTests
         Assert.False(FindByName(items, "ObjectExplorerRegister").IsEnabled);
         Assert.True(FindByName(items, "ObjectExplorerNewQuery").IsEnabled);
         Assert.Equal(ObjectExplorerContextMenuBuilder.NewQueryCommandName, FindByName(items, "ObjectExplorerNewQuery").CommandName);
-        Assert.False(FindByName(items, "ObjectExplorerActivityMonitor").IsEnabled);
+        Assert.True(FindByName(items, "ObjectExplorerActivityMonitor").IsEnabled);
         Assert.True(FindByName(items, "Refresh").IsEnabled);
         Assert.True(FindByName(items, "ObjectExplorerProperties").IsEnabled);
     }
@@ -60,7 +62,7 @@ public class ObjectExplorerContextMenuTests
             ],
             dbFolderMenu.Select(i => i.DefaultLabel).ToArray());
 
-        Assert.False(FindByName(dbFolderMenu, "ObjectExplorerRestoreDatabase").IsEnabled);
+        Assert.True(FindByName(dbFolderMenu, "ObjectExplorerRestoreDatabase").IsEnabled); // P2-012
         Assert.False(FindByName(dbFolderMenu, "ObjectExplorerRestoreFilesAndFilegroups").IsEnabled);
         Assert.All(dbFolderMenu, item => Assert.False(item.IsDefault));
 
@@ -103,6 +105,8 @@ public class ObjectExplorerContextMenuTests
                 "Script Database as",
                 "---",
                 "Tasks",
+                "---",
+                "Reports",
                 "---",
                 "Rename",
                 "Delete",
@@ -149,14 +153,15 @@ public class ObjectExplorerContextMenuTests
         Assert.False(FindByName(onlineTasks.Children!, "ObjectExplorerBringOnline").IsEnabled);
         Assert.False(FindByName(onlineTasks.Children!, "ObjectExplorerShrink").IsEnabled);
         Assert.Equal(["Database", "Files"], FindByName(onlineTasks.Children!, "ObjectExplorerShrink").Children!.Select(c => c.DefaultLabel).ToArray());
-        Assert.False(FindByName(onlineTasks.Children!, "ObjectExplorerBackUp").IsEnabled);
-        Assert.False(FindByName(onlineTasks.Children!, "ObjectExplorerRestore").IsEnabled);
+        Assert.True(FindByName(onlineTasks.Children!, "ObjectExplorerBackUp").IsEnabled);
+        Assert.True(FindByName(onlineTasks.Children!, "ObjectExplorerRestore").IsEnabled);
+        Assert.True(FindByName(FindByName(onlineTasks.Children!, "ObjectExplorerRestore").Children!, "ObjectExplorerRestoreDatabaseSubitem").IsEnabled);
         Assert.Equal(["Database...", "Files and Filegroups...", "Transaction Log..."],
             FindByName(onlineTasks.Children!, "ObjectExplorerRestore").Children!.Select(c => c.DefaultLabel).ToArray());
         Assert.True(FindByName(onlineTasks.Children!, "ObjectExplorerGenerateScripts").IsEnabled);
         Assert.True(FindByName(onlineTasks.Children!, "ObjectExplorerImportFlatFile").IsEnabled);
-        Assert.False(FindByName(onlineTasks.Children!, "ObjectExplorerImportData").IsEnabled);
-        Assert.False(FindByName(onlineTasks.Children!, "ObjectExplorerExportData").IsEnabled);
+        Assert.True(FindByName(onlineTasks.Children!, "ObjectExplorerImportData").IsEnabled);
+        Assert.True(FindByName(onlineTasks.Children!, "ObjectExplorerExportData").IsEnabled);
 
         var offlineDb = CreateNode(databases, ObjectExplorerDatabases.CreateDatabaseNode(
             new DatabaseCatalogEntry("Archive", 6, "OFFLINE", false, "MULTI_USER")));
@@ -164,11 +169,15 @@ public class ObjectExplorerContextMenuTests
         Assert.False(FindByName(offlineTasks, "ObjectExplorerTakeOffline").IsEnabled);
         Assert.True(FindByName(offlineTasks, "ObjectExplorerBringOnline").IsEnabled);
         Assert.False(FindByName(offlineTasks, "ObjectExplorerImportFlatFile").IsEnabled);
+        Assert.False(FindByName(offlineTasks, "ObjectExplorerImportData").IsEnabled);
+        Assert.False(FindByName(offlineTasks, "ObjectExplorerExportData").IsEnabled);
 
         var readOnly = CreateNode(databases, ObjectExplorerDatabases.CreateDatabaseNode(
             new DatabaseCatalogEntry("Readonly", 7, "ONLINE", true, "MULTI_USER")));
         var readOnlyTasks = FindByName(ObjectExplorerContextMenuBuilder.Build(readOnly), "ObjectExplorerTasks").Children!;
         Assert.False(FindByName(readOnlyTasks, "ObjectExplorerImportFlatFile").IsEnabled);
+        Assert.False(FindByName(readOnlyTasks, "ObjectExplorerImportData").IsEnabled);
+        Assert.True(FindByName(readOnlyTasks, "ObjectExplorerExportData").IsEnabled);
     }
 
     [Fact]
@@ -188,6 +197,8 @@ public class ObjectExplorerContextMenuTests
                 "Script Database as",
                 "---",
                 "Tasks",
+                "---",
+                "Reports",
                 "---",
                 "Refresh",
                 "Properties"
