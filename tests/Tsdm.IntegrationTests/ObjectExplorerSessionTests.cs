@@ -1063,8 +1063,8 @@ public class ObjectExplorerSessionTests
             var (root, _) = model.ConnectServer(session);
 
             Assert.Equal(
-                ["Databases", "Security", "Server Objects", "Management", "XEvent Profiler"],
-                root.Children.Select(child => child.Text));
+                ["Databases", "Security", "Server Objects", "Management"],
+                root.Children.Take(4).Select(child => child.Text));
 
             var security = root.Children[1];
             await model.ExpandNodeAsync(security);

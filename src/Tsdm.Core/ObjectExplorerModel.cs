@@ -16,7 +16,8 @@ public sealed record ServerFacts(
     string Edition = "",
     int EngineEdition = 0,
     bool IsSysAdmin = false,
-    int Spid = 0)
+    int Spid = 0,
+    bool? AgentXpsEnabled = null)
 {
     public const string DefaultRootFormat = "{0} (SQL Server {1} - {2})";
 
@@ -154,6 +155,38 @@ public interface IObjectExplorerConnection : IAsyncDisposable
         string databaseName,
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Bringing databases online is not supported by this connection.");
+
+    /// <summary>Lists the steps of Agent job <paramref name="jobName"/> in step order (P2-013 §7.6).</summary>
+    Task<IReadOnlyList<AgentJobStep>> LoadAgentJobStepsAsync(
+        string jobName,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Agent jobs are not supported by this connection.");
+
+    /// <summary>Starts Agent job <paramref name="jobName"/>, optionally at <paramref name="stepName"/> (P2-013 §7.6).</summary>
+    Task StartAgentJobAsync(
+        string jobName,
+        string? stepName,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Agent jobs are not supported by this connection.");
+
+    /// <summary>Stops the running Agent job <paramref name="jobName"/> (P2-013 §6).</summary>
+    Task StopAgentJobAsync(
+        string jobName,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Agent jobs are not supported by this connection.");
+
+    /// <summary>Enables or disables Agent job <paramref name="jobName"/> (P2-013 §6, §7.2).</summary>
+    Task SetAgentJobEnabledAsync(
+        string jobName,
+        bool enabled,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Agent jobs are not supported by this connection.");
+
+    /// <summary>Reads the job's activity in the current Agent session, or null when it has none (P2-013 §7.6).</summary>
+    Task<AgentJobActivity?> ReadAgentJobActivityAsync(
+        string jobName,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Agent jobs are not supported by this connection.");
 }
 
 public enum ObjectExplorerFolderKind
@@ -233,7 +266,16 @@ public enum ObjectExplorerFolderKind
     SystemFunctionCategory,
 
     /// <summary>Server-level XEvent Profiler folder with the Standard and TSQL sessions (P2-014 §4).</summary>
-    XEventProfiler
+    XEventProfiler,
+
+    /// <summary>SQL Server Agent node and its children (P2-013 §4).</summary>
+    Agent,
+    Jobs,
+    JobActivityMonitor,
+    AgentAlerts,
+    AgentOperators,
+    AgentProxies,
+    AgentErrorLogs
 }
 
 /// <summary>One node in the Object Explorer tree (OE-001, OE-002).</summary>
@@ -739,7 +781,7 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
 }
 
 /// <summary>State and commands model for the Object Explorer window (OE-001, OE-002).</summary>
-public sealed class ObjectExplorerModel : INotifyPropertyChanged
+public sealed partial class ObjectExplorerModel : INotifyPropertyChanged
 {
     public const string DefaultExpandingFormat = "{0} (expanding...)";
     public const string DefaultFilteredFormat = "{0} (filtered)";
@@ -1033,6 +1075,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
                 isExpanded: false));
         }
 
+        AddAgentNode(root, connection.Facts);
         Roots.Add(root);
         UpdateUnsupportedEngineVersion();
         SelectedNode = root;
@@ -1547,6 +1590,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
                 root.EndLoad(completed: true, partial: false);
                 ActiveLoadCount--;
                 root.UpdateServerFacts(facts, _serverNodeFormat);
+                SyncAgentNode(root, facts);
                 UpdateUnsupportedEngineVersion();
 
                 var nextHideSystemObjects = HideSystemObjects;
