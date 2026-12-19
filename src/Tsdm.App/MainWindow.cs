@@ -24,7 +24,7 @@ using Tsdm.Scripting;
 
 namespace Tsdm.App;
 
-public sealed class MainWindow : Window
+public sealed partial class MainWindow : Window
 {
     [DllImport("libc", EntryPoint = "geteuid")]
     private static extern uint GetEffectiveUserId();
@@ -128,6 +128,9 @@ public sealed class MainWindow : Window
     /// <summary>Solution and project commands (P2-005).</summary>
     internal SolutionCommands? Solutions { get; private set; }
 
+    /// <summary>Template Browser actions (P2-003); null until the shell is built.</summary>
+    internal TemplateBrowserCommands? Templates { get; private set; }
+
     /// <summary>Opens a project file, connecting a query with the given profile (P2-005 §7.3).</summary>
     internal Func<string, ConnectionProfile?, Task>? OpenProjectFile { get; private set; }
 
@@ -148,6 +151,9 @@ public sealed class MainWindow : Window
     internal Func<ObjectExplorerNode, ScriptAsRequest, ScriptAsAction, ScriptingSettings, CancellationToken, Task<string>>? GenerateObjectScript { get; set; }
 
     internal Func<ObjectExplorerNode, CancellationToken, Task<TaskDialogSession<INewDatabaseSession>>>? OpenNewDatabaseSession { get; set; }
+
+    /// <summary>Test hook: runs a standard report for the Object Explorer node (P2-016 §7).</summary>
+    internal Func<ObjectExplorerNode, ReportDefinition, ReportContext, CancellationToken, Task<ReportData>>? RunStandardReport { get; set; }
 
     /// <summary>Test hook: opens the Login dialog session (login name null for Login - New).</summary>
     internal Func<ObjectExplorerNode, string?, CancellationToken, Task<TaskDialogSession<ILoginSession>>>? OpenLoginSession { get; set; }
@@ -374,6 +380,7 @@ public sealed class MainWindow : Window
         RegisterMaintenance("DisableIndex", "ObjectExplorerDisable", ObjectExplorerMaintenanceAction.DisableIndex);
         RegisterMaintenance("EnableTrigger", "ObjectExplorerEnable", ObjectExplorerMaintenanceAction.EnableTrigger);
         RegisterMaintenance("DisableTrigger", "ObjectExplorerDisable", ObjectExplorerMaintenanceAction.DisableTrigger);
+        RegisterAgentJobCommands(language);
         Explorer.PropertyChanged += ExplorerStateChanged;
         Commands.Global.Register("ClearEntraCache", ClearEntraCache);
         Commands.Global.Register("Exit", () => _ = RequestCloseAsync());
@@ -630,6 +637,7 @@ public sealed class MainWindow : Window
         var queryNumber = 0;
         var tableDesignerNumber = 0;
         var errorLogNumber = 0;
+        var reportNumber = 0;
         var activityMonitorNumber = 0;
         var newTableNumber = 0;
         var textFileNumber = 0;
@@ -776,6 +784,12 @@ public sealed class MainWindow : Window
                 async () => await OpenExistingTableDesignerAsync(document => document.OpenRelationshipsAsync(addNew: true)),
                 CanOpenExistingTableDesigner);
             Commands.Global.Register("ViewErrorLog", () => _ = ViewSelectedErrorLogAsync(), CanViewSelectedErrorLog);
+            // P2-014: XEvent Profiler Launch / Start / Stop Session and the live viewer tabs.
+            _ = new XEventProfilerCommands(this, language, Explorer, Commands, factory, () => layout,
+                () => GetTargetDocumentDock() != null, InsertNewDocument, ActivateDocumentWindow);
+            Commands.Global.RegisterParameterized(ObjectExplorerContextMenuBuilder.OpenStandardReportCommandName,
+                parameter => _ = OpenStandardReportAsync(parameter as string),
+                parameter => FindStandardReportTarget(parameter as string) != null);
             Commands.Global.Register("ActivityMonitor", () => _ = OpenActivityMonitorAsync(), () => GetTargetDocumentDock() != null);
             Commands.Global.Register("DisconnectAllQueries", async () => await DisconnectAllQueriesAsync(),
                 HasDisconnectableQueryEditor);
@@ -1901,7 +1915,7 @@ public sealed class MainWindow : Window
             Commands.Refresh();
         }
 
-        async Task OpenNewQueryAsync()
+        async Task OpenNewQueryAsync(string? initialText = null)
         {
             if (documents == null)
                 return;
@@ -1917,10 +1931,10 @@ public sealed class MainWindow : Window
             if (source == null && explorerServer == null && ServerConnection == null)
             {
                 if (OpenDisconnectedNewQuery)
-                    OpenQuery(null);
+                    OpenQuery(null, initialText: initialText);
                 // SH-003 §7 Behavior 5: canceling DLG-001 opens no editor.
                 else if (await ConnectQuery() is { } connected)
-                    OpenQuery(connected);
+                    OpenQuery(connected, initialText: initialText);
                 return;
             }
 
@@ -1947,7 +1961,7 @@ public sealed class MainWindow : Window
                     OperationErrors.Capture(error)).ShowDialog(this);
                 return;
             }
-            OpenQuery(session);
+            OpenQuery(session, initialText: initialText);
         }
 
         _openScriptQuery = async (sql, session) =>
@@ -4436,6 +4450,61 @@ public sealed class MainWindow : Window
             void OnWindowClosed(object? sender, EventArgs args) => loading.Cancel();
         }
 
+        (ReportDefinition Definition, ObjectExplorerNode Node, IServerSession Session)? FindStandardReportTarget(string? id)
+        {
+            if (GetTargetDocumentDock() == null || id == null || StandardReportCatalog.Find(id) is not { } definition ||
+                Explorer.SelectedNode is not { ServerRoot.Connection: IServerSession session } node)
+                return null;
+            var matches = definition.Scope == ReportScope.Server
+                ? node.FolderKind == ObjectExplorerFolderKind.Server
+                : node.FolderKind == ObjectExplorerFolderKind.Database && !string.IsNullOrEmpty(node.DatabaseName);
+            return matches ? (definition, node, session) : null;
+        }
+
+        // P2-016 §4, §7: each report opens its own document tab and runs on a dedicated connection.
+        async Task OpenStandardReportAsync(string? id)
+        {
+            if (FindStandardReportTarget(id) is not var (definition, node, session))
+                return;
+
+            var server = !string.IsNullOrWhiteSpace(session.Facts.Server) ? session.Facts.Server : node.ServerRoot.BaseText;
+            var context = new ReportContext(server, definition.Scope == ReportScope.Database ? node.DatabaseName : null);
+            var run = RunStandardReport;
+            var view = new ReportDocumentView(language, definition, context, token => run != null
+                ? run(node, definition, context, token)
+                : SqlReportRunner.RunAsync(definition, context, connectionToken => context.Database is { } database
+                    ? session.OpenScriptingConnectionAsync(database, connectionToken)
+                    : session.OpenScriptingConnectionAsync(connectionToken), token))
+            {
+                PickSaveFile = options => (PickSaveFile ?? StorageProvider.SaveFilePickerAsync)(options),
+                CommandsChanged = Commands.Refresh
+            };
+            var tab = new Document
+            {
+                Id = FormattableString.Invariant($"report-{++reportNumber}"),
+                Title = view.TabTitle,
+                Content = view
+            };
+            tab.SetValue(CommandScopeProperty, view.Commands);
+            tab.SetValue(KeyScopeProperty, KeyBindingScopes.Report);
+            view.Updated += () => tab.Title = view.TabTitle;
+            factory.DockableClosed += OnTabClosed;
+            Closed += OnWindowClosed;
+            InsertNewDocument(tab);
+            await view.RefreshAsync();
+
+            void OnTabClosed(object? sender, DockableClosedEventArgs args)
+            {
+                if (args.Dockable != tab)
+                    return;
+                view.Close();
+                factory.DockableClosed -= OnTabClosed;
+                Closed -= OnWindowClosed;
+            }
+
+            void OnWindowClosed(object? sender, EventArgs args) => view.Close();
+        }
+
         Func<Task<bool>> CaptureErrorLogReopen(ServerFacts facts, string serverName, int archiveNumber, string logName) =>
             async () =>
             {
@@ -5035,6 +5104,10 @@ public sealed class MainWindow : Window
 
         OpenProjectFile = (path, profile) => OpenFilePathAsync(path, OpenConnectionMode.Disconnected,
             profile == null ? null : () => ConnectAssociatedAsync(profile));
+        // P2-003 §7.1–§7.2: Open copies a template into a new query editor; Edit opens the template file.
+        Templates = new TemplateBrowserCommands(this, factory, () => layout, language,
+            text => OpenNewQueryAsync(text), path => OpenFilePathAsync(path, OpenConnectionMode.Disconnected, null));
+        Templates.Register(Commands.Global);
         DefineConnection = async () =>
         {
             if (await ConnectQuery() is not { } session)

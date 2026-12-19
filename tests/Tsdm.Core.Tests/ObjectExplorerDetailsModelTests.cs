@@ -12,7 +12,7 @@ public class ObjectExplorerDetailsModelTests
         using var details = new ObjectExplorerDetailsModel(explorer);
 
         Assert.Same(root, details.CurrentNode);
-        Assert.Equal(["Databases", "Security", "Server Objects", "Management"], details.Items.Select(item => item.Text));
+        Assert.Equal(["Databases", "Security", "Server Objects", "Management", "XEvent Profiler"], details.Items.Select(item => item.Text));
         Assert.Equal("srv01 (SQL Server 16.0.4135 - sa)", details.PathText);
         Assert.False(details.CanGoUp);
 

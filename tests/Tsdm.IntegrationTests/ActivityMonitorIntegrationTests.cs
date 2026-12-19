@@ -74,7 +74,14 @@ public class ActivityMonitorIntegrationTests
                 Assert.False(await monitor.HasViewServerStateAsync(token));
                 await Assert.ThrowsAsync<SqlException>(() => monitor.ReadOverviewAsync(token));
             }
-            SqlConnection.ClearAllPools();
+            // Clear only this login's pool: ClearAllPools would also empty the pools of tests running
+            // in parallel, such as SH002_CloseIdleConnections, which asserts pool reuse.
+            var profile = new ConnectionProfile(FormattableString.Invariant($"127.0.0.1,{port}"), login)
+            {
+                TrustServerCertificate = true
+            };
+            using var poolKey = new SqlConnection(SqlConnections.BuildOptions(profile, password, pooled: true).ConnectionString);
+            SqlConnection.ClearPool(poolKey);
         }
         finally
         {

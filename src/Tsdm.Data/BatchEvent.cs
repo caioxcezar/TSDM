@@ -39,6 +39,9 @@ public abstract record BatchEvent
     /// database could be read, so the session's current database is not known.</summary>
     public sealed record DatabaseUnknown : BatchEvent;
     public sealed record BatchEnd(bool Success) : BatchEvent;
+    /// <summary>One showplan XML document the server returned because TSDM asked for an estimated
+    /// or actual execution plan (P2-001 §7, §9).</summary>
+    public sealed record Plan(string Xml) : BatchEvent;
     /// <summary>Before the first run of a <c>GO n</c> batch.</summary>
     public sealed record LoopStart(int Count) : BatchEvent;
     /// <summary>After the last run of a <c>GO n</c> batch.</summary>

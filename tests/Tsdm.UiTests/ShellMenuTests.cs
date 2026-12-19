@@ -120,7 +120,7 @@ public class ShellMenuTests
             // Close Solution stays disabled until a solution is open (P2-005).
             string[] keys = ["CloseSolution", "MergeExtendedEvents",
                 "FindInFiles", "ReplaceInFiles", "SurroundWith", "InsertSnippet",
-                "RegisteredServers", "TemplateExplorer",
+                "RegisteredServers",
                 "EstimatedPlan", "ActualPlan", "LiveStatistics", "SqlCmdMode", "SnippetsManager"];
             foreach (var key in keys)
             {
@@ -129,8 +129,8 @@ public class ShellMenuTests
                 Assert.False(item.Command!.CanExecute(null), key);
             }
 
-            // P2-005 (#101) implements these Phase 2 actions.
-            foreach (var key in new[] { "NewProject", "OpenProject", "SolutionExplorer" })
+            // P2-005 (#101) and P2-003 (#140) implement these Phase 2 actions.
+            foreach (var key in new[] { "NewProject", "OpenProject", "SolutionExplorer", "TemplateExplorer" })
             {
                 var item = Find(menu, key);
                 Assert.True(item.IsVisible, key);

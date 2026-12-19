@@ -86,6 +86,13 @@ internal sealed class QueryOptionsDialog : Window
     private readonly CheckBox _textSwitchToResultsTab;
     private readonly NumericUpDown _textMaxCharsPerColumn;
 
+    // Results ▸ Multiserver
+    private readonly QueryMultiserverResultOptions _initialMultiserver;
+    private readonly IReadOnlyList<PropertyGridEntry> _multiserverEntries;
+    private readonly PropertyGrid _multiserverGrid;
+    private readonly Button _resetButton;
+    private readonly ScrollViewer _pageScroller;
+
     private readonly Dictionary<string, Control> _pages = new(StringComparer.Ordinal);
     private string _activePageId = PageIdExecutionGeneral;
 
@@ -94,6 +101,7 @@ internal sealed class QueryOptionsDialog : Window
     internal const string PageIdExecutionAnsi = "execution.ansi";
     internal const string PageIdResultsGrid = "results.grid";
     internal const string PageIdResultsText = "results.text";
+    internal const string PageIdResultsMultiserver = "results.multiserver";
 
     internal QueryOptionsDialog(Localizer language, QueryExecutionOptions current, QueryExecutionOptions defaults)
     {
@@ -318,6 +326,17 @@ internal sealed class QueryOptionsDialog : Window
         _textMaxCharsPerColumn.Width = 110;
         _textMaxCharsPerColumn.HorizontalAlignment = HorizontalAlignment.Right;
 
+        // Results ▸ Multiserver controls: a property grid with no Reset to Default (QE-008 §5).
+        _initialMultiserver = initial.Multiserver;
+        _multiserverEntries = initial.Multiserver.BuildEntries(key => language[key], _defaults.Multiserver);
+        _multiserverGrid = new PropertyGrid(language, settings: null)
+        {
+            Name = "MultiserverPropertyGrid",
+            IsVisible = false
+        };
+        _multiserverGrid.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "QueryOptionsNodeMultiserver"));
+        _multiserverGrid.SetProperties(_multiserverEntries);
+
         _pages[PageIdExecutionGeneral] = BuildGeneralPage();
         _pages[PageIdExecutionAdvanced] = BuildAdvancedPage();
         _pages[PageIdExecutionAnsi] = BuildAnsiPage();
@@ -332,8 +351,10 @@ internal sealed class QueryOptionsDialog : Window
 
         var resultsGridNode = CreateNode("QueryOptionsResultsGridNode", "QueryOptionsNodeGrid", PageIdResultsGrid);
         _resultsTextNode = CreateNode("QueryOptionsResultsTextNode", "QueryOptionsNodeText", PageIdResultsText);
+        var resultsMultiserverNode = CreateNode("QueryOptionsResultsMultiserverNode", "QueryOptionsNodeMultiserver",
+            PageIdResultsMultiserver);
         var resultsNode = CreateBranch("QueryOptionsResultsNode", "QueryOptionsNodeResults", PageIdResultsGrid,
-            resultsGridNode, _resultsTextNode);
+            resultsGridNode, _resultsTextNode, resultsMultiserverNode);
 
         _tree = new TreeView
         {
@@ -351,10 +372,19 @@ internal sealed class QueryOptionsDialog : Window
 
         _tree.SelectionChanged += (_, _) =>
         {
-            if (_tree.SelectedItem is TreeViewItem { Tag: string pageId } && _pages.TryGetValue(pageId, out var page))
+            if (_tree.SelectedItem is not TreeViewItem { Tag: string pageId })
+                return;
+            if (pageId == PageIdResultsMultiserver)
+            {
+                // The property grid sizes itself to the page area, so it sits outside the page scroller.
+                _activePageId = pageId;
+                ShowPropertyGridPage(true);
+            }
+            else if (_pages.TryGetValue(pageId, out var page))
             {
                 _activePageId = pageId;
                 _pageHost.Content = page;
+                ShowPropertyGridPage(false);
             }
         };
         _tree.SelectedItem = _executionGeneralNode;
@@ -368,7 +398,7 @@ internal sealed class QueryOptionsDialog : Window
             Child = _tree
         };
 
-        var resetButton = new Button
+        _resetButton = new Button
         {
             Name = "ResetToDefault",
             MinWidth = 120,
@@ -376,10 +406,10 @@ internal sealed class QueryOptionsDialog : Window
             HorizontalContentAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(0, 8, 0, 0)
         };
-        resetButton.Bind(ContentProperty, LocExtension.Bind(language, "QueryOptionsResetToDefault"));
-        resetButton.Click += (_, _) => ResetActivePage();
+        _resetButton.Bind(ContentProperty, LocExtension.Bind(language, "QueryOptionsResetToDefault"));
+        _resetButton.Click += (_, _) => ResetActivePage();
 
-        var pageScroller = new ScrollViewer
+        _pageScroller = new ScrollViewer
         {
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
@@ -391,10 +421,12 @@ internal sealed class QueryOptionsDialog : Window
             RowDefinitions = new RowDefinitions("*,Auto"),
             Margin = new Thickness(14, 0, 0, 0)
         };
-        Grid.SetRow(pageScroller, 0);
-        Grid.SetRow(resetButton, 1);
-        rightPane.Children.Add(pageScroller);
-        rightPane.Children.Add(resetButton);
+        Grid.SetRow(_pageScroller, 0);
+        Grid.SetRow(_multiserverGrid, 0);
+        Grid.SetRow(_resetButton, 1);
+        rightPane.Children.Add(_pageScroller);
+        rightPane.Children.Add(_multiserverGrid);
+        rightPane.Children.Add(_resetButton);
 
         var body = new Grid
         {
@@ -449,6 +481,18 @@ internal sealed class QueryOptionsDialog : Window
     }
 
     internal string ActivePageId => _activePageId;
+
+    internal PropertyGrid MultiserverGrid => _multiserverGrid;
+
+    private void ShowPropertyGridPage(bool visible)
+    {
+        // Called from the tree's first selection, before the page area exists.
+        if (_resetButton is null || _pageScroller is null)
+            return;
+        _multiserverGrid.IsVisible = visible;
+        _pageScroller.IsVisible = !visible;
+        _resetButton.IsVisible = !visible;
+    }
 
     private Control BuildGeneralPage()
     {
@@ -1101,7 +1145,8 @@ internal sealed class QueryOptionsDialog : Window
                 SwitchToResultsTabAfterExecution = _textSwitchToResultsTab.IsChecked ?? _defaults.Text.SwitchToResultsTabAfterExecution,
                 MaxCharsPerColumn = ReadInteger(_textMaxCharsPerColumn, _defaults.Text.MaxCharsPerColumn,
                     QueryTextResultOptions.MinimumMaxCharsPerColumn, QueryTextResultOptions.MaximumMaxCharsPerColumn)
-            }
+            },
+            Multiserver = _initialMultiserver.FromEntries(_multiserverEntries)
         });
         Close(result);
     }

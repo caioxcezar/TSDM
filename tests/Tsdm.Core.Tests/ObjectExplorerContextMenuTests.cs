@@ -23,6 +23,8 @@ public class ObjectExplorerContextMenuTests
                 "---",
                 "Activity Monitor",
                 "---",
+                "Reports",
+                "---",
                 "Refresh",
                 "Properties"
             ],
@@ -103,6 +105,8 @@ public class ObjectExplorerContextMenuTests
                 "Script Database as",
                 "---",
                 "Tasks",
+                "---",
+                "Reports",
                 "---",
                 "Rename",
                 "Delete",
@@ -188,6 +192,8 @@ public class ObjectExplorerContextMenuTests
                 "Script Database as",
                 "---",
                 "Tasks",
+                "---",
+                "Reports",
                 "---",
                 "Refresh",
                 "Properties"

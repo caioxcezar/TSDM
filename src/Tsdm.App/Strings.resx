@@ -6082,6 +6082,26 @@
     <value>Text</value>
     <comment>Results &gt; Text tree node in Query Options (QE-008).</comment>
   </data>
+  <data name="QueryOptionsNodeMultiserver" xml:space="preserve">
+    <value>Multiserver</value>
+    <comment>Results &gt; Multiserver tree node in Query Options (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsMultiserverCategoryMisc" xml:space="preserve">
+    <value>Misc</value>
+    <comment>Property grid category on Query Options Results &gt; Multiserver (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsMultiserverInsertLoginNameColumn" xml:space="preserve">
+    <value>InsertLoginNameColumn</value>
+    <comment>Property name on Query Options Results &gt; Multiserver, shown as the reference shows it (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsMultiserverInsertServerNameColumn" xml:space="preserve">
+    <value>InsertServerNameColumn</value>
+    <comment>Property name on Query Options Results &gt; Multiserver, shown as the reference shows it (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsMultiserverMergeResults" xml:space="preserve">
+    <value>MergeResults</value>
+    <comment>Property name on Query Options Results &gt; Multiserver, shown as the reference shows it (QE-008).</comment>
+  </data>
   <data name="OptionsQueryRowCount" xml:space="preserve">
     <value>SET ROWCOUNT</value>
     <comment>Control or choice label in Tools &gt; Options &gt; Query Execution (DLG-010).</comment>
@@ -6865,6 +6885,106 @@
   <data name="ErrorLogLoadFailed" xml:space="preserve">
     <value>The log could not be read: {0}</value>
     <comment>Error log viewer status when reading the log fails. {0} is the server error message.</comment>
+  </data>
+  <data name="ObjectExplorerXEventProfiler" xml:space="preserve">
+    <value>XEvent Profiler</value>
+    <comment>Server-level Object Explorer folder with the XEvent Profiler sessions (P2-014 §4).</comment>
+  </data>
+  <data name="XEventProfilerStandard" xml:space="preserve">
+    <value>Standard</value>
+    <comment>XEvent Profiler session node that captures completed batches, RPCs and logins (P2-014 §7.2).</comment>
+  </data>
+  <data name="XEventProfilerTsql" xml:space="preserve">
+    <value>TSQL</value>
+    <comment>XEvent Profiler session node that captures starting batches and RPCs (P2-014 §7.2).</comment>
+  </data>
+  <data name="XEventLaunchSession" xml:space="preserve">
+    <value>Launch Session</value>
+    <comment>Default context menu item of an XEvent Profiler session: creates and starts the session and opens the live viewer (P2-014 §6).</comment>
+  </data>
+  <data name="XEventStartSession" xml:space="preserve">
+    <value>Start Session</value>
+    <comment>Context menu item that starts an Extended Events session on the server (P2-014 §6).</comment>
+  </data>
+  <data name="XEventStopSession" xml:space="preserve">
+    <value>Stop Session</value>
+    <comment>Context menu item that stops an Extended Events session on the server (P2-014 §6).</comment>
+  </data>
+  <data name="XEventViewerTabTitle" xml:space="preserve">
+    <value>{0} - XEvent Profiler: {1} (Live Data)</value>
+    <comment>XEvent Profiler viewer tab title (P2-014 §4). {0} is the server name; {1} is the session node text (Standard or TSQL).</comment>
+  </data>
+  <data name="XEventViewerStart" xml:space="preserve">
+    <value>Start</value>
+    <comment>Viewer toolbar button that resumes the data feed (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerStartName" xml:space="preserve">
+    <value>Start data feed</value>
+    <comment>Accessible name of the viewer Start button (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerPause" xml:space="preserve">
+    <value>Pause</value>
+    <comment>Viewer toolbar button that freezes the grid while the session keeps running (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerPauseName" xml:space="preserve">
+    <value>Pause data feed</value>
+    <comment>Accessible name of the viewer Pause button (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerStop" xml:space="preserve">
+    <value>Stop</value>
+    <comment>Viewer toolbar button that stops the event session on the server (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerStopName" xml:space="preserve">
+    <value>Stop session</value>
+    <comment>Accessible name of the viewer Stop button (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerClear" xml:space="preserve">
+    <value>Clear</value>
+    <comment>Viewer toolbar button that empties the grid without affecting the session (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerClearName" xml:space="preserve">
+    <value>Clear data</value>
+    <comment>Accessible name of the viewer Clear button (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerEventsName" xml:space="preserve">
+    <value>Events</value>
+    <comment>Accessible name of the viewer event grid (P2-014 §4).</comment>
+  </data>
+  <data name="XEventViewerStatusRunning" xml:space="preserve">
+    <value>Receiving data: {0:N0} events</value>
+    <comment>Viewer status while the data feed runs. {0} is the number of events shown (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerStatusPaused" xml:space="preserve">
+    <value>Paused: {0:N0} events</value>
+    <comment>Viewer status while the data feed is paused. {0} is the number of events shown (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerStatusStopped" xml:space="preserve">
+    <value>Session stopped: {0:N0} events</value>
+    <comment>Viewer status after the session stopped. {0} is the number of events shown (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerStatusDropped" xml:space="preserve">
+    <value>({0:N0} older events dropped)</value>
+    <comment>Appended to the viewer status when the grid capacity dropped events. {0} is the dropped count (P2-014 §7.5).</comment>
+  </data>
+  <data name="XEventViewerStatusError" xml:space="preserve">
+    <value>Live data could not be read: {0}</value>
+    <comment>Viewer status when reading or changing the session fails. {0} is the server message (P2-014 §7.7).</comment>
+  </data>
+  <data name="XEventErrorTitle" xml:space="preserve">
+    <value>XEvent Profiler</value>
+    <comment>Title of the error dialog shown when an Extended Events session command fails (P2-014 §7.7).</comment>
+  </data>
+  <data name="XEventLaunchErrorHeading" xml:space="preserve">
+    <value>Unable to launch session '{0}'.</value>
+    <comment>Error heading when Launch Session fails. {0} is the session name (P2-014 §7.7).</comment>
+  </data>
+  <data name="XEventStartErrorHeading" xml:space="preserve">
+    <value>Unable to start session '{0}'.</value>
+    <comment>Error heading when Start Session fails. {0} is the session name (P2-014 §7.7).</comment>
+  </data>
+  <data name="XEventStopErrorHeading" xml:space="preserve">
+    <value>Unable to stop session '{0}'.</value>
+    <comment>Error heading when Stop Session fails. {0} is the session name (P2-014 §7.7).</comment>
   </data>
   <data name="ObjectExplorerViewLog" xml:space="preserve">
     <value>View Log</value>
@@ -13061,6 +13181,374 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>Data row {0:N0} could not be loaded. Values: {1}. Check the column types and constraints, or allow nulls in Modify Columns.</value>
     <comment>Import error. {0} is the one-based data record number excluding the header and {1} is a preview of the row values.</comment>
   </data>
+  <data name="ExecutionPlanTab" xml:space="preserve">
+    <value>Execution plan</value>
+    <comment>Results pane tab that shows a query's execution plan.</comment>
+  </data>
+  <data name="ExecutionPlanQueryCost" xml:space="preserve">
+    <value>Query {0}: Query cost (relative to the batch): {1}%</value>
+    <comment>Execution plan section heading. {0} is the one-based statement number; {1} is the statement's share of its batch cost as a whole number.</comment>
+  </data>
+  <data name="ExecutionPlanOperatorWithLogical" xml:space="preserve">
+    <value>{0} ({1})</value>
+    <comment>Execution plan operator name. {0} is the physical operation and {1} the logical operation, both as SQL Server reports them.</comment>
+  </data>
+  <data name="ExecutionPlanOperatorCost" xml:space="preserve">
+    <value>Cost: {0} %</value>
+    <comment>Execution plan operator cost. {0} is the operator's share of its statement cost as a whole number.</comment>
+  </data>
+  <data name="ExecutionPlanEstimatedRows" xml:space="preserve">
+    <value>Estimated rows: {0}</value>
+    <comment>Execution plan operator detail. {0} is the optimizer's estimated row count.</comment>
+  </data>
+  <data name="ExecutionPlanActualRows" xml:space="preserve">
+    <value>Actual rows: {0}</value>
+    <comment>Execution plan operator detail in an actual plan. {0} is the number of rows the operator returned.</comment>
+  </data>
+  <data name="ExecutionPlanPartSeparator" xml:space="preserve">
+    <value>  ·  </value>
+    <comment>Separator between the parts of one execution plan operator line.</comment>
+  </data>
+  <data name="ExecutionPlanUnreadable" xml:space="preserve">
+    <value>The execution plan could not be read: {0}</value>
+    <comment>Messages tab error. {0} is the XML parser's message.</comment>
+    </data>
+  <data name="ObjectExplorerAgent" xml:space="preserve">
+    <value>SQL Server Agent</value>
+    <comment>Agent node in Object Explorer. Keeps the engine's job service name (OE-002 §4).</comment>
+  </data>
+  <data name="ObjectExplorerAgentXpsDisabled" xml:space="preserve">
+    <value>SQL Server Agent (Agent XPs disabled)</value>
+    <comment>Agent node text when the Agent XPs server option is off (P2-013 §4).</comment>
+  </data>
+  <data name="ObjectExplorerAgentJobs" xml:space="preserve">
+    <value>Jobs</value>
+    <comment>Jobs folder under SQL Server Agent.</comment>
+  </data>
+  <data name="ObjectExplorerJobActivityMonitor" xml:space="preserve">
+    <value>Job Activity Monitor</value>
+    <comment>Job Activity Monitor node under SQL Server Agent.</comment>
+  </data>
+  <data name="ObjectExplorerAgentAlerts" xml:space="preserve">
+    <value>Alerts</value>
+    <comment>Alerts folder under SQL Server Agent.</comment>
+  </data>
+  <data name="ObjectExplorerAgentOperators" xml:space="preserve">
+    <value>Operators</value>
+    <comment>Operators folder under SQL Server Agent.</comment>
+  </data>
+  <data name="ObjectExplorerAgentProxies" xml:space="preserve">
+    <value>Proxies</value>
+    <comment>Proxies folder under SQL Server Agent.</comment>
+  </data>
+  <data name="ObjectExplorerAgentErrorLogs" xml:space="preserve">
+    <value>Error Logs</value>
+    <comment>Agent error logs folder under SQL Server Agent.</comment>
+  </data>
+  <data name="ObjectExplorerViewJobActivity" xml:space="preserve">
+    <value>View Job Activity</value>
+    <comment>Job Activity Monitor context menu default item.</comment>
+  </data>
+  <data name="ObjectExplorerNewAlert" xml:space="preserve">
+    <value>New Alert...</value>
+    <comment>Alerts folder context menu item.</comment>
+  </data>
+  <data name="ObjectExplorerNewOperator" xml:space="preserve">
+    <value>New Operator...</value>
+    <comment>Operators folder context menu item.</comment>
+  </data>
+  <data name="ObjectExplorerNewProxy" xml:space="preserve">
+    <value>New Proxy...</value>
+    <comment>Proxies folder context menu item.</comment>
+  </data>
+  <data name="ObjectExplorerConfigureAgentErrorLogs" xml:space="preserve">
+    <value>Configure</value>
+    <comment>Agent Error Logs folder context menu item.</comment>
+  </data>
+  <data name="ObjectExplorerRecycleAgentErrorLog" xml:space="preserve">
+    <value>Recycle</value>
+    <comment>Agent Error Logs folder context menu item.</comment>
+  </data>
+  <data name="ObjectExplorerNewAgentJobSubitem" xml:space="preserve">
+    <value>Job...</value>
+    <comment>SQL Server Agent ▸ New submenu item.</comment>
+  </data>
+  <data name="ObjectExplorerNewAgentScheduleSubitem" xml:space="preserve">
+    <value>Schedule...</value>
+    <comment>SQL Server Agent ▸ New submenu item.</comment>
+  </data>
+  <data name="ObjectExplorerNewAgentOperatorSubitem" xml:space="preserve">
+    <value>Operator...</value>
+    <comment>SQL Server Agent ▸ New submenu item.</comment>
+  </data>
+  <data name="ObjectExplorerNewAgentAlertSubitem" xml:space="preserve">
+    <value>Alert...</value>
+    <comment>SQL Server Agent ▸ New submenu item.</comment>
+  </data>
+  <data name="ObjectExplorerNewAgentJob" xml:space="preserve">
+    <value>New Job...</value>
+    <comment>Jobs folder and job context menu item.</comment>
+  </data>
+  <data name="ObjectExplorerManageJobCategories" xml:space="preserve">
+    <value>Manage Job Categories</value>
+    <comment>Jobs folder context menu item.</comment>
+  </data>
+  <data name="ObjectExplorerViewHistory" xml:space="preserve">
+    <value>View History</value>
+    <comment>Jobs folder and job context menu item.</comment>
+  </data>
+  <data name="ObjectExplorerStartAgentJob" xml:space="preserve">
+    <value>Start Job at Step...</value>
+    <comment>Job context menu item.</comment>
+  </data>
+  <data name="ObjectExplorerStopAgentJob" xml:space="preserve">
+    <value>Stop Job</value>
+    <comment>Job context menu item.</comment>
+  </data>
+  <data name="ObjectExplorerScriptJobAs" xml:space="preserve">
+    <value>Script Job as</value>
+    <comment>Job context menu submenu.</comment>
+  </data>
+  <data name="AgentStartJobAtStepTitle" xml:space="preserve">
+    <value>Start Job on '{0}'</value>
+    <comment>Start step picker title. {0} is the server name.</comment>
+  </data>
+  <data name="AgentStartJobAtStepHeading" xml:space="preserve">
+    <value>Start execution of job '{0}' at step:</value>
+    <comment>Start step picker heading. {0} is the job name.</comment>
+  </data>
+  <data name="AgentStartJobAtStepList" xml:space="preserve">
+    <value>Job steps</value>
+    <comment>Accessible name of the start step list.</comment>
+  </data>
+  <data name="AgentStartJobAtStepStart" xml:space="preserve">
+    <value>Start</value>
+    <comment>Start step picker confirm button.</comment>
+  </data>
+  <data name="AgentStartJobsTitle" xml:space="preserve">
+    <value>Start Jobs - {0}</value>
+    <comment>Start job progress dialog title. {0} is the server name.</comment>
+  </data>
+  <data name="AgentStartJobAction" xml:space="preserve">
+    <value>Start Job '{0}'</value>
+    <comment>Start job progress row. {0} is the job name.</comment>
+  </data>
+  <data name="AgentExecuteJobAction" xml:space="preserve">
+    <value>Execute job '{0}'</value>
+    <comment>Job execution progress row. {0} is the job name.</comment>
+  </data>
+  <data name="AgentStopJobsTitle" xml:space="preserve">
+    <value>Stop Jobs - {0}</value>
+    <comment>Stop job progress dialog title. {0} is the server name.</comment>
+  </data>
+  <data name="AgentStopJobAction" xml:space="preserve">
+    <value>Stop Job '{0}'</value>
+    <comment>Stop job progress row. {0} is the job name.</comment>
+  </data>
+  <data name="AgentJobProgressStatus" xml:space="preserve">
+    <value>Status</value>
+    <comment>Status column header in the job progress dialog.</comment>
+  </data>
+  <data name="AgentJobProgressClose" xml:space="preserve">
+    <value>Close</value>
+    <comment>Job progress dialog button. Closing does not stop the job.</comment>
+  </data>
+  <data name="AgentJobStatusPending" xml:space="preserve">
+    <value>Pending</value>
+    <comment>Job progress row that has not started.</comment>
+  </data>
+  <data name="AgentJobStatusStopped" xml:space="preserve">
+    <value>Stopped</value>
+    <comment>Job progress row whose tracking stopped or whose job was canceled.</comment>
+  </data>
+  <data name="AgentJobCommandError" xml:space="preserve">
+    <value>The Agent job command could not be completed.</value>
+    <comment>Error dialog heading for Agent job commands.</comment>
+    </data>
+  <data name="TemplateBrowserTitle" xml:space="preserve">
+    <value>Template Browser</value>
+    <comment>Tool window title (P2-003 §4).</comment>
+  </data>
+  <data name="TemplateBrowserRoot" xml:space="preserve">
+    <value>SQL Server Templates</value>
+    <comment>Root folder of the Template Browser tree (P2-003 §7.5).</comment>
+  </data>
+  <data name="TemplateBrowserRecent" xml:space="preserve">
+    <value>Recently Used Templates</value>
+    <comment>Heading of the Template Browser's lower list (P2-003 §4).</comment>
+  </data>
+  <data name="TemplateBrowserOpen" xml:space="preserve">
+    <value>Open</value>
+    <comment>Template Browser template context menu item.</comment>
+  </data>
+  <data name="TemplateBrowserEdit" xml:space="preserve">
+    <value>Edit</value>
+    <comment>Template Browser template context menu item.</comment>
+  </data>
+  <data name="TemplateBrowserCut" xml:space="preserve">
+    <value>Cut</value>
+    <comment>Template Browser context menu item.</comment>
+  </data>
+  <data name="TemplateBrowserCopy" xml:space="preserve">
+    <value>Copy</value>
+    <comment>Template Browser context menu item.</comment>
+  </data>
+  <data name="TemplateBrowserPaste" xml:space="preserve">
+    <value>Paste</value>
+    <comment>Template Browser folder context menu item.</comment>
+  </data>
+  <data name="TemplateBrowserDelete" xml:space="preserve">
+    <value>Delete</value>
+    <comment>Template Browser context menu item and delete confirmation title.</comment>
+  </data>
+  <data name="TemplateBrowserRename" xml:space="preserve">
+    <value>Rename</value>
+    <comment>Template Browser context menu item and name of the in-place name editor.</comment>
+  </data>
+  <data name="TemplateBrowserNew" xml:space="preserve">
+    <value>New</value>
+    <comment>Template Browser folder context submenu.</comment>
+  </data>
+  <data name="TemplateBrowserNewFolder" xml:space="preserve">
+    <value>Folder</value>
+    <comment>Template Browser New submenu item.</comment>
+  </data>
+  <data name="TemplateBrowserNewTemplate" xml:space="preserve">
+    <value>Template</value>
+    <comment>Template Browser New submenu item.</comment>
+  </data>
+  <data name="TemplateBrowserSearch" xml:space="preserve">
+    <value>Search...</value>
+    <comment>Template Browser folder context menu item.</comment>
+  </data>
+  <data name="TemplateBrowserNewFolderName" xml:space="preserve">
+    <value>New Folder</value>
+    <comment>Default name of a folder created by New &gt; Folder.</comment>
+  </data>
+  <data name="TemplateBrowserNewTemplateName" xml:space="preserve">
+    <value>New Template</value>
+    <comment>Default name of a template created by New &gt; Template.</comment>
+  </data>
+  <data name="TemplateBrowserDeleteConfirm" xml:space="preserve">
+    <value>'{0}' will be deleted permanently.</value>
+    <comment>Delete confirmation. {0} is the template or folder name.</comment>
+  </data>
+  <data name="TemplateBrowserNameEmpty" xml:space="preserve">
+    <value>Enter a name.</value>
+    <comment>Rename error when the name is blank.</comment>
+  </data>
+  <data name="TemplateBrowserNameInvalid" xml:space="preserve">
+    <value>'{0}' is not a valid name. Names cannot contain / or \ or other characters file names do not allow.</value>
+    <comment>Rename error. {0} is the typed name.</comment>
+  </data>
+  <data name="TemplateBrowserNameExists" xml:space="preserve">
+    <value>An item named '{0}' already exists in this folder.</value>
+    <comment>Rename error. {0} is the typed name.</comment>
+  </data>
+  <data name="TemplateBrowserSearchTitle" xml:space="preserve">
+    <value>Search Templates</value>
+    <comment>Title of the Template Browser search prompt.</comment>
+  </data>
+  <data name="TemplateBrowserSearchPrompt" xml:space="preserve">
+    <value>Find a template whose name contains:</value>
+    <comment>Label of the Template Browser search prompt.</comment>
+  </data>
+  <data name="TemplateBrowserSearchNone" xml:space="preserve">
+    <value>No template name contains '{0}'.</value>
+    <comment>Search result when nothing matches. {0} is the search text.</comment>
+    </data>
+  <data name="ObjectExplorerReports" xml:space="preserve">
+    <value>Reports</value>
+    <comment>Object Explorer server and database context submenu that holds the standard reports (P2-016).</comment>
+  </data>
+  <data name="ObjectExplorerStandardReports" xml:space="preserve">
+    <value>Standard Reports</value>
+    <comment>Object Explorer Reports submenu listing the built-in standard reports (P2-016).</comment>
+  </data>
+  <data name="KeyboardScopeReport" xml:space="preserve">
+    <value>Report</value>
+    <comment>Keyboard binding scope label for the standard report viewer (P2-016 §8).</comment>
+  </data>
+  <data name="ReportPrint" xml:space="preserve">
+    <value>Print</value>
+    <comment>Report viewer toolbar button that prints the report (P2-016 §5).</comment>
+  </data>
+  <data name="ReportExport" xml:space="preserve">
+    <value>Export</value>
+    <comment>Report viewer toolbar drop-down button with the export formats (P2-016 §5).</comment>
+  </data>
+  <data name="ReportExportHtml" xml:space="preserve">
+    <value>HTML...</value>
+    <comment>Report viewer Export menu item that saves a self-contained HTML file (P2-016 §5).</comment>
+  </data>
+  <data name="ReportExportPdf" xml:space="preserve">
+    <value>PDF...</value>
+    <comment>Report viewer Export menu item that saves a PDF file (P2-016 §5).</comment>
+  </data>
+  <data name="ReportExportCsv" xml:space="preserve">
+    <value>CSV (tables only)...</value>
+    <comment>Report viewer Export menu item that saves the report tables as CSV (P2-016 §5).</comment>
+  </data>
+  <data name="ReportLoading" xml:space="preserve">
+    <value>Loading report...</value>
+    <comment>Report viewer status shown with a spinner while the report queries run.</comment>
+  </data>
+  <data name="ReportCancel" xml:space="preserve">
+    <value>Cancel</value>
+    <comment>Report viewer button that cancels the running report queries.</comment>
+  </data>
+  <data name="ReportCanceled" xml:space="preserve">
+    <value>The report was canceled. Select Refresh to run it again.</value>
+    <comment>Report viewer message after the user cancels loading.</comment>
+  </data>
+  <data name="ReportFailed" xml:space="preserve">
+    <value>The report could not be loaded. {0}</value>
+    <comment>Report viewer message when a report query fails. {0} is the server or connection error message.</comment>
+  </data>
+  <data name="ReportPermissionDenied" xml:space="preserve">
+    <value>This report needs the {0} permission, which the current login does not have. Ask an administrator to grant it, then select Refresh. Server message: {1}</value>
+    <comment>Report viewer message when the login lacks a permission (P2-016 §7 Behavior 3). {0} is the permission name, {1} the server's error message.</comment>
+  </data>
+  <data name="ReportSubtitle" xml:space="preserve">
+    <value>on {0} at {1}</value>
+    <comment>Report page subtitle. {0} is the server name and {1} the local run timestamp.</comment>
+  </data>
+  <data name="ReportTabTitle" xml:space="preserve">
+    <value>{0} - {1} - {2}</value>
+    <comment>Report document tab title. {0} is the report name, {1} the run timestamp and {2} the server name.</comment>
+  </data>
+  <data name="ReportNoRows" xml:space="preserve">
+    <value>No data to display.</value>
+    <comment>Shown in a report table or chart that has no rows.</comment>
+  </data>
+  <data name="ReportHtmlFileType" xml:space="preserve">
+    <value>HTML Files (*.html)</value>
+    <comment>File type in the report HTML export dialog.</comment>
+  </data>
+  <data name="ReportCsvFileType" xml:space="preserve">
+    <value>CSV Files (*.csv)</value>
+    <comment>File type in the report CSV export dialog.</comment>
+  </data>
+  <data name="ReportExportTitle" xml:space="preserve">
+    <value>Export Report</value>
+    <comment>Title of the report export save dialog and its error dialog.</comment>
+  </data>
+  <data name="ReportExportFailed" xml:space="preserve">
+    <value>The report could not be exported.</value>
+    <comment>Heading of the error dialog when writing a report export fails.</comment>
+  </data>
+  <data name="ReportSortColumn" xml:space="preserve">
+    <value>Sort by {0}</value>
+    <comment>Accessible name of a report table header button. {0} is the column header.</comment>
+  </data>
+  <data name="ReportToolbarName" xml:space="preserve">
+    <value>Report toolbar</value>
+    <comment>Accessible name of the report viewer toolbar.</comment>
+  </data>
+  <data name="ReportPageName" xml:space="preserve">
+    <value>Report page</value>
+    <comment>Accessible name of the report viewer page.</comment>
+    </data>
   <data name="ActivityMonitorTabTitle" xml:space="preserve">
     <value>{0} - Activity Monitor</value>
     <comment>Activity Monitor document tab title (P2-002 §4). {0} is the server name.</comment>
