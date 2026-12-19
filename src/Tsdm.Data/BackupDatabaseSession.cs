@@ -34,6 +34,14 @@ public sealed class SqlBackupDatabaseSession(SqlConnection connection) : IBackup
 
     internal const string BackupDevicesSql = "SELECT name FROM sys.backup_devices WHERE type = 2 ORDER BY name;";
 
+    // Backup encryption uses a server certificate or asymmetric key in master; system ## objects are excluded.
+    internal const string EncryptorsSql = """
+        SELECT CONVERT(bit, 0), name FROM master.sys.certificates WHERE name NOT LIKE N'##%'
+        UNION ALL
+        SELECT CONVERT(bit, 1), name FROM master.sys.asymmetric_keys WHERE name NOT LIKE N'##%'
+        ORDER BY 1, 2;
+        """;
+
     private readonly SqlConnection _connection = connection ?? throw new ArgumentNullException(nameof(connection));
 
     public async Task<BackupDatabaseDefaults> LoadDefaultsAsync(CancellationToken cancellationToken = default)
@@ -66,6 +74,18 @@ public sealed class SqlBackupDatabaseSession(SqlConnection connection) : IBackup
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             devices.Add(reader.GetString(0));
         return devices;
+    }
+
+    public async Task<IReadOnlyList<BackupEncryptor>> LoadEncryptorsAsync(CancellationToken cancellationToken = default)
+    {
+        var encryptors = new List<BackupEncryptor>();
+        await using var command = _connection.CreateCommand();
+        command.CommandText = EncryptorsSql;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            encryptors.Add(new BackupEncryptor(
+                reader.GetBoolean(0) ? BackupEncryptorKind.AsymmetricKey : BackupEncryptorKind.Certificate, reader.GetString(1)));
+        return encryptors;
     }
 
     /// <summary>Contents: the backup sets already in a destination (RESTORE HEADERONLY, P2-011 §5).</summary>
