@@ -62,6 +62,9 @@ public interface IQuerySession : IAsyncDisposable
     /// <summary>Optional per-editor execution time-out in seconds (0 = unlimited wait; QE-008 §5).</summary>
     int? CommandTimeoutSeconds { get => null; set { } }
 
+    /// <summary>Results ▸ Multiserver options of the editor; only a multi-server session uses them (QE-008 §5).</summary>
+    QueryMultiserverResultOptions? MultiserverOptions { get => null; set { } }
+
     /// <summary>Applies session-scoped <c>SET</c> statements for this editor's Query Options (QE-008 §7, §9).</summary>
     Task ApplyOptionsAsync(string sql, CancellationToken cancellationToken = default) => Task.CompletedTask;
 

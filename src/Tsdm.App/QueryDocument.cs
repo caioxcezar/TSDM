@@ -688,6 +688,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _suppressProviderHeaders = _queryOptions.SuppressProviderMessageHeaders;
         _runGridOptions = _queryOptions.Grid;
         _runTextOptions = _queryOptions.Text;
+        if (Session is { } multiserverTarget)
+            multiserverTarget.MultiserverOptions = _queryOptions.Multiserver;
         _gridColumnTypes = [];
         _planBatches.Clear();
         _planBatch = [];

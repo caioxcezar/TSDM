@@ -154,6 +154,9 @@ public sealed partial class MainWindow : Window
     /// <summary>Opens a connected query editor for a registered server (P2-004 §6).</summary>
     internal Func<ConnectionProfile, Task>? OpenRegisteredQuery { get; private set; }
 
+    /// <summary>P2-004 §7.7: New Query on a registered group; connects each server and opens one multi-server editor.</summary>
+    internal Func<string, IReadOnlyList<RegisteredServer>, Task>? OpenRegisteredGroupQuery { get; private set; }
+
     /// <summary>Connects Object Explorer to a registered server (P2-004 §6).</summary>
     internal Func<ConnectionProfile, Task>? ConnectRegisteredExplorer { get; private set; }
 
@@ -5247,6 +5250,19 @@ public sealed partial class MainWindow : Window
         {
             if (await ConnectAssociatedAsync(profile) is { } session)
                 OpenQuery(session);
+        };
+        // P2-004 §7.7: New Query on a group connects every server like New Query on one (servers whose connection is
+        // canceled or fails are left out) and opens one editor that runs each batch on all of them.
+        OpenRegisteredGroupQuery = async (groupName, servers) =>
+        {
+            var members = new List<MultiServerMember>();
+            foreach (var server in servers)
+            {
+                if (await ConnectAssociatedAsync(server.Profile) is { } session)
+                    members.Add(new MultiServerMember(server.Name, session));
+            }
+            if (members.Count > 0)
+                OpenQuery(new MultiServerQuerySession(groupName, members));
         };
         // P2-004 §6: Object Explorer on a registered server connects it the same way.
         ConnectRegisteredExplorer = async profile =>

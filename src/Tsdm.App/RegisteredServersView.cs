@@ -36,6 +36,9 @@ internal interface IRegisteredServersHost
     Task NewRegistrationAsync(RegisteredServerGroup parent);
     Task NewGroupAsync(RegisteredServerGroup parent);
     Task NewQueryAsync(RegisteredServer server);
+
+    /// <summary>P2-004 §7.7 multi-server query on every server in <paramref name="group"/> and its subgroups.</summary>
+    Task NewGroupQueryAsync(RegisteredServerGroup group);
     Task ConnectObjectExplorerAsync(IReadOnlyList<RegisteredServer> servers);
     Task MoveToAsync(Guid id);
     Task MoveAsync(Guid id, RegisteredServerGroup target);
@@ -134,8 +137,8 @@ internal sealed class RegisteredServersView : DockPanel
         (Tree.SelectedItem as TreeViewItem ?? (Control)Tree).Focus();
     }
 
-    /// <summary>Builds the context menu for a node (P2-004 §6). Import/Export (P-14) and group New Query (P-15)
-    /// stay visible and disabled.</summary>
+    /// <summary>Builds the context menu for a node (P2-004 §6). Import/Export (P-14) stay visible and disabled.
+    /// Group New Query opens a multi-server editor (P-15).</summary>
     internal ContextMenu BuildContextMenu(RegisteredServerNode node)
     {
         var menu = new ContextMenu { Name = "RegisteredServersContextMenu" };
@@ -154,7 +157,8 @@ internal sealed class RegisteredServersView : DockPanel
                 menu.Items.Add(Item("RegisteredServerNewRegistration", () => Host?.NewRegistrationAsync(node.Group!)));
                 menu.Items.Add(Item("RegisteredServerNewGroup", () => Host?.NewGroupAsync(node.Group!)));
                 menu.Items.Add(new Separator());
-                menu.Items.Add(Item("RegisteredServerNewQuery", () => Task.CompletedTask, enabled: false));
+                menu.Items.Add(Item("RegisteredServerNewQuery", () => Host?.NewGroupQueryAsync(node.Group!),
+                    node.Group!.ServersIn(recursive: true).Any()));
                 menu.Items.Add(Item("RegisteredServerObjectExplorer",
                     () => Host?.ConnectObjectExplorerAsync(node.Group!.ServersIn(recursive: true).ToArray()),
                     node.Group!.ServersIn(recursive: true).Any()));

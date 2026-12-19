@@ -70,6 +70,14 @@ Parameters. `Test` and `Save` replace `Connect` and `Options` (documented).
    bar turns pink † and shows the group name (documented feature "execute statements against
    multiple servers"). The editor's Query Options ▸ Results ▸ Multiserver choices (QE-008 §5)
    control the `Server Name` and `Login Name` columns and the merging.
+   TSDM †: the group's servers and those of its subgroups are connected in tree order, each like
+   New Query on one server: remembered password, or DLG-001 when one is missing. A server whose
+   connection is canceled is left out, and nothing opens when none connects. The editor's server is
+   the group name and its status bar color is `#F4B6C2`. Each batch runs on the servers one after
+   another; the combined result sets appear once every server finished the batch. Messages are
+   prefixed `<registered name>: `. A server that fails reports its error and the others still run.
+   The run fails if any server fails. Change Database applies to every server, and the database
+   list is the first server's.
 8. Storage: `$XDG_CONFIG_HOME/tsdm/registered-servers.json`.
 
 ## 8. Keyboard shortcuts

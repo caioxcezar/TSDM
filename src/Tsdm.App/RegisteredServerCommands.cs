@@ -52,6 +52,9 @@ internal sealed class RegisteredServerCommands : IRegisteredServersHost
     public Task NewQueryAsync(RegisteredServer server) =>
         _owner.OpenRegisteredQuery?.Invoke(server.Profile) ?? Task.CompletedTask;
 
+    public Task NewGroupQueryAsync(RegisteredServerGroup group) =>
+        _owner.OpenRegisteredGroupQuery?.Invoke(group.Name, group.ServersIn(recursive: true).ToArray()) ?? Task.CompletedTask;
+
     public async Task ConnectObjectExplorerAsync(IReadOnlyList<RegisteredServer> servers)
     {
         // P2-004 §6 †: Object Explorer on a group connects every server in it, one after another.
