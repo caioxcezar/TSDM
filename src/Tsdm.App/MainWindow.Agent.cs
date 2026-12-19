@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Avalonia;
 using Tsdm.Core;
 using Tsdm.Data;
 
@@ -12,6 +13,9 @@ public sealed partial class MainWindow
     /// <summary>Interval between job activity reads in the Start Jobs progress dialog (P2-013 §7.6 †).</summary>
     internal TimeSpan AgentJobPollInterval { get; set; } = AgentJobStartWorkflow.DefaultPollInterval;
 
+    /// <summary>Test hook: opens the Job Properties dialog session for a server root.</summary>
+    internal Func<ObjectExplorerNode, CancellationToken, Task<TaskDialogSession<IAgentJobSession>>>? OpenAgentJobSession { get; set; }
+
     private void RegisterAgentJobCommands(Localizer language)
     {
         Commands.Global.Register(ObjectExplorerContextMenuBuilder.StartAgentJobCommandName,
@@ -24,6 +28,90 @@ public sealed partial class MainWindow
         Commands.Global.Register(ObjectExplorerContextMenuBuilder.DisableAgentJobCommandName,
             () => _ = SetSelectedAgentJobEnabledAsync(language, enabled: false),
             () => CanRunAgentJobCommand() && !ObjectExplorerAgent.IsDisabledJob(Explorer.SelectedNode));
+        // P2-013 §4, §6: New Job... on the Agent node, the Jobs folder or a job; Properties on a job.
+        Commands.Global.Register(ObjectExplorerContextMenuBuilder.NewAgentJobCommandName,
+            () => OpenAgentJobDialog(newJob: true), CanOpenNewAgentJob);
+        Commands.Global.Register(ObjectExplorerContextMenuBuilder.AgentJobPropertiesCommandName,
+            () => OpenAgentJobDialog(newJob: false), () => ObjectExplorerAgent.IsJob(Explorer.SelectedNode) &&
+                Explorer.SelectedNode!.ServerRoot.Connection != null);
+        // P2-013 #10: Script Job as ▸ CREATE / DROP / DROP And CREATE To a new query window.
+        Commands.Global.Register("ScriptAgentJobCreate", () => _ = ScriptSelectedAgentJobAsync(language, create: true, drop: false),
+            CanRunAgentJobCommand);
+        Commands.Global.Register("ScriptAgentJobDrop", () => _ = ScriptSelectedAgentJobAsync(language, create: false, drop: true),
+            CanRunAgentJobCommand);
+        Commands.Global.Register("ScriptAgentJobDropAndCreate", () => _ = ScriptSelectedAgentJobAsync(language, create: true, drop: true),
+            CanRunAgentJobCommand);
+    }
+
+    private bool CanOpenNewAgentJob() =>
+        Explorer.SelectedNode is { } node && node.ServerRoot.Connection != null &&
+        ObjectExplorerModel.FindAgentNode(node.ServerRoot) is { } agent &&
+        (node == agent || node.FolderKind == ObjectExplorerFolderKind.Jobs || ObjectExplorerAgent.IsJob(node));
+
+    /// <summary>Opens New Job or Job Properties for the selected node (P2-013 §4).</summary>
+    internal TaskDialogWindow<IAgentJobSession>? OpenAgentJobDialog(bool newJob)
+    {
+        if (Explorer.SelectedNode is not { } node || node.ServerRoot.Connection is not { } connection)
+            return null;
+        if (!newJob && !ObjectExplorerAgent.IsJob(node))
+            return null;
+        var language = ((DesktopApp)Application.Current!).Language;
+        var serverRoot = node.ServerRoot;
+        var dialog = AgentJobPropertiesDialog.Create(
+            language,
+            ServerName(connection, node),
+            connection.Facts.Login,
+            newJob ? null : node.ObjectName,
+            openSession: token =>
+            {
+                if (OpenAgentJobSession is { } customOpen)
+                    return customOpen(serverRoot, token);
+                if (connection is ObjectExplorerSession explorerSession)
+                    return explorerSession.OpenAgentJobSessionAsync(token);
+                throw new NotSupportedException(language["NewQueryConnectError"]);
+            },
+            onApplied: jobName => _ = RefreshJobsFolderAsync(serverRoot));
+        dialog.OpenScriptInQueryWindow = async (sql, _) =>
+        {
+            IQuerySession? session = null;
+            if (connection is IServerSession serverSession)
+                session = await serverSession.OpenQuerySessionAsync();
+            await OpenScriptQueryAsync(sql, session);
+        };
+        dialog.RequestedThemeVariant = RequestedThemeVariant;
+        dialog.Show(this);
+        return dialog;
+    }
+
+    private Task RefreshJobsFolderAsync(ObjectExplorerNode serverRoot) =>
+        ObjectExplorerModel.FindAgentNode(serverRoot)?.Children
+            .FirstOrDefault(child => child.FolderKind == ObjectExplorerFolderKind.Jobs) is { HasCompletedLoad: true } jobs
+            ? Explorer.RefreshNodeAsync(jobs)
+            : Task.CompletedTask;
+
+    private async Task ScriptSelectedAgentJobAsync(Localizer language, bool create, bool drop)
+    {
+        if (!CanRunAgentJobCommand() || Explorer.SelectedNode is not { ObjectName: { } jobName } node ||
+            node.ServerRoot.Connection is not { } connection)
+            return;
+        await RunAgentJobCommandAsync(language, language["ObjectExplorerScriptJobAs"], async () =>
+        {
+            var sql = "";
+            if (drop)
+                sql = AgentJobModel.BuildDropScript(jobName);
+            if (create)
+            {
+                var record = await connection.LoadAgentJobAsync(jobName)
+                    ?? throw new InvalidOperationException(language.Format("AgentJobNotFound", jobName));
+                var model = new AgentJobModel();
+                model.Load(new AgentJobDefaults(record.Owner, [], [], []), record);
+                sql += (sql.Length > 0 ? "GO\n" : "") + model.BuildCreateScript();
+            }
+            IQuerySession? session = null;
+            if (connection is IServerSession serverSession)
+                session = await serverSession.OpenQuerySessionAsync();
+            await OpenScriptQueryAsync(sql, session);
+        });
     }
 
     private bool CanRunAgentJobCommand() =>

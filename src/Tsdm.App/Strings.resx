@@ -14586,4 +14586,315 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>Last T-SQL command batch:</value>
     <comment>Details dialog text label (P2-002 §6).</comment>
   </data>
+  <data name="AgentJobNewTitle" xml:space="preserve">
+    <value>New Job</value>
+    <comment>Job dialog title (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobPropertiesTitle" xml:space="preserve">
+    <value>Job Properties - {0}</value>
+    <comment>Job dialog title (P2-013 §4). {0} job name.</comment>
+  </data>
+  <data name="AgentJobNotFound" xml:space="preserve">
+    <value>The job '{0}' no longer exists. Refresh the Jobs folder.</value>
+    <comment>Job dialog load error. {0} job name.</comment>
+  </data>
+  <data name="AgentJobPageGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>Job dialog page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobPageSteps" xml:space="preserve">
+    <value>Steps</value>
+    <comment>Job dialog page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobPageSchedules" xml:space="preserve">
+    <value>Schedules</value>
+    <comment>Job dialog page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobPageAlerts" xml:space="preserve">
+    <value>Alerts</value>
+    <comment>Job dialog page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobPageNotifications" xml:space="preserve">
+    <value>Notifications</value>
+    <comment>Job dialog page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobSchedulesPlaceholder" xml:space="preserve">
+    <value>Schedules are not edited here yet. Existing schedules stay attached to the job, and Script Job as includes them.</value>
+    <comment>Placeholder for the Schedules page †.</comment>
+  </data>
+  <data name="AgentJobAlertsPlaceholder" xml:space="preserve">
+    <value>Alerts are not edited here yet. Alerts that run this job are kept.</value>
+    <comment>Placeholder for the Alerts page †.</comment>
+  </data>
+  <data name="AgentJobNotificationsPlaceholder" xml:space="preserve">
+    <value>Notifications are not edited here yet. New jobs write to the event log when the job fails; existing settings are kept.</value>
+    <comment>Placeholder for the Notifications page †.</comment>
+  </data>
+  <data name="AgentJobNameLabel" xml:space="preserve">
+    <value>Name:</value>
+    <comment>Job General page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobOwnerLabel" xml:space="preserve">
+    <value>Owner:</value>
+    <comment>Job General page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobCategoryLabel" xml:space="preserve">
+    <value>Category:</value>
+    <comment>Job General page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobDescriptionLabel" xml:space="preserve">
+    <value>Description:</value>
+    <comment>Job General page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobEnabled" xml:space="preserve">
+    <value>Enabled</value>
+    <comment>Job General page check box (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobInfo" xml:space="preserve">
+    <value>Source: {0}
+Created: {1}
+Last modified: {2}
+Last executed: {3}</value>
+    <comment>Job General page read-only facts (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobSourceLocal" xml:space="preserve">
+    <value>(local)</value>
+    <comment>Job source for a local job.</comment>
+  </data>
+  <data name="AgentJobNever" xml:space="preserve">
+    <value>Never</value>
+    <comment>Job date that is not set.</comment>
+  </data>
+  <data name="AgentJobViewHistory" xml:space="preserve">
+    <value>View Job History</value>
+    <comment>Job General page link (P2-013 §4); opens the history viewer when it is available.</comment>
+  </data>
+  <data name="AgentJobNameRequired" xml:space="preserve">
+    <value>Enter a name for the job.</value>
+    <comment>Job validation.</comment>
+  </data>
+  <data name="AgentJobNameTooLong" xml:space="preserve">
+    <value>The job name can have at most 128 characters.</value>
+    <comment>Job validation.</comment>
+  </data>
+  <data name="AgentJobOwnerRequired" xml:space="preserve">
+    <value>Enter the job owner.</value>
+    <comment>Job validation.</comment>
+  </data>
+  <data name="AgentJobStepListLabel" xml:space="preserve">
+    <value>Job step list:</value>
+    <comment>Job Steps page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobStepColumnStep" xml:space="preserve">
+    <value>Step</value>
+    <comment>Job step list column.</comment>
+  </data>
+  <data name="AgentJobStepColumnName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Job step list column.</comment>
+  </data>
+  <data name="AgentJobStepColumnType" xml:space="preserve">
+    <value>Type</value>
+    <comment>Job step list column.</comment>
+  </data>
+  <data name="AgentJobStepColumnOnSuccess" xml:space="preserve">
+    <value>On Success</value>
+    <comment>Job step list column.</comment>
+  </data>
+  <data name="AgentJobStepColumnOnFailure" xml:space="preserve">
+    <value>On Failure</value>
+    <comment>Job step list column.</comment>
+  </data>
+  <data name="AgentJobMoveStepLabel" xml:space="preserve">
+    <value>Move step:</value>
+    <comment>Job Steps page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobStepMoveUp" xml:space="preserve">
+    <value>Move step up</value>
+    <comment>Job Steps page button.</comment>
+  </data>
+  <data name="AgentJobStepMoveDown" xml:space="preserve">
+    <value>Move step down</value>
+    <comment>Job Steps page button.</comment>
+  </data>
+  <data name="AgentJobStartStepLabel" xml:space="preserve">
+    <value>Start step:</value>
+    <comment>Job Steps page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobStartStepItem" xml:space="preserve">
+    <value>{0}:{1}</value>
+    <comment>Start step item. {0} step id, {1} step name.</comment>
+  </data>
+  <data name="AgentJobStepNew" xml:space="preserve">
+    <value>New...</value>
+    <comment>Job Steps page button (P2-013 §7.3).</comment>
+  </data>
+  <data name="AgentJobStepInsert" xml:space="preserve">
+    <value>Insert...</value>
+    <comment>Job Steps page button (P2-013 §7.3).</comment>
+  </data>
+  <data name="AgentJobStepEdit" xml:space="preserve">
+    <value>Edit...</value>
+    <comment>Job Steps page button (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobStepDelete" xml:space="preserve">
+    <value>Delete</value>
+    <comment>Job Steps page button (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepTypeTSql" xml:space="preserve">
+    <value>Transact-SQL script (T-SQL)</value>
+    <comment>Job step type (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepTypeCmdExec" xml:space="preserve">
+    <value>Operating system (CmdExec)</value>
+    <comment>Job step type (P2-013 §10).</comment>
+  </data>
+  <data name="AgentStepTypePowerShell" xml:space="preserve">
+    <value>PowerShell</value>
+    <comment>Existing job step type, read-only (P2-013 §10).</comment>
+  </data>
+  <data name="AgentStepTypeSsis" xml:space="preserve">
+    <value>Package execution</value>
+    <comment>Existing job step type, read-only (P2-013 §10).</comment>
+  </data>
+  <data name="AgentStepTypeOther" xml:space="preserve">
+    <value>Other (read-only)</value>
+    <comment>Existing job step type TSDM cannot create (P2-013 §10).</comment>
+  </data>
+  <data name="AgentStepActionNextStep" xml:space="preserve">
+    <value>Go to the next step</value>
+    <comment>Job step action (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepActionQuitSuccess" xml:space="preserve">
+    <value>Quit the job reporting success</value>
+    <comment>Job step action (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepActionQuitFailure" xml:space="preserve">
+    <value>Quit the job reporting failure</value>
+    <comment>Job step action (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepActionGoTo" xml:space="preserve">
+    <value>Go to step: [{0}] {1}</value>
+    <comment>Job step action (P2-013 §4) †. {0} step id, {1} step name.</comment>
+  </data>
+  <data name="AgentStepNewTitle" xml:space="preserve">
+    <value>New Job Step</value>
+    <comment>Job step dialog title (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepPropertiesTitle" xml:space="preserve">
+    <value>Job Step Properties - {0}</value>
+    <comment>Job step dialog title (P2-013 §4). {0} step name.</comment>
+  </data>
+  <data name="AgentStepPageGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>Job step dialog page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepPageAdvanced" xml:space="preserve">
+    <value>Advanced</value>
+    <comment>Job step dialog page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepNameLabel" xml:space="preserve">
+    <value>Step name:</value>
+    <comment>Job step General page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepTypeLabel" xml:space="preserve">
+    <value>Type:</value>
+    <comment>Job step General page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepRunAsLabel" xml:space="preserve">
+    <value>Run as:</value>
+    <comment>Job step General page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepRunAsAgentAccount" xml:space="preserve">
+    <value>SQL Server Agent Service Account</value>
+    <comment>Run as choice without a proxy.</comment>
+  </data>
+  <data name="AgentStepDatabaseLabel" xml:space="preserve">
+    <value>Database:</value>
+    <comment>Job step General page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepCommandLabel" xml:space="preserve">
+    <value>Command:</value>
+    <comment>Job step General page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepSelectAll" xml:space="preserve">
+    <value>Select All</value>
+    <comment>Job step command button (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepCopy" xml:space="preserve">
+    <value>Copy</value>
+    <comment>Job step command button (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepPaste" xml:space="preserve">
+    <value>Paste</value>
+    <comment>Job step command button (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepParse" xml:space="preserve">
+    <value>Parse</value>
+    <comment>Job step command button (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepParseSucceeded" xml:space="preserve">
+    <value>The command was successfully parsed.</value>
+    <comment>Parse result.</comment>
+  </data>
+  <data name="AgentStepParseBusy" xml:space="preserve">
+    <value>The command could not be parsed right now. Try again.</value>
+    <comment>Parse skipped while the dialog is busy.</comment>
+  </data>
+  <data name="AgentStepOnSuccessLabel" xml:space="preserve">
+    <value>On success action:</value>
+    <comment>Job step Advanced page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepOnFailureLabel" xml:space="preserve">
+    <value>On failure action:</value>
+    <comment>Job step Advanced page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepRetryAttemptsLabel" xml:space="preserve">
+    <value>Retry attempts:</value>
+    <comment>Job step Advanced page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepRetryIntervalLabel" xml:space="preserve">
+    <value>Retry interval (minutes):</value>
+    <comment>Job step Advanced page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepOutputFileLabel" xml:space="preserve">
+    <value>Output file:</value>
+    <comment>Job step Advanced page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepAppendOutput" xml:space="preserve">
+    <value>Append output to existing file</value>
+    <comment>Job step Advanced page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepLogToTable" xml:space="preserve">
+    <value>Log to table</value>
+    <comment>Job step Advanced page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepAppendToTable" xml:space="preserve">
+    <value>Append output to existing entry in table</value>
+    <comment>Job step Advanced page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepIncludeInHistory" xml:space="preserve">
+    <value>Include step output in history</value>
+    <comment>Job step Advanced page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepRunAsUserLabel" xml:space="preserve">
+    <value>Run as user:</value>
+    <comment>Job step Advanced page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentStepSuccessCodeLabel" xml:space="preserve">
+    <value>Process exit code of a successful command:</value>
+    <comment>Job step Advanced page for CmdExec steps.</comment>
+  </data>
+  <data name="AgentStepNameRequired" xml:space="preserve">
+    <value>Enter a name for the step.</value>
+    <comment>Job step validation.</comment>
+  </data>
+  <data name="AgentStepNameTaken" xml:space="preserve">
+    <value>The job already has a step named '{0}'.</value>
+    <comment>Job step validation. {0} step name.</comment>
+  </data>
+  <data name="AgentStepDatabaseRequired" xml:space="preserve">
+    <value>Choose the database the T-SQL command runs in.</value>
+    <comment>Job step validation.</comment>
+  </data>
 </root>

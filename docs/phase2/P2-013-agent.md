@@ -93,7 +93,13 @@ Advanced
 |   Run as user: [                               ] [...]                               |
 ```
 Action lists: `Go to the next step`, `Quit the job reporting success`, `Quit the job reporting
-failure`, `Go to step: <n> <name>` †.
+failure`, `Go to step: [<n>] <name>` †.
+TSDM shows the two pages as tabs †. Run as lists `SQL Server Agent Service Account` and the proxies
+granted to CmdExec, and is enabled for CmdExec steps only; Database, Parse and the Log to table /
+Include step output in history / Run as user options are for T-SQL steps; CmdExec steps get
+`Process exit code of a successful command` †. Step names are unique in the job, compared
+case-insensitively. Parse runs the command under `SET PARSEONLY ON` on the dialog's connection.
+The Owner and Category `...` buttons and the Output file `...` / `View` buttons are omitted for now †.
 
 ### Job Schedule Properties
 Title `New Job Schedule` / `Job Schedule Properties - <name>` (documented fields):
@@ -197,8 +203,16 @@ Described per dialog above.
    endpoints or Express editions).
 2. **Enabled** off: the job does not run on schedules or alerts but can still be started manually
    (documented).
-3. **Steps.** New adds below the selection, Insert above (documented). Deleting a step deletes its
-   output log (documented). Start step chooses the first step.
+3. **Steps.** New adds below the selection, Insert above (documented); without a selection New adds
+   at the end and Insert at the top †. Deleting a step deletes its output log (documented). Start
+   step chooses the first step. Go-to targets follow their step when ids change; a step that went
+   to a deleted step falls back to `Go to the next step` / `Quit the job reporting failure`, and
+   deleting the start step makes the first step the start †. OK changes only what changed: removed
+   and moved steps are deleted (`sp_delete_jobstep`, highest id first), kept steps are updated in
+   place (`sp_update_jobstep`, so their output logs survive), new steps are added at their final
+   ids, then go-to targets and `@start_step_id` are set. A new job is created with `sp_add_job`,
+   `sp_add_jobstep`, `sp_update_job @start_step_id` and `sp_add_jobserver @server_name = N'(local)'`.
+   All statements run in one transaction (`SET XACT_ABORT ON`, `TRY`/`CATCH`, rollback and rethrow) †.
 4. **Schedules.** New creates and attaches a schedule; Pick attaches an existing one with the same
    owner; Remove detaches and deletes the schedule if no other job uses it (documented).
 5. **Step output.** Output file is available only to sysadmin (documented); Log to table writes to
@@ -212,7 +226,11 @@ Described per dialog above.
    `Stop Job '<name>'` row.
 7. **View History** opens the Log File Viewer filtered to the job; Refresh reloads; Filter...
    narrows by date, user, computer, message text and outcome (documented actions).
-8. Every dialog supports the Script button (DLG-002).
+8. Every dialog supports the Script button (DLG-002). Script Job as ▸ CREATE To writes the
+   `sp_add_job` / `sp_add_jobstep` / `sp_add_schedule` + `sp_attach_schedule` / `sp_add_jobserver`
+   script that recreates the job (a fresh copy of each attached schedule); DROP To writes
+   `sp_delete_job @delete_unused_schedule = 1`; DROP And CREATE writes both, separated by `GO`.
+   Each opens in a new query window †.
 9. Changes require membership in sysadmin or the msdb Agent roles (SQLAgentUserRole,
    SQLAgentReaderRole, SQLAgentOperatorRole); without it the dialogs open read-only.
 

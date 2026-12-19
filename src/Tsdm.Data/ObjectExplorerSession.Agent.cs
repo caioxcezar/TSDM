@@ -129,3 +129,23 @@ public sealed partial class ObjectExplorerSession
         return command;
     }
 }
+
+public sealed partial class ObjectExplorerSession
+{
+    /// <summary>Job Properties and New Job use their own connection (P2-013 §4; DLG-002).</summary>
+    public async Task<TaskDialogSession<IAgentJobSession>> OpenAgentJobSessionAsync(CancellationToken cancellationToken = default)
+    {
+        var raw = await OpenTaskSessionAsync((_, _) => Task.FromResult(true), cancellationToken).ConfigureAwait(false);
+        return new TaskDialogSession<IAgentJobSession>(new SqlAgentJobSession(raw.Connection), raw.Facts, raw.CanAlter);
+    }
+
+    /// <summary>Reads a job for Script Job as (P2-013 #10), or null when it no longer exists.</summary>
+    public async Task<AgentJobRecord?> LoadAgentJobAsync(string jobName, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(jobName);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var connection = await _openPooled(cancellationToken).ConfigureAwait(false);
+        await using var session = new SqlAgentJobSession(connection);
+        return await session.LoadJobAsync(jobName, cancellationToken).ConfigureAwait(false);
+    }
+}
