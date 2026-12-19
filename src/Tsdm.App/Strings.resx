@@ -13801,5 +13801,17 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
   <data name="ServerGroupDescription" xml:space="preserve">
     <value>Group description:</value>
     <comment>Server group dialog field label.</comment>
+    </data>
+  <data name="SqlCmdVariableNotDefinedMessage" xml:space="preserve">
+    <value>'{0}' scripting variable not defined.</value>
+    <comment>SQLCMD mode error (P2-008 §7). {0} is the variable name. The batch is not sent.</comment>
+  </data>
+  <data name="SqlCmdCommandNotSupportedMessage" xml:space="preserve">
+    <value>Command is not supported.</value>
+    <comment>SQLCMD mode warning for a skipped command (P2-008 §7).</comment>
+  </data>
+  <data name="SqlCmdSyntaxErrorMessage" xml:space="preserve">
+    <value>Incorrect syntax was encountered while parsing {0}.</value>
+    <comment>SQLCMD mode error (P2-008 §7 †). {0} is the command, for example :setvar.</comment>
   </data>
 </root>

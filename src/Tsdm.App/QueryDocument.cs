@@ -109,7 +109,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     // QE-004 §5: per-editor toggle, defaulted from Options at creation.
     private bool _intelliSenseEnabled =
         settings?.Get(SettingsStore.IntelliSenseEnabled) ?? SettingsStore.IntelliSenseEnabled.DefaultValue;
-    // P-23 owns SQLCMD behavior; this editor only tracks the mode so IntelliSense can respect it (QE-004 §7).
+    // P2-008: per-editor SQLCMD Mode; drives command shading, preprocessing and IntelliSense (QE-004 §7).
     private bool _sqlCmdMode =
         settings?.Get(SettingsStore.QueryOpenSqlCmdMode) ?? SettingsStore.QueryOpenSqlCmdMode.DefaultValue;
     private bool _includeClientStatistics = settings?.Get(SettingsStore.QueryIncludeClientStatistics)
@@ -187,6 +187,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             if (_sqlCmdMode == value)
                 return;
             _sqlCmdMode = value;
+            SetSqlCmdHighlighting(value);
             OnIntelliSenseStateChanged();
         }
     }
@@ -316,6 +317,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         view.SplitChanged += (_, _) => _refreshCommands();
         SetEngineMajorVersion(Session?.EngineMajorVersion);
         SetBatchSeparator(_queryOptions.BatchSeparator);
+        SetSqlCmdHighlighting(_sqlCmdMode);
         ApplyIntelliSenseOptions();
         view.MarginBar.SetFileFormat(_format);
         if (settings != null)
@@ -519,6 +521,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     {
         secondary.EngineMajorVersion = Session?.EngineMajorVersion;
         secondary.BatchSeparator = _queryOptions.BatchSeparator;
+        secondary.SqlCmdMode = _sqlCmdMode;
         secondary.CompletionProvider = ProvideCompletion;
         secondary.QuickInfoProvider = ProvideQuickInfo;
         secondary.ShowDiagnostics(ShowSquiggles ? Diagnostics : []);
@@ -544,6 +547,13 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         if (view.SecondaryEditor is { } secondary)
             secondary.EngineMajorVersion = version;
         ScheduleDiagnostics();
+    }
+
+    private void SetSqlCmdHighlighting(bool enabled)
+    {
+        editor.SqlCmdMode = enabled;
+        if (view.SecondaryEditor is { } secondary)
+            secondary.SqlCmdMode = enabled;
     }
 
     private void SetBatchSeparator(string separator)
@@ -1508,6 +1518,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     {
         var parseOnly = kind == RunKind.Parse;
         BatchResult result;
+        var sqlCmdMode = _sqlCmdMode;
         try
         {
             var cancellationToken = execution.Token;
@@ -1518,7 +1529,10 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 _sessionOptionsPending = false;
             }
             current.CommandTimeoutSeconds = _queryOptions.ExecutionTimeoutSeconds;
-            var batches = BatchSplitter.Split(sql, _queryOptions.BatchSeparator);
+            // P2-008 §7: SQLCMD mode applies commands and $(var) before batches are sent.
+            var batches = sqlCmdMode
+                ? SqlCmdScript.Split(sql, _queryOptions.BatchSeparator)
+                : BatchSplitter.Split(sql, _queryOptions.BatchSeparator);
             if (parseOnly)
                 result = await current.ParseAsync(batches, PostEvent, firstLine, cancellationToken);
             else if (kind == RunKind.EstimatedPlan)
@@ -1742,6 +1756,9 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             case BatchEvent.LoopEnd loop:
                 Message(language.Format("ExecutionLoopEndMessage", loop.Count));
                 break;
+            case BatchEvent.ScriptIssue issue:
+                ReportScriptIssue(issue);
+                break;
         }
     }
 
@@ -1763,6 +1780,22 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         {
             _pane.AppendMessage(language.Format("ExecutionPlanUnreadable", ex.Message), isError: true);
         }
+    }
+
+    /// <summary>Shows a SQLCMD-mode issue in Messages (P2-008 §7); errors link to their editor line.</summary>
+    private void ReportScriptIssue(BatchEvent.ScriptIssue issue)
+    {
+        _batchHasOutput = true;
+        var text = issue.Kind switch
+        {
+            SqlCmdIssueKind.UndefinedVariable => language.Format("SqlCmdVariableNotDefinedMessage", issue.Argument),
+            SqlCmdIssueKind.SyntaxError => language.Format("SqlCmdSyntaxErrorMessage", issue.Argument),
+            _ => language["SqlCmdCommandNotSupportedMessage"]
+        };
+        var isError = issue.Kind != SqlCmdIssueKind.UnsupportedCommand;
+        if (isError)
+            _runErrors = true;
+        Message(text, isError, isError ? issue.Line : null);
     }
 
     private void ReportDiagnostic(BatchEvent.Diagnostic message)

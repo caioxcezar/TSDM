@@ -1,4 +1,5 @@
 using System.Globalization;
+using Tsdm.Core;
 
 namespace Tsdm.Data;
 
@@ -46,4 +47,7 @@ public abstract record BatchEvent
     public sealed record LoopStart(int Count) : BatchEvent;
     /// <summary>After the last run of a <c>GO n</c> batch.</summary>
     public sealed record LoopEnd(int Count) : BatchEvent;
+    /// <summary>A SQLCMD-mode issue reported before its batch (P2-008 §7). <see cref="Line"/> is an
+    /// editor line.</summary>
+    public sealed record ScriptIssue(SqlCmdIssueKind Kind, string Argument, int Line) : BatchEvent;
 }

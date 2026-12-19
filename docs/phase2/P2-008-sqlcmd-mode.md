@@ -13,7 +13,9 @@ Phase 2. Priority: should.
 ## 4. Layout
 No new window. A per-editor toggle **SQLCMD Mode** on the Query menu and (optionally) the SQL
 Editor toolbar. In this mode, command lines are drawn with a shaded background (documented
-default color: black text on silver).
+default color: black text on silver). The shade covers the command from its `:` or `!!` to the end of the
+line; a comment before the command keeps the comment color. The dark theme uses light text on
+slate (#E3E7F2 on #404455) † (OQ-048).
 
 ## 5. Controls
 | Control | Behavior |
@@ -47,6 +49,20 @@ Query menu item only.
 
    Other command-line commands (`:ed`, `:list`, `:reset`, `:perftrace`, `:serverlist`,
    `:listvar`, `:xml`, `:help`) produce a warning "Command is not supported." and are skipped.
+   TSDM details (P-23):
+   - Variables start empty on every Execute or Parse; a `:setvar` applies to the lines after it.
+     `:setvar <var>` without a value removes the variable. A value with spaces must be quoted;
+     `""` inside quotes is one `"`. Another malformed `:setvar` reports "Incorrect syntax was
+     encountered while parsing :setvar." and stops the run †.
+   - `$(var)` is replaced on every non-command line, including inside literals and comments, as
+     the command-line tool does †. `:setvar` values are substituted too.
+   - An undefined variable stops the script: batches before it have run, its batch and later
+     batches are not sent, and the run ends with errors (the reference reports a fatal scripting
+     error) †. The message links to the editor line.
+   - Command lines are removed from the batch text but keep their line, so server line numbers
+     still map to editor lines.
+   - Until P-24 adds them, `:r`, `:connect`, `:on error`, `:error`, `:out`, `:exit`, `:quit` and
+     `!!` also produce the "Command is not supported." warning and are skipped.
 4. The editor cannot answer interactive prompts and takes no command-line arguments
    (documented); `:connect -P` without a value fails rather than prompting.
 5. Execute, Parse and (P2-001) estimated plan work in this mode (documented: executing,
