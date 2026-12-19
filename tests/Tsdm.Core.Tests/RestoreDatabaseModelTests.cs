@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Tsdm.Core.Tests;
 
-public class RestoreDatabaseModelTests
+public partial class RestoreDatabaseModelTests
 {
     private const string Device = "/var/opt/mssql/data/Sales.bak";
 
