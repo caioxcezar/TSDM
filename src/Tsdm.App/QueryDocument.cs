@@ -1519,6 +1519,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         var parseOnly = kind == RunKind.Parse;
         BatchResult result;
         var sqlCmdMode = _sqlCmdMode;
+        SqlCmdRunState? sqlCmdRun = null;
         try
         {
             var cancellationToken = execution.Token;
@@ -1531,19 +1532,27 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             current.CommandTimeoutSeconds = _queryOptions.ExecutionTimeoutSeconds;
             // P2-008 §7: SQLCMD mode applies commands and $(var) before batches are sent.
             var batches = sqlCmdMode
-                ? SqlCmdScript.Split(sql, _queryOptions.BatchSeparator)
+                ? SqlCmdScript.Split(sql, _queryOptions.BatchSeparator, options: SqlCmdScriptOptions())
                 : BatchSplitter.Split(sql, _queryOptions.BatchSeparator);
-            if (parseOnly)
-                result = await current.ParseAsync(batches, PostEvent, firstLine, cancellationToken);
-            else if (kind == RunKind.EstimatedPlan)
-                result = await current.DisplayEstimatedPlanAsync(batches, PostEvent, firstLine, cancellationToken);
-            else if (_includeActualPlan)
-                result = await current.ExecuteWithActualPlanAsync(batches, PostEvent, _includeClientStatistics,
-                    firstLine, cancellationToken);
-            else if (_includeClientStatistics)
-                result = await current.ExecuteWithStatisticsAsync(batches, PostEvent, firstLine, cancellationToken);
-            else
-                result = await BatchScriptRunner.RunAsync(current, batches, PostEvent, firstLine, cancellationToken);
+            sqlCmdRun = batches.FirstOrDefault()?.SqlCmdRun;
+            if (sqlCmdRun is not null)
+                await PrepareSqlCmdRunAsync(batches);
+            result = sqlCmdRun is not null && batches.Any(batch => batch.SqlCmdActions.OfType<SqlCmdConnect>().Any())
+                ? await RunSqlCmdSegmentsAsync(current, batches, RunOn, PostEvent, cancellationToken)
+                : await RunOn(current, batches, PostEvent);
+
+            Task<BatchResult> RunOn(IQuerySession session, IReadOnlyList<ScriptBatch> segment, Action<BatchEvent> receive)
+            {
+                if (parseOnly)
+                    return session.ParseAsync(segment, receive, firstLine, cancellationToken);
+                if (kind == RunKind.EstimatedPlan)
+                    return session.DisplayEstimatedPlanAsync(segment, receive, firstLine, cancellationToken);
+                if (_includeActualPlan)
+                    return session.ExecuteWithActualPlanAsync(segment, receive, _includeClientStatistics, firstLine, cancellationToken);
+                if (_includeClientStatistics)
+                    return session.ExecuteWithStatisticsAsync(segment, receive, firstLine, cancellationToken);
+                return BatchScriptRunner.RunAsync(session, segment, receive, firstLine, cancellationToken);
+            }
 
             void PostEvent(BatchEvent item) =>
                 Dispatcher.UIThread.Post(() => Receive(run, item, cancellationToken));
@@ -1564,6 +1573,11 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             });
             // A session whose connection closed under it is lost, not reusable (QE-003 §7).
             result = new BatchResult(BatchOutcome.Failed, !parseOnly && current.IsOpen);
+        }
+        finally
+        {
+            // P2-008 §7.3: :out and :error files close when the run ends.
+            sqlCmdRun?.Dispose();
         }
         // Posted after every event of this run, so the status is applied last.
         PostRunCompletion(() => FinishRunAsync(run, execution, result, kind));
@@ -1759,6 +1773,15 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             case BatchEvent.ScriptIssue issue:
                 ReportScriptIssue(issue);
                 break;
+            case BatchEvent.SqlCmdOutput output:
+                _batchHasOutput = true;
+                if (output.IsError)
+                    _runErrors = true;
+                Message(output.Text, output.IsError);
+                break;
+            case BatchEvent.SqlCmdNotice notice:
+                ReportSqlCmdNotice(notice);
+                break;
         }
     }
 
@@ -1790,6 +1813,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         {
             SqlCmdIssueKind.UndefinedVariable => language.Format("SqlCmdVariableNotDefinedMessage", issue.Argument),
             SqlCmdIssueKind.SyntaxError => language.Format("SqlCmdSyntaxErrorMessage", issue.Argument),
+            SqlCmdIssueKind.IncludeFailed => language.Format("SqlCmdIncludeFailedMessage", issue.Argument),
+            SqlCmdIssueKind.IncludeTooDeep => language.Format("SqlCmdIncludeTooDeepMessage", issue.Argument, SqlCmdScript.MaxIncludeDepth),
             _ => language["SqlCmdCommandNotSupportedMessage"]
         };
         var isError = issue.Kind != SqlCmdIssueKind.UnsupportedCommand;

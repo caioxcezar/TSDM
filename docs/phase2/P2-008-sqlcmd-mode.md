@@ -61,14 +61,39 @@ Query menu item only.
      error) †. The message links to the editor line.
    - Command lines are removed from the batch text but keep their line, so server line numbers
      still map to editor lines.
-   - Until P-24 adds them, `:r`, `:connect`, `:on error`, `:error`, `:out`, `:exit`, `:quit` and
-     `!!` also produce the "Command is not supported." warning and are skipped.
+   - Commands act when the run reaches them, before the batch that contains their line is sent
+     (as the command-line tool reads them).
+   - `:r`: the file's text is inserted in place and processed like the script (commands,
+     variables, `GO`). A saved editor resolves relative paths against its file's folder, an
+     unsaved one against the home folder †. Server errors in included text link to the `:r` line †.
+     An unreadable file reports "Cannot read the :r file `<path>`: `<reason>`." and nesting past
+     32 levels reports "The :r file `<path>` is nested more than 32 levels deep."; both stop the run †.
+   - `:on error exit` stops after the first batch that fails (an error of severity 11 or more),
+     with "The script stopped because of :on error exit." †; `:on error ignore` restores the default.
+   - `:exit` and `:quit` stop reading the script; the batch they are in is not sent. `:exit()`
+     sends it and stops; `:exit(statement)` adds the statement to it, sends it and stops. The
+     editor has no exit code, so the value is not used †.
+   - `:out` / `:error` with a file create or truncate it each time they name it †, and close it
+     when the run ends. Results go to the file as column-aligned text (the Results to Text layout);
+     errors as `Msg n, Level s, State t, Line l` and the message. `:out stderr` writes results as
+     text into Messages; `:error stdout` keeps errors in Messages because the grid has no text
+     pane †; `stdout` / `stderr` otherwise restore the defaults. A file that cannot be opened
+     reports "Cannot open the output file `<path>`: `<reason>`." and stops the run †.
+   - `!!` output lines appear in Messages as plain text, standard-error lines as errors; the exit
+     code is ignored †. The command runs in the script's folder.
+   - `:connect`: the batch that contains it and the batches after it run on a new session that
+     uses the editor's connection settings (encryption, certificate trust, timeouts) and Query
+     Options; `-l` sets the login timeout. Messages shows "Connected to `<server>`." †. The
+     session closes at the next `:connect` or when the run ends. A failure reports "Cannot
+     connect to `<server>`: `<reason>`" and stops the run †.
 4. The editor cannot answer interactive prompts and takes no command-line arguments
    (documented); `:connect -P` without a value fails rather than prompting.
 5. Execute, Parse and (P2-001) estimated plan work in this mode (documented: executing,
    parsing, showplan are supported).
 6. `:connect` changes are reflected in the status bar and title; the original connection is
-   restored when the run ends †.
+   restored when the run ends †. TSDM keeps the editor's own connection in the status bar and
+   title during the run and reports the switch in Messages instead; database changes on the
+   other server do not change the editor's database †.
 
 ## 8. Keyboard shortcuts
 None dedicated (rebindable command `Query.SqlCmdMode`).
@@ -79,9 +104,13 @@ User batches after substitution. Nothing else.
 ## 10. Linux adaptation
 - `!!` runs through `/bin/sh -c` (the reference uses the Windows command processor). Scripts
   written for Windows shells will not run unchanged; the Messages tab says which shell was used
-  on the first `!!` of a run.
+  on the first `!!` of a run: "!! commands run with /bin/sh." †.
 - Because `!!` executes local commands, an option "Allow `!!` commands" (default on, with a
-  one-time confirmation per file †) can disable them.
+  one-time confirmation per file †) can disable them. TSDM asks once per editor before its first
+  `!!` run: "This script runs commands on this computer, starting with: `<command>`. Run !!
+  commands in this editor?" with Run / Skip †. Skip leaves every `!!` of that run out with
+  "Skipped the !! command: `<command>`" and asks again on the next run. The Options setting is
+  not added yet.
 - `:r` and `:out` paths: `~` expands to the home directory; backslashes in relative paths are
   treated as separators for script portability †.
 
