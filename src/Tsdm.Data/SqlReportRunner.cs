@@ -13,7 +13,7 @@ public static class SqlReportRunner
     /// action, 300 server-level permission (VIEW SERVER STATE and its 2022 split) denied, 371 the 2025
     /// form of that denial (external policy action or permission), 916 cannot access the database under
     /// the current security context.</summary>
-    internal static readonly IReadOnlySet<int> PermissionErrors = new HashSet<int> { 229, 262, 297, 300, 371, 916 };
+    internal static readonly IReadOnlySet<int> PermissionErrors = new HashSet<int> { 229, 262, 297, 300, 371, 916, 8189 };
 
     /// <summary>Opens a connection through <paramref name="openConnection"/>, runs every query of
     /// <paramref name="definition"/> inside a transaction that is always rolled back, so a report can never

@@ -1,0 +1,52 @@
+{
+  "id": "IndexPhysicalStatistics",
+  "scope": "database",
+  "title": "ReportIndexPhysicalStatistics",
+  "permission": "VIEW DATABASE STATE",
+  "parameters": [
+    "DatabaseName"
+  ],
+  "queries": [
+    {
+      "name": "indexes",
+      "sql": "SELECT s.name + N'.' + o.name AS table_name, ISNULL(i.name, N'HEAP') AS index_name, ps.index_type_desc, ps.partition_number, CAST(ps.avg_fragmentation_in_percent AS decimal(9,2)) AS fragmentation, ps.page_count FROM sys.dm_db_index_physical_stats(DB_ID(@DatabaseName), NULL, NULL, NULL, 'LIMITED') AS ps JOIN sys.objects AS o ON o.object_id = ps.object_id JOIN sys.schemas AS s ON s.schema_id = o.schema_id JOIN sys.indexes AS i ON i.object_id = ps.object_id AND i.index_id = ps.index_id WHERE o.is_ms_shipped = 0 ORDER BY ps.avg_fragmentation_in_percent DESC, table_name, index_name;"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "table",
+      "title": "ReportIndexFragmentation",
+      "query": "indexes",
+      "collapsible": false,
+      "fields": [
+        {
+          "label": "ReportTableName",
+          "column": "table_name"
+        },
+        {
+          "label": "ReportIndexName",
+          "column": "index_name"
+        },
+        {
+          "label": "ReportIndexType",
+          "column": "index_type_desc"
+        },
+        {
+          "label": "ReportPartitionNumber",
+          "column": "partition_number",
+          "format": "integer"
+        },
+        {
+          "label": "ReportFragmentation",
+          "column": "fragmentation",
+          "format": "percent"
+        },
+        {
+          "label": "ReportPageCount",
+          "column": "page_count",
+          "format": "integer"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "id": "UserStatistics",
+  "scope": "database",
+  "title": "ReportUserStatistics",
+  "permission": "VIEW SERVER STATE",
+  "parameters": [
+    "DatabaseName"
+  ],
+  "queries": [
+    {
+      "name": "summary",
+      "sql": "SELECT COUNT(*) AS session_count, COUNT(DISTINCT login_name) AS login_count FROM sys.dm_exec_sessions WHERE is_user_process = 1 AND database_id = DB_ID(@DatabaseName);"
+    },
+    {
+      "name": "byLogin",
+      "sql": "SELECT login_name, COUNT(*) AS session_count, SUM(CAST(cpu_time AS bigint)) AS cpu_ms, SUM(reads) AS reads, SUM(writes) AS writes, MAX(last_request_end_time) AS last_request FROM sys.dm_exec_sessions WHERE is_user_process = 1 AND database_id = DB_ID(@DatabaseName) GROUP BY login_name ORDER BY session_count DESC, login_name;"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "keyValue",
+      "query": "summary",
+      "fields": [
+        {
+          "label": "ReportActiveSessions",
+          "column": "session_count",
+          "format": "integer"
+        },
+        {
+          "label": "ReportLogins",
+          "column": "login_count",
+          "format": "integer"
+        }
+      ]
+    },
+    {
+      "type": "pieChart",
+      "title": "ReportSessionsByLogin",
+      "query": "byLogin",
+      "labelColumn": "login_name",
+      "valueColumn": "session_count"
+    },
+    {
+      "type": "table",
+      "title": "ReportSessionsPerLogin",
+      "query": "byLogin",
+      "collapsible": false,
+      "fields": [
+        {
+          "label": "ReportLoginName",
+          "column": "login_name"
+        },
+        {
+          "label": "ReportSessions",
+          "column": "session_count",
+          "format": "integer"
+        },
+        {
+          "label": "ReportCpuMs",
+          "column": "cpu_ms",
+          "format": "integer"
+        },
+        {
+          "label": "ReportReads",
+          "column": "reads",
+          "format": "integer"
+        },
+        {
+          "label": "ReportWrites",
+          "column": "writes",
+          "format": "integer"
+        },
+        {
+          "label": "ReportLastRequest",
+          "column": "last_request",
+          "format": "dateTime"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,106 @@
+{
+  "id": "DiskUsage",
+  "scope": "database",
+  "title": "ReportDiskUsage",
+  "permission": "VIEW DATABASE STATE",
+  "parameters": [
+    "DatabaseName"
+  ],
+  "queries": [
+    {
+      "name": "summary",
+      "sql": "SELECT CAST(SUM(CAST(size AS bigint))*8/1024.0 AS decimal(19,2)) AS total_mb, CAST(SUM(CASE WHEN type <> 1 THEN CAST(size AS bigint) ELSE 0 END)*8/1024.0 AS decimal(19,2)) AS data_mb, CAST(SUM(CASE WHEN type = 1 THEN CAST(size AS bigint) ELSE 0 END)*8/1024.0 AS decimal(19,2)) AS log_mb FROM sys.database_files;"
+    },
+    {
+      "name": "dataSpace",
+      "sql": "SELECT N'ReportSpaceUsed' AS label, CAST(SUM(CAST(FILEPROPERTY(name, 'SpaceUsed') AS bigint))*8/1024.0 AS decimal(19,2)) AS mb FROM sys.database_files WHERE type = 0 UNION ALL SELECT N'ReportSpaceUnused', CAST(SUM(CAST(size - FILEPROPERTY(name, 'SpaceUsed') AS bigint))*8/1024.0 AS decimal(19,2)) FROM sys.database_files WHERE type = 0;"
+    },
+    {
+      "name": "logSpace",
+      "sql": "SELECT N'ReportSpaceUsed' AS label, CAST(used_log_space_in_bytes / 1048576.0 AS decimal(19,2)) AS mb FROM sys.dm_db_log_space_usage UNION ALL SELECT N'ReportSpaceUnused', CAST((total_log_size_in_bytes - used_log_space_in_bytes) / 1048576.0 AS decimal(19,2)) FROM sys.dm_db_log_space_usage;"
+    },
+    {
+      "name": "files",
+      "sql": "SELECT ISNULL(fg.name, N'') AS filegroup_name, f.name AS logical_name, f.physical_name, f.type_desc, CAST(CAST(f.size AS bigint)*8/1024.0 AS decimal(19,2)) AS reserved_mb, CAST(CAST(FILEPROPERTY(f.name, 'SpaceUsed') AS bigint)*8/1024.0 AS decimal(19,2)) AS used_mb FROM sys.database_files AS f LEFT JOIN sys.filegroups AS fg ON fg.data_space_id = f.data_space_id ORDER BY f.type, f.file_id;"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "keyValue",
+      "query": "summary",
+      "fields": [
+        {
+          "label": "ReportTotalSpaceReserved",
+          "column": "total_mb",
+          "format": "megabytes"
+        },
+        {
+          "label": "ReportDataFilesSpace",
+          "column": "data_mb",
+          "format": "megabytes"
+        },
+        {
+          "label": "ReportLogSpace",
+          "column": "log_mb",
+          "format": "megabytes"
+        }
+      ]
+    },
+    {
+      "type": "pieChart",
+      "title": "ReportDataFilesSpaceUsage",
+      "query": "dataSpace",
+      "labelColumn": "label",
+      "valueColumn": "mb",
+      "labelKeys": [
+        "ReportSpaceUsed",
+        "ReportSpaceUnused"
+      ]
+    },
+    {
+      "type": "pieChart",
+      "title": "ReportLogSpaceUsage",
+      "query": "logSpace",
+      "labelColumn": "label",
+      "valueColumn": "mb",
+      "labelKeys": [
+        "ReportSpaceUsed",
+        "ReportSpaceUnused"
+      ]
+    },
+    {
+      "type": "table",
+      "title": "ReportDiskSpaceByFiles",
+      "query": "files",
+      "collapsible": true,
+      "fields": [
+        {
+          "label": "ReportFilegroup",
+          "column": "filegroup_name"
+        },
+        {
+          "label": "ReportLogicalName",
+          "column": "logical_name"
+        },
+        {
+          "label": "ReportPhysicalName",
+          "column": "physical_name"
+        },
+        {
+          "label": "ReportFileType",
+          "column": "type_desc"
+        },
+        {
+          "label": "ReportSpaceReserved",
+          "column": "reserved_mb",
+          "format": "megabytes"
+        },
+        {
+          "label": "ReportSpaceUsedColumn",
+          "column": "used_mb",
+          "format": "megabytes"
+        }
+      ]
+    }
+  ]
+}

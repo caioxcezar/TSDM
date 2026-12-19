@@ -17,7 +17,8 @@ public sealed record ServerFacts(
     int EngineEdition = 0,
     bool IsSysAdmin = false,
     int Spid = 0,
-    bool? AgentXpsEnabled = null)
+    bool? AgentXpsEnabled = null,
+    bool? DefaultTraceEnabled = null)
 {
     public const string DefaultRootFormat = "{0} (SQL Server {1} - {2})";
 

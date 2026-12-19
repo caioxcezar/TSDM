@@ -1,0 +1,83 @@
+{
+  "id": "ObjectExecutionStatistics",
+  "scope": "database",
+  "title": "ReportObjectExecutionStatistics",
+  "permission": "VIEW SERVER STATE",
+  "parameters": [
+    "DatabaseName"
+  ],
+  "queries": [
+    {
+      "name": "summary",
+      "sql": "SELECT COUNT(*) AS object_count, SUM(x.execution_count) AS execution_count FROM (SELECT object_id, database_id, type_desc, execution_count, total_worker_time, total_elapsed_time, total_logical_reads, last_execution_time FROM sys.dm_exec_procedure_stats UNION ALL SELECT object_id, database_id, type_desc, execution_count, total_worker_time, total_elapsed_time, total_logical_reads, last_execution_time FROM sys.dm_exec_trigger_stats UNION ALL SELECT object_id, database_id, type_desc, execution_count, total_worker_time, total_elapsed_time, total_logical_reads, last_execution_time FROM sys.dm_exec_function_stats) AS x WHERE x.database_id = DB_ID(@DatabaseName);"
+    },
+    {
+      "name": "objects",
+      "sql": "SELECT TOP (100) ISNULL(OBJECT_SCHEMA_NAME(x.object_id, x.database_id) + N'.' + OBJECT_NAME(x.object_id, x.database_id), CAST(x.object_id AS nvarchar(20))) AS object_name, x.type_desc, x.execution_count, x.total_worker_time / 1000 AS total_cpu_ms, x.total_worker_time / NULLIF(x.execution_count, 0) / 1000 AS avg_cpu_ms, x.total_elapsed_time / 1000 AS total_elapsed_ms, x.total_logical_reads, x.last_execution_time FROM (SELECT object_id, database_id, type_desc, execution_count, total_worker_time, total_elapsed_time, total_logical_reads, last_execution_time FROM sys.dm_exec_procedure_stats UNION ALL SELECT object_id, database_id, type_desc, execution_count, total_worker_time, total_elapsed_time, total_logical_reads, last_execution_time FROM sys.dm_exec_trigger_stats UNION ALL SELECT object_id, database_id, type_desc, execution_count, total_worker_time, total_elapsed_time, total_logical_reads, last_execution_time FROM sys.dm_exec_function_stats) AS x WHERE x.database_id = DB_ID(@DatabaseName) ORDER BY x.total_worker_time DESC;"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "keyValue",
+      "query": "summary",
+      "fields": [
+        {
+          "label": "ReportObjectCount",
+          "column": "object_count",
+          "format": "integer"
+        },
+        {
+          "label": "ReportExecutions",
+          "column": "execution_count",
+          "format": "integer"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "ReportObjectsByCpu",
+      "query": "objects",
+      "collapsible": false,
+      "fields": [
+        {
+          "label": "ReportObjectName",
+          "column": "object_name"
+        },
+        {
+          "label": "ReportObjectType",
+          "column": "type_desc"
+        },
+        {
+          "label": "ReportExecutions",
+          "column": "execution_count",
+          "format": "integer"
+        },
+        {
+          "label": "ReportTotalCpuMs",
+          "column": "total_cpu_ms",
+          "format": "integer"
+        },
+        {
+          "label": "ReportAvgCpuMs",
+          "column": "avg_cpu_ms",
+          "format": "integer"
+        },
+        {
+          "label": "ReportTotalElapsedMs",
+          "column": "total_elapsed_ms",
+          "format": "integer"
+        },
+        {
+          "label": "ReportLogicalReads",
+          "column": "total_logical_reads",
+          "format": "integer"
+        },
+        {
+          "label": "ReportLastExecution",
+          "column": "last_execution_time",
+          "format": "dateTime"
+        }
+      ]
+    }
+  ]
+}

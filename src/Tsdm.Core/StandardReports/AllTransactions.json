@@ -1,0 +1,74 @@
+{
+  "id": "AllTransactions",
+  "scope": "database",
+  "title": "ReportAllTransactions",
+  "permission": "VIEW SERVER STATE",
+  "parameters": [
+    "DatabaseName"
+  ],
+  "queries": [
+    {
+      "name": "summary",
+      "sql": "SELECT COUNT(*) AS transaction_count FROM sys.dm_tran_database_transactions AS dt JOIN sys.dm_tran_active_transactions AS at ON at.transaction_id = dt.transaction_id LEFT JOIN sys.dm_tran_session_transactions AS st ON st.transaction_id = dt.transaction_id WHERE dt.database_id = DB_ID(@DatabaseName);"
+    },
+    {
+      "name": "transactions",
+      "sql": "SELECT st.session_id, at.transaction_id, at.name AS transaction_name, at.transaction_begin_time, DATEDIFF(second, at.transaction_begin_time, GETDATE()) AS age_seconds, dt.database_transaction_log_record_count AS log_records, CAST(dt.database_transaction_log_bytes_used / 1048576.0 AS decimal(19,2)) AS log_mb FROM sys.dm_tran_database_transactions AS dt JOIN sys.dm_tran_active_transactions AS at ON at.transaction_id = dt.transaction_id LEFT JOIN sys.dm_tran_session_transactions AS st ON st.transaction_id = dt.transaction_id WHERE dt.database_id = DB_ID(@DatabaseName) ORDER BY at.transaction_begin_time;"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "keyValue",
+      "query": "summary",
+      "fields": [
+        {
+          "label": "ReportTransactionCount",
+          "column": "transaction_count",
+          "format": "integer"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "ReportTransactions",
+      "query": "transactions",
+      "collapsible": false,
+      "fields": [
+        {
+          "label": "ReportSessionId",
+          "column": "session_id",
+          "format": "integer"
+        },
+        {
+          "label": "ReportTransactionId",
+          "column": "transaction_id",
+          "format": "integer"
+        },
+        {
+          "label": "ReportTransactionName",
+          "column": "transaction_name"
+        },
+        {
+          "label": "ReportBeginTime",
+          "column": "transaction_begin_time",
+          "format": "dateTime"
+        },
+        {
+          "label": "ReportAgeSeconds",
+          "column": "age_seconds",
+          "format": "integer"
+        },
+        {
+          "label": "ReportLogRecords",
+          "column": "log_records",
+          "format": "integer"
+        },
+        {
+          "label": "ReportLogUsed",
+          "column": "log_mb",
+          "format": "megabytes"
+        }
+      ]
+    }
+  ]
+}

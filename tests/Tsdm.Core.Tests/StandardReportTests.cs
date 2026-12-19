@@ -90,7 +90,9 @@ public class StandardReportTests
             var reports = Assert.Single(items, item => item.Name == "ObjectExplorerReports");
             var standard = Assert.Single(reports.Children!);
             Assert.Equal("ObjectExplorerStandardReports", standard.Name);
-            Assert.Equal(StandardReportCatalog.For(scope).Select(report => report.Id), standard.Children!.Select(item => item.CommandParameter));
+            // The stub reports no default trace, so the reports that read it (‡) stay hidden.
+            Assert.Equal(StandardReportCatalog.For(scope).Where(report => !report.RequiresDefaultTrace).Select(report => report.Id),
+                standard.Children!.Select(item => item.CommandParameter));
             Assert.All(standard.Children!, item =>
                 Assert.Equal(ObjectExplorerContextMenuBuilder.OpenStandardReportCommandName, item.CommandName));
             Assert.DoesNotContain(Flatten(items), item => item.DefaultLabel.Contains("Custom Reports", StringComparison.Ordinal) ||
@@ -175,10 +177,45 @@ public class StandardReportTests
     private static IEnumerable<ObjectExplorerContextMenuItem> Flatten(IEnumerable<ObjectExplorerContextMenuItem> items) =>
         items.SelectMany(item => Flatten(item.Children ?? []).Prepend(item));
 
-    private sealed class StubConnection : IObjectExplorerConnection
+    [Fact]
+    public void P2016_2_DatabaseReportsFollowTheCatalogOrderAndDefaultTraceReportsNeedTheTrace()
+    {
+        Assert.Equal(StandardReportCatalog.DatabaseOrder, StandardReportCatalog.For(ReportScope.Database).Select(report => report.Id));
+        Assert.Equal(["DatabaseConsistencyHistory", "DatabaseSchemaChangesHistory"],
+            StandardReportCatalog.All.Where(report => report.RequiresDefaultTrace).Select(report => report.Id));
+
+        var model = new ObjectExplorerModel();
+        var (server, _) = model.ConnectServer(new StubConnection(defaultTrace: true));
+        var databases = server.Children[0];
+        var descriptor = ObjectExplorerDatabases.CreateDatabaseNode(new DatabaseCatalogEntry("Sales", 5, "ONLINE", false, "MULTI_USER"));
+        var sales = new ObjectExplorerNode(owner: null, parent: databases, connection: databases.Connection,
+            kind: descriptor.Kind, folderKind: descriptor.FolderKind, nodeKey: descriptor.Key, text: descriptor.Text,
+            hasLazyChildren: descriptor.HasLazyChildren, databaseName: descriptor.DatabaseName);
+        var reports = Assert.Single(ObjectExplorerContextMenuBuilder.Build(sales), item => item.Name == "ObjectExplorerReports");
+        Assert.Equal(StandardReportCatalog.DatabaseOrder, Assert.Single(reports.Children!).Children!.Select(item => item.CommandParameter));
+    }
+
+    [Fact]
+    public void P2016_2_DiskUsagePieLabelsAreLocalized()
+    {
+        var definition = StandardReportCatalog.Find("DiskUsage")!;
+        var data = new ReportData(DateTime.Now, new Dictionary<string, ReportTable>
+        {
+            ["summary"] = new(["total_mb", "data_mb", "log_mb"], [[24m, 16m, 8m]]),
+            ["dataSpace"] = new(["label", "mb"], [["ReportSpaceUsed", 10m], ["ReportSpaceUnused", 6m]]),
+            ["logSpace"] = new(["label", "mb"], [["ReportSpaceUsed", 1m], ["ReportSpaceUnused", 7m]]),
+            ["files"] = new(["filegroup_name", "logical_name", "physical_name", "type_desc", "reserved_mb", "used_mb"], [])
+        });
+        var page = ReportPage.Build(definition, new ReportContext("srv", "Sales"), data,
+            key => Localizer.CoreStrings.GetString(key, English)!, (server, _) => server, (permission, _) => permission, English);
+        var pie = page.Blocks.First(block => block.Slices.Count > 0);
+        Assert.Equal(["Used", "Unused"], pie.Slices.Select(slice => slice.Label));
+    }
+
+    private sealed class StubConnection(bool? defaultTrace = null) : IObjectExplorerConnection
     {
         public ConnectionProfile Profile { get; } = new("srv01", "sa");
-        public ServerFacts Facts { get; } = new("srv01", "16.0.4135", "sa");
+        public ServerFacts Facts { get; } = new("srv01", "16.0.4135", "sa", DefaultTraceEnabled: defaultTrace);
         public Task<ServerFacts> RefreshFactsAsync(CancellationToken cancellationToken = default) => Task.FromResult(Facts);
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
