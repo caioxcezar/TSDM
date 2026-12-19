@@ -99,7 +99,7 @@ the concepts below are TSDM's own.
 | `xesession.stopped` | stopped session | session glyph + red stop badge |
 | `errorlog` | error log entry | document with exclamation |
 | `agent` | Agent root | clock/calendar with gear |
-| `agent.stopped` | Agent not running | same + red stop badge |
+| `agent.stopped` | Agent XPs disabled; disabled Agent job (P2-013) | same + red stop badge |
 | `loading` | `(expanding...)` placeholder | animated spinner |
 
 The source confirms one state convention: a running Extended Events session has a green icon,
