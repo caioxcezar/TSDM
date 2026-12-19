@@ -70,7 +70,7 @@ public class XEventProfilerIntegrationTests
             Assert.Equal("sql_batch_completed", found.Name);
             Assert.True(long.TryParse(found.GetValue("duration"), out _));
             Assert.NotEqual(string.Empty, found.GetValue("session_id"));
-            Assert.DoesNotContain(polled, e => e.GetValue("batch_text").Contains(XEventProfiler.PollMarker, StringComparison.Ordinal));
+            Assert.DoesNotContain(polled, e => e.Fields.Any(f => f.Value.Contains(XEventProfiler.PollMarker, StringComparison.Ordinal)));
             Assert.Equal(polled.Count, polled.Select(e => e.Sequence).Distinct().Count());
 
             // P2014 #7: Stop Session stops the server session; the icon is stopped after refresh.

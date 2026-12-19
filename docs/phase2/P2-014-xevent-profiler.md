@@ -100,7 +100,9 @@ driver stack lacks it, TSDM falls back to a ring-buffer target polled once per s
 the profiler sessions are created with the in-memory ring-buffer target above, and Launch
 Session adds that target (stopping and restarting the session) when an existing session lacks
 it. Each poll reads `sys.dm_xe_session_targets.target_data`, numbers events from the target's
-`totalEventsProcessed` to return only new ones, and hides its own batch by a comment marker.
+`totalEventsProcessed` to return only new ones, and hides its own polls by a comment marker
+found in any event field: the parameterized poll reaches the server as an `sp_executesql` RPC,
+so `rpc_*` events carry the marker in `statement`, not `batch_text`.
 
 ## 10. Linux adaptation
 The live-stream client library the reference uses is Windows-oriented; the polling fallback

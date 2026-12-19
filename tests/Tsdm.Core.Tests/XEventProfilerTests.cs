@@ -116,7 +116,7 @@ public class XEventProfilerTests
     public void P2014_9_RingBufferPollReturnsOnlyNewEventsWithTheirFields()
     {
         const string xml = """
-            <RingBufferTarget truncated="0" totalEventsProcessed="5" eventCount="3" droppedCount="0">
+            <RingBufferTarget truncated="0" totalEventsProcessed="6" eventCount="4" droppedCount="0">
               <event name="sql_batch_completed" package="sqlserver" timestamp="2026-11-15T14:02:11.120Z">
                 <data name="duration"><type name="uint64" package="package0" /><value>1532</value></data>
                 <data name="result"><type name="rpc_return_result" package="sqlserver" /><value>0</value><text>OK</text></data>
@@ -126,6 +126,9 @@ public class XEventProfilerTests
               <event name="sql_batch_completed" package="sqlserver" timestamp="2026-11-15T14:02:12.000Z">
                 <data name="batch_text"><value>/* TSDM XEvent Profiler poll */ SELECT 1</value></data>
               </event>
+              <event name="rpc_completed" package="sqlserver" timestamp="2026-11-15T14:02:12.500Z">
+                <data name="statement"><value>exec sp_executesql N'/* TSDM XEvent Profiler poll */ SELECT 1',N'@name nvarchar(128)',@name=N'QuickSessionStandard'</value></data>
+              </event>
               <event name="rpc_completed" package="sqlserver" timestamp="2026-11-15T14:02:13.000Z">
                 <data name="statement"><value>exec sp_who</value></data>
               </event>
@@ -134,10 +137,11 @@ public class XEventProfilerTests
 
         var all = XEventProfiler.ParseRingBuffer(xml, 0);
         Assert.True(all.IsRunning);
-        Assert.Equal(5, all.LastSequence);
+        Assert.Equal(6, all.LastSequence);
         Assert.Equal(["sql_batch_completed", "rpc_completed"], all.Events.Select(e => e.Name));
         var batch = all.Events[0];
         Assert.Equal(3, batch.Sequence);
+        Assert.Equal(6, all.Events[1].Sequence);
         Assert.Equal("1532", batch.GetValue("duration"));
         Assert.Equal("OK", batch.GetValue("result"));
         Assert.Equal("SELECT * FROM dbo.Customers", batch.GetValue("batch_text"));
@@ -145,9 +149,9 @@ public class XEventProfilerTests
         Assert.Equal("sql_batch_completed", batch.GetValue("name"));
         Assert.Equal(string.Empty, batch.GetValue("cpu_time"));
 
-        var next = XEventProfiler.ParseRingBuffer(xml, 4);
+        var next = XEventProfiler.ParseRingBuffer(xml, 5);
         Assert.Equal(["rpc_completed"], next.Events.Select(e => e.Name));
-        Assert.Empty(XEventProfiler.ParseRingBuffer(xml, 5).Events);
+        Assert.Empty(XEventProfiler.ParseRingBuffer(xml, 6).Events);
 
         // A restarted session numbers its events from one again.
         Assert.Equal(2, XEventProfiler.ParseRingBuffer(xml, 900).Events.Count);

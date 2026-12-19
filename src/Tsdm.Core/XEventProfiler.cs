@@ -312,8 +312,19 @@ public static class XEventProfiler
         return new XEventPollResult(true, result, Math.Max(total, lastSequence));
     }
 
-    private static bool IsPollEvent(XEventRecord record) =>
-        record.GetValue("batch_text").Contains(PollMarker, StringComparison.Ordinal);
+    /// <summary>True when any field carries the poll marker. The poll runs with a parameter, so SqlClient
+    /// sends it as an <c>sp_executesql</c> RPC and its text lands in <c>statement</c> of <c>rpc_*</c>
+    /// events, not in <c>batch_text</c>.</summary>
+    private static bool IsPollEvent(XEventRecord record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        foreach (var field in record.Fields)
+        {
+            if (field.Value.Contains(PollMarker, StringComparison.Ordinal))
+                return true;
+        }
+        return false;
+    }
 
     private static XEventRecord ReadEvent(XElement element, long sequence)
     {
