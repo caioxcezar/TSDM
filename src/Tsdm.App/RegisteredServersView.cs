@@ -42,6 +42,8 @@ internal interface IRegisteredServersHost
     Task DeleteAsync(Guid id);
     Task RenameAsync(Guid id);
     Task PropertiesAsync(Guid id);
+    Task ExportAsync(Guid id);
+    Task ImportAsync(Guid targetGroup);
 }
 
 /// <summary>Registered Servers tool window (P2-004 §4–§8): Database Engine ▸ Local Server Groups ▸ nested groups and
@@ -134,8 +136,8 @@ internal sealed class RegisteredServersView : DockPanel
         (Tree.SelectedItem as TreeViewItem ?? (Control)Tree).Focus();
     }
 
-    /// <summary>Builds the context menu for a node (P2-004 §6). Import/Export (P-14) and group New Query (P-15)
-    /// stay visible and disabled.</summary>
+    /// <summary>Builds the context menu for a node (P2-004 §6). Group New Query (P-15) stays visible and
+    /// disabled. Import on a server imports into the server's group.</summary>
     internal ContextMenu BuildContextMenu(RegisteredServerNode node)
     {
         var menu = new ContextMenu { Name = "RegisteredServersContextMenu" };
@@ -148,7 +150,7 @@ internal sealed class RegisteredServersView : DockPanel
                 menu.Items.Add(Item("RegisteredServerObjectExplorer",
                     () => Host?.ConnectObjectExplorerAsync(node.Group!.ServersIn(recursive: true).ToArray()),
                     node.Group!.ServersIn(recursive: true).Any()));
-                menu.Items.Add(TasksMenu(null));
+                menu.Items.Add(TasksMenu(null, node.Group!.Id, node.Group!.Id));
                 break;
             case RegisteredServerNodeKind.Group:
                 menu.Items.Add(Item("RegisteredServerNewRegistration", () => Host?.NewRegistrationAsync(node.Group!)));
@@ -159,7 +161,7 @@ internal sealed class RegisteredServersView : DockPanel
                     () => Host?.ConnectObjectExplorerAsync(node.Group!.ServersIn(recursive: true).ToArray()),
                     node.Group!.ServersIn(recursive: true).Any()));
                 menu.Items.Add(new Separator());
-                menu.Items.Add(TasksMenu(node.Group!.Id));
+                menu.Items.Add(TasksMenu(node.Group!.Id, node.Group!.Id, node.Group!.Id));
                 menu.Items.Add(new Separator());
                 menu.Items.Add(Item("RegisteredServerDelete", () => Host?.DeleteAsync(node.Group!.Id), gesture: "Delete"));
                 menu.Items.Add(Item("RegisteredServerRename", () => Host?.RenameAsync(node.Group!.Id), gesture: "F2"));
@@ -169,7 +171,7 @@ internal sealed class RegisteredServersView : DockPanel
                 menu.Items.Add(Item("RegisteredServerNewQuery", () => Host?.NewQueryAsync(node.Server!)));
                 menu.Items.Add(Item("RegisteredServerObjectExplorer", () => Host?.ConnectObjectExplorerAsync([node.Server!])));
                 menu.Items.Add(new Separator());
-                menu.Items.Add(TasksMenu(node.Server!.Id));
+                menu.Items.Add(TasksMenu(node.Server!.Id, node.Server!.Id, _store.ParentOf(node.Server!.Id)?.Id ?? _store.Root.Id));
                 menu.Items.Add(new Separator());
                 menu.Items.Add(Item("RegisteredServerDelete", () => Host?.DeleteAsync(node.Server!.Id), gesture: "Delete"));
                 menu.Items.Add(Item("RegisteredServerRename", () => Host?.RenameAsync(node.Server!.Id), gesture: "F2"));
@@ -179,15 +181,14 @@ internal sealed class RegisteredServersView : DockPanel
         return menu;
     }
 
-    private MenuItem TasksMenu(Guid? movable)
+    private MenuItem TasksMenu(Guid? movable, Guid exported, Guid importTarget)
     {
         var tasks = new MenuItem { Name = "RegisteredServerTasks" };
         tasks.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, "RegisteredServerTasks"));
         if (movable is { } id)
             tasks.Items.Add(Item("RegisteredServerMoveTo", () => Host?.MoveToAsync(id)));
-        // Import and Export arrive with P-14 (#128).
-        tasks.Items.Add(Item("RegisteredServerImport", () => Task.CompletedTask, enabled: false));
-        tasks.Items.Add(Item("RegisteredServerExport", () => Task.CompletedTask, enabled: false));
+        tasks.Items.Add(Item("RegisteredServerImport", () => Host?.ImportAsync(importTarget)));
+        tasks.Items.Add(Item("RegisteredServerExport", () => Host?.ExportAsync(exported)));
         return tasks;
     }
 

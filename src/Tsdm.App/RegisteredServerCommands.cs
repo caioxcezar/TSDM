@@ -25,10 +25,81 @@ internal sealed class RegisteredServerCommands : IRegisteredServersHost
     /// <summary>Confirms a delete (P2-004 §7.3); replaceable in tests.</summary>
     internal Func<string, Task<bool>>? ConfirmDelete { get; set; }
 
+    /// <summary>Asks whether an import overwrites an existing server (P2-004 §7.6); replaceable in tests.</summary>
+    internal Func<string, Task<bool>>? ConfirmOverwrite { get; set; }
+
     private RegisteredServerStore Store => _owner.RegisteredServers;
 
-    public void Register(CommandScope global) =>
+    public void Register(CommandScope global)
+    {
         global.Register("RegisteredServers", () => _factory.ShowRegisteredServers(_layout()));
+        // P2-004 §6: Object Explorer server ▸ Register... opens the registration dialog pre-filled.
+        global.Register("RegisterServer", () => _ = RegisterExplorerServerAsync(),
+            () => _owner.Explorer.SelectedNode?.ServerRoot.Connection is not null);
+    }
+
+    /// <summary>Registers the selected Object Explorer server under Local Server Groups with its connection
+    /// settings and server name pre-filled (P2-004 §6). The password is never copied.</summary>
+    public async Task RegisterExplorerServerAsync()
+    {
+        if (_owner.Explorer.SelectedNode?.ServerRoot.Connection?.Profile is not { } profile ||
+            _owner.OwnedWindows.OfType<ConnectDialog>().Any())
+            return;
+        var parent = Store.Root;
+        var dialog = _owner.CreateRegistrationDialog(profile, new ConnectDialogRegistration(profile.Server, "", false,
+            name => RegisteredServerStore.IsServerNameAvailable(parent, name)));
+        if (!await dialog.ShowDialog<bool>(_owner) || dialog.Registration is not { } draft)
+            return;
+        Run("RegisteredServerNewTitle", () => Store.AddServer(parent, draft.Name, draft.Description, draft.Profile));
+    }
+
+    /// <summary>Export... (P2-004 §7.5): writes the chosen group or server to a JSON file, never with passwords.</summary>
+    public async Task ExportAsync(Guid id)
+    {
+        var dialog = new ExportRegisteredServersDialog(_language, Store, id);
+        if (await dialog.ShowDialog<RegisteredServerExportRequest?>(_owner) is not { } request)
+            return;
+        try
+        {
+            var file = RegisteredServerExchange.Export(Store, request.Id, request.IncludeUserNames);
+            await File.WriteAllTextAsync(request.Path, RegisteredServerExchange.Serialize(file));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            await new ErrorDialog(_language["RegisteredServerExportTitle"], error.Message, []).ShowDialog(_owner);
+        }
+    }
+
+    /// <summary>Import... (P2-004 §7.6): reads an export file into the chosen group, asking before each
+    /// existing server it would overwrite.</summary>
+    public async Task ImportAsync(Guid target)
+    {
+        var group = Store.FindGroup(target) ?? Store.Root;
+        var dialog = new ImportRegisteredServersDialog(_language, Store, group.Id);
+        if (await dialog.ShowDialog<RegisteredServerImportRequest?>(_owner) is not { } request)
+            return;
+        RegisteredServerExportFile file;
+        try
+        {
+            file = RegisteredServerExchange.Deserialize(await File.ReadAllTextAsync(request.Path));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            await new ErrorDialog(_language["RegisteredServerImportTitle"], error.Message, []).ShowDialog(_owner);
+            return;
+        }
+        var overwrite = new HashSet<Guid>();
+        var confirm = ConfirmOverwrite ?? ConfirmOverwriteAsync;
+        foreach (var (holder, server) in Store.FindImportConflicts(request.Target, file))
+        {
+            var groupName = holder == Store.Root ? _language["RegisteredServersLocalGroups"] : holder.Name;
+            if (await confirm(_language.Format("RegisteredServerImportOverwrite", server.Name, groupName)))
+                overwrite.Add(server.Id);
+        }
+        Run("RegisteredServerImportTitle", () => Store.Import(request.Target, file, (into, name) =>
+            into.Servers.Any(server => overwrite.Contains(server.Id) &&
+                string.Equals(server.Name.Trim(), name.Trim(), StringComparison.OrdinalIgnoreCase))));
+    }
 
     public async Task NewRegistrationAsync(RegisteredServerGroup parent)
     {
@@ -135,6 +206,15 @@ internal sealed class RegisteredServerCommands : IRegisteredServersHost
     }
 
     private void Run<T>(string titleKey, Func<T> change) => Run(titleKey, () => { change(); });
+
+    private async Task<bool> ConfirmOverwriteAsync(string text)
+    {
+        var message = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap };
+        var dialog = LoginDialog.CreatePicker(_language, "RegisteredServerImportTitle", message, "ConnectionTrustYes",
+            "ConnectionTrustNo", "ConfirmOverwrite", out var accept);
+        accept.Click += (_, _) => dialog.Close(true);
+        return await dialog.ShowDialog<bool>(_owner);
+    }
 
     private async Task<bool> ConfirmDeleteAsync(string text)
     {

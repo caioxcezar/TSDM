@@ -409,7 +409,7 @@ public static partial class ObjectExplorerContextMenuBuilder
     [
         ObjectExplorerContextMenuItem.Action("ObjectExplorerConnect", "ObjectExplorerConnectServer", "Connect...", "ConnectObjectExplorer"),
         ObjectExplorerContextMenuItem.Action("ObjectExplorerDisconnect", "ObjectExplorerDisconnect", "Disconnect", "DisconnectObjectExplorer"),
-        ObjectExplorerContextMenuItem.Action("ObjectExplorerRegister", "ObjectExplorerRegister", "Register...", "RegisteredServers", isEnabled: false),
+        ObjectExplorerContextMenuItem.Action("ObjectExplorerRegister", "ObjectExplorerRegister", "Register...", "RegisterServer"),
         ObjectExplorerContextMenuItem.Separator(),
         ObjectExplorerContextMenuItem.Action("ObjectExplorerNewQuery", "ObjectExplorerNewQuery", "New Query", NewQueryCommandName),
         ObjectExplorerContextMenuItem.Separator(),

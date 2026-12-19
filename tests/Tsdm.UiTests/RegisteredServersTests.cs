@@ -20,7 +20,7 @@ using Xunit;
 namespace Tsdm.UiTests;
 
 /// <summary>P2-004 Registered Servers window, groups and registration dialog (issue #100).</summary>
-public sealed class RegisteredServersTests : IDisposable
+public sealed partial class RegisteredServersTests : IDisposable
 {
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("tsdm-registered-ui-");
 
@@ -338,7 +338,7 @@ public sealed class RegisteredServersTests : IDisposable
             "RegisteredServerDelete", "RegisteredServerRename", "RegisteredServerProperties"], Names(server));
         var tasks = server.Items.OfType<MenuItem>().Single(item => item.Name == "RegisteredServerTasks");
         Assert.Equal(["Move To...", "Import...", "Export..."], tasks.Items.OfType<MenuItem>().Select(item => (string)item.Header!));
-        Assert.Equal([true, false, false], tasks.Items.OfType<MenuItem>().Select(item => item.IsEnabled));
+        Assert.Equal([true, true, true], tasks.Items.OfType<MenuItem>().Select(item => item.IsEnabled));
 
         var groupMenu = view.BuildContextMenu((RegisteredServerNode)view.FindItem(RegisteredServerNodeKind.Group, "Production")!.Tag!);
         Assert.Equal(["RegisteredServerNewRegistration", "RegisteredServerNewGroup", "-", "RegisteredServerNewQuery",

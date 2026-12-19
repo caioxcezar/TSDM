@@ -663,4 +663,12 @@
     <value>The registered server or group no longer exists.</value>
     <comment>Registered Servers error when the selected item was deleted meanwhile.</comment>
   </data>
+  <data name="RegisteredServersImportInvalid" xml:space="preserve">
+    <value>The file is not a TSDM registered servers export.</value>
+    <comment>Import error (P2-004 §7.6) †.</comment>
+  </data>
+  <data name="RegisteredServersImportNewer" xml:space="preserve">
+    <value>The file was exported by a newer version of TSDM.</value>
+    <comment>Import error (P2-004 §7.6) †.</comment>
+  </data>
 </root>
