@@ -128,6 +128,15 @@ Pages **General**, **Response**, **Options** (documented), plus **History**.
   `Operator | E-mail | Pager` + New Operator... + View Operator....
 - Options: Include alert error text in `[ ] E-mail` `[ ] Pager`; Additional notification message
   to send; Delay between responses `Minutes` `Seconds` (0/0 = respond every time).
+- TSDM †: Severity lists `001`…`025`; Object / Counter / Instance come from
+  `sys.dm_os_performance_counters`, and a stored counter the server no longer reports stays selectable.
+  The Response grid lists every operator; an operator with neither box checked has no notification.
+  New Job... / View Job... / New Operator... / View Operator... stay disabled until those dialogs
+  exist, and the History page is not shown yet. OK and Script use `sp_add_alert` or
+  `sp_update_alert` (every field, `@new_name` on rename, `N''` and the empty job id to clear) followed by
+  `sp_add_notification` / `sp_update_notification` / `sp_delete_notification` for the operators that
+  changed, run in one transaction. Changing alerts needs sysadmin. The Alerts folder lists
+  `sysalerts` A–Z with a bell icon; a disabled alert shows the disabled badge.
 
 ### Operator Properties (could)
 Pages **General**, **Notifications**, **History** (documented). General: Name, Enabled, E-mail

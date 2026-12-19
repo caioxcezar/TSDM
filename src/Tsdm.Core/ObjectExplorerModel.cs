@@ -187,6 +187,13 @@ public interface IObjectExplorerConnection : IAsyncDisposable
         string jobName,
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Agent jobs are not supported by this connection.");
+
+    /// <summary>Enables or disables Agent alert <paramref name="alertName"/> (P2-013 §6).</summary>
+    Task SetAgentAlertEnabledAsync(
+        string alertName,
+        bool enabled,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Agent alerts are not supported by this connection.");
 }
 
 public enum ObjectExplorerFolderKind

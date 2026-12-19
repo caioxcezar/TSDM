@@ -56,6 +56,11 @@ public interface IServerSession : IObjectExplorerConnection
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Login session is not supported by this session.");
 
+    /// <summary>Opens a dedicated connection for New Alert / Alert Properties (P2-013 §9).</summary>
+    Task<TaskDialogSession<IAgentAlertSession>> OpenAgentAlertSessionAsync(
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Agent alert session is not supported by this session.");
+
     /// <summary>Opens a dedicated connection in <paramref name="databaseName"/> for Table Designer saves
     /// (DLG-008 §7 Save and change script 10).</summary>
     Task<ITableDesignerSession> OpenTableDesignerSessionAsync(
@@ -890,6 +895,13 @@ public sealed partial class ObjectExplorerSession : IServerSession
                 cancellationToken,
                 node.Filter,
                 filterColumns: new("name", CreateDate: "date_created")),
+            ObjectExplorerFolderKind.AgentAlerts => LoadServerScopedGroupAsync(
+                node,
+                AgentAlertsSql,
+                ReadAgentAlertEntry,
+                AgentAlerts.CreateNodes,
+                onChild,
+                cancellationToken),
             ObjectExplorerFolderKind.ErrorLogs => LoadServerScopedGroupAsync(
                 node,
                 ErrorLogsSql, reader => reader.GetInt32(0),
