@@ -86,7 +86,7 @@ public class ObjectExplorerContextMenuTests
                 ],
                 serverControls.Select(FormatMenuControl).ToArray());
             Assert.False(Assert.Single(serverControls.OfType<MenuItem>(), m => m.Name == "ObjectExplorerRegister").IsEnabled);
-            Assert.False(Assert.Single(serverControls.OfType<MenuItem>(), m => m.Name == "ObjectExplorerActivityMonitor").IsEnabled);
+            Assert.True(Assert.Single(serverControls.OfType<MenuItem>(), m => m.Name == "ObjectExplorerActivityMonitor").IsEnabled);
         }
         finally
         {

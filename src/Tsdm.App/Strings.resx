@@ -13061,4 +13061,120 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>Data row {0:N0} could not be loaded. Values: {1}. Check the column types and constraints, or allow nulls in Modify Columns.</value>
     <comment>Import error. {0} is the one-based data record number excluding the header and {1} is a preview of the row values.</comment>
   </data>
+  <data name="ActivityMonitorTabTitle" xml:space="preserve">
+    <value>{0} - Activity Monitor</value>
+    <comment>Activity Monitor document tab title (P2-002 §4). {0} is the server name.</comment>
+  </data>
+  <data name="ActivityMonitorPaneOverview" xml:space="preserve">
+    <value>Overview</value>
+    <comment>Activity Monitor pane header (P2-002 §4).</comment>
+  </data>
+  <data name="ActivityMonitorPaneProcesses" xml:space="preserve">
+    <value>Processes</value>
+    <comment>Activity Monitor pane header (P2-002 §4).</comment>
+  </data>
+  <data name="ActivityMonitorPaneResourceWaits" xml:space="preserve">
+    <value>Resource Waits</value>
+    <comment>Activity Monitor pane header (P2-002 §4).</comment>
+  </data>
+  <data name="ActivityMonitorPaneDataFileIo" xml:space="preserve">
+    <value>Data File I/O</value>
+    <comment>Activity Monitor pane header (P2-002 §4).</comment>
+  </data>
+  <data name="ActivityMonitorPaneRecentExpensiveQueries" xml:space="preserve">
+    <value>Recent Expensive Queries</value>
+    <comment>Activity Monitor pane header (P2-002 §4).</comment>
+  </data>
+  <data name="ActivityMonitorPaneActiveExpensiveQueries" xml:space="preserve">
+    <value>Active Expensive Queries</value>
+    <comment>Activity Monitor pane header (P2-002 §4).</comment>
+  </data>
+  <data name="ActivityMonitorGraphProcessorTime" xml:space="preserve">
+    <value>% Processor Time</value>
+    <comment>Activity Monitor Overview graph caption (P2-002 §4).</comment>
+  </data>
+  <data name="ActivityMonitorGraphWaitingTasks" xml:space="preserve">
+    <value>Waiting Tasks</value>
+    <comment>Activity Monitor Overview graph caption (P2-002 §4).</comment>
+  </data>
+  <data name="ActivityMonitorGraphDatabaseIo" xml:space="preserve">
+    <value>Database I/O (MB/sec)</value>
+    <comment>Activity Monitor Overview graph caption (P2-002 §4).</comment>
+  </data>
+  <data name="ActivityMonitorGraphBatchRequests" xml:space="preserve">
+    <value>Batch Requests/sec</value>
+    <comment>Activity Monitor Overview graph caption (P2-002 §4).</comment>
+  </data>
+  <data name="ActivityMonitorNoValue" xml:space="preserve">
+    <value>-</value>
+    <comment>Activity Monitor graph value shown before the first sample.</comment>
+  </data>
+  <data name="ActivityMonitorRefreshInterval" xml:space="preserve">
+    <value>Refresh Interval</value>
+    <comment>Activity Monitor Overview context menu submenu (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorInterval1Second" xml:space="preserve">
+    <value>1 second</value>
+    <comment>Activity Monitor refresh interval (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorInterval5Seconds" xml:space="preserve">
+    <value>5 seconds</value>
+    <comment>Activity Monitor refresh interval (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorInterval10Seconds" xml:space="preserve">
+    <value>10 seconds</value>
+    <comment>Activity Monitor refresh interval, the default (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorInterval30Seconds" xml:space="preserve">
+    <value>30 seconds</value>
+    <comment>Activity Monitor refresh interval (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorInterval1Minute" xml:space="preserve">
+    <value>1 minute</value>
+    <comment>Activity Monitor refresh interval (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorInterval5Minutes" xml:space="preserve">
+    <value>5 minutes</value>
+    <comment>Activity Monitor refresh interval (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorInterval15Minutes" xml:space="preserve">
+    <value>15 minutes</value>
+    <comment>Activity Monitor refresh interval (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorInterval1Hour" xml:space="preserve">
+    <value>1 hour</value>
+    <comment>Activity Monitor refresh interval (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorPause" xml:space="preserve">
+    <value>Pause</value>
+    <comment>Activity Monitor Overview context menu item (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorResume" xml:space="preserve">
+    <value>Resume</value>
+    <comment>Activity Monitor Overview context menu item (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorRefresh" xml:space="preserve">
+    <value>Refresh</value>
+    <comment>Activity Monitor Overview context menu item (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorPaused" xml:space="preserve">
+    <value>Paused</value>
+    <comment>Activity Monitor banner while updates are paused (P2-002 §7.3).</comment>
+  </data>
+  <data name="ActivityMonitorNoViewServerState" xml:space="preserve">
+    <value>Activity Monitor needs the VIEW SERVER STATE permission on this server. Ask an administrator to grant it, then reopen Activity Monitor.</value>
+    <comment>Activity Monitor message for a login without VIEW SERVER STATE (P2-002 §7.1).</comment>
+  </data>
+  <data name="ActivityMonitorConnectionFailed" xml:space="preserve">
+    <value>Activity Monitor could not connect: {0}</value>
+    <comment>Activity Monitor message when its own connection fails. {0} is the server error.</comment>
+  </data>
+  <data name="ActivityMonitorPollFailed" xml:space="preserve">
+    <value>Activity Monitor paused because the server could not be read: {0}</value>
+    <comment>Activity Monitor message and Output line after a failed refresh (P2-002 §7.3). {0} is the error.</comment>
+  </data>
+  <data name="ActivityMonitorOutputChannel" xml:space="preserve">
+    <value>Activity Monitor</value>
+    <comment>Output window channel name (P2-002 §7.3).</comment>
+  </data>
 </root>

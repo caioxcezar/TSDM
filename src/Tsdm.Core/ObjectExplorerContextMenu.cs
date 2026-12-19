@@ -375,7 +375,7 @@ public static class ObjectExplorerContextMenuBuilder
     }
 
     /// <summary>OE-004 §6.1 (C-SERVER): Connect..., Disconnect, Register..., ---, New Query, ---,
-    /// Activity Monitor, ---, Refresh, Properties. No bold item. Reports ▸ hidden before P2-016.</summary>
+    /// Activity Monitor (P2-002), ---, Refresh, Properties. No bold item. Reports ▸ hidden before P2-016.</summary>
     private static List<ObjectExplorerContextMenuItem> BuildServerMenu() =>
     [
         ObjectExplorerContextMenuItem.Action("ObjectExplorerConnect", "ObjectExplorerConnectServer", "Connect...", "ConnectObjectExplorer"),
@@ -384,7 +384,7 @@ public static class ObjectExplorerContextMenuBuilder
         ObjectExplorerContextMenuItem.Separator(),
         ObjectExplorerContextMenuItem.Action("ObjectExplorerNewQuery", "ObjectExplorerNewQuery", "New Query", NewQueryCommandName),
         ObjectExplorerContextMenuItem.Separator(),
-        ObjectExplorerContextMenuItem.Action("ObjectExplorerActivityMonitor", "ObjectExplorerActivityMonitor", "Activity Monitor", "ActivityMonitor", isEnabled: false),
+        ObjectExplorerContextMenuItem.Action("ObjectExplorerActivityMonitor", "ObjectExplorerActivityMonitor", "Activity Monitor", "ActivityMonitor"),
         ObjectExplorerContextMenuItem.Separator(),
         ObjectExplorerContextMenuItem.Action("Refresh", "Refresh", "Refresh", "RefreshObjectExplorer"),
         ObjectExplorerContextMenuItem.Action("ObjectExplorerProperties", "ObjectExplorerProperties", "Properties", "NodeProperties")
