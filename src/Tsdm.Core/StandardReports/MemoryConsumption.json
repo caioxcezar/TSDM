@@ -1,0 +1,93 @@
+{
+  "id": "MemoryConsumption",
+  "scope": "server",
+  "title": "ReportMemoryConsumption",
+  "permission": "VIEW SERVER STATE",
+  "queries": [
+    {
+      "name": "summary",
+      "sql": "SELECT CAST(pm.physical_memory_in_use_kb / 1024.0 AS decimal(19,2)) AS in_use_mb, pm.memory_utilization_percentage, CAST(sm.total_physical_memory_kb / 1024.0 AS decimal(19,2)) AS total_mb, CAST(sm.available_physical_memory_kb / 1024.0 AS decimal(19,2)) AS available_mb, sm.system_memory_state_desc FROM sys.dm_os_process_memory AS pm CROSS JOIN sys.dm_os_sys_memory AS sm;"
+    },
+    {
+      "name": "clerks",
+      "sql": "SELECT TOP (10) type AS clerk_type, CAST(SUM(pages_kb) / 1024.0 AS decimal(19,2)) AS memory_mb FROM sys.dm_os_memory_clerks GROUP BY type ORDER BY SUM(pages_kb) DESC;"
+    },
+    {
+      "name": "byDatabase",
+      "sql": "SELECT CASE database_id WHEN 32767 THEN N'ResourceDb' ELSE ISNULL(DB_NAME(database_id), N'') END AS database_name, CAST(COUNT_BIG(*) * 8 / 1024.0 AS decimal(19,2)) AS buffer_mb FROM sys.dm_os_buffer_descriptors GROUP BY database_id ORDER BY buffer_mb DESC;"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "keyValue",
+      "query": "summary",
+      "fields": [
+        {
+          "label": "ReportMemoryInUse",
+          "column": "in_use_mb",
+          "format": "megabytes"
+        },
+        {
+          "label": "ReportMemoryUtilization",
+          "column": "memory_utilization_percentage",
+          "format": "percent"
+        },
+        {
+          "label": "ReportTotalPhysicalMemory",
+          "column": "total_mb",
+          "format": "megabytes"
+        },
+        {
+          "label": "ReportAvailablePhysicalMemory",
+          "column": "available_mb",
+          "format": "megabytes"
+        },
+        {
+          "label": "ReportMemoryState",
+          "column": "system_memory_state_desc"
+        }
+      ]
+    },
+    {
+      "type": "pieChart",
+      "title": "ReportTopMemoryClerks",
+      "query": "clerks",
+      "labelColumn": "clerk_type",
+      "valueColumn": "memory_mb"
+    },
+    {
+      "type": "table",
+      "title": "ReportMemoryClerks",
+      "query": "clerks",
+      "collapsible": true,
+      "fields": [
+        {
+          "label": "ReportClerkType",
+          "column": "clerk_type"
+        },
+        {
+          "label": "ReportMemory",
+          "column": "memory_mb",
+          "format": "megabytes"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "ReportBufferPoolByDatabase",
+      "query": "byDatabase",
+      "collapsible": true,
+      "fields": [
+        {
+          "label": "ReportDatabaseName",
+          "column": "database_name"
+        },
+        {
+          "label": "ReportBufferPool",
+          "column": "buffer_mb",
+          "format": "megabytes"
+        }
+      ]
+    }
+  ]
+}

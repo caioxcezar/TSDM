@@ -51,17 +51,27 @@ public class StandardReportIntegrationTests
             await using var limited = await OpenExplorerAsync(port, login, password);
             // Reports over views that fall back to the caller's own rows (sessions, requests, physical stats) or
             // that need no permission (msdb backup history) may complete; the rest are denied, never thrown.
-            string[] mayComplete = ["AllBlockingTransactions", "BackupAndRestoreEvents", "IndexPhysicalStatistics", "UserStatistics"];
+            string[] mayComplete =
+            [
+                "AllBlockingTransactions", "BackupAndRestoreEvents", "IndexPhysicalStatistics", "UserStatistics",
+                "ActivityAllBlockingTransactions", "ActivityAllSessions", "ActivityTopSessions"
+            ];
+            var unexpected = new List<string>();
             foreach (var definition in StandardReportCatalog.All)
             {
                 var context = new ReportContext("srv", definition.Scope == ReportScope.Database ? "master" : null);
                 var data = await SqlReportRunner.RunAsync(definition, context, Open(limited, context), ct);
                 if (mayComplete.Contains(definition.Id) && data.Outcome == ReportOutcome.Completed)
                     continue;
-                Assert.Equal((definition.Id, ReportOutcome.PermissionDenied), (definition.Id, data.Outcome));
+                if (data.Outcome != ReportOutcome.PermissionDenied)
+                {
+                    unexpected.Add(definition.Id);
+                    continue;
+                }
                 Assert.Contains("permission", data.Message, StringComparison.OrdinalIgnoreCase);
                 Assert.Empty(data.Tables);
             }
+            Assert.Empty(unexpected);
         }
         finally
         {

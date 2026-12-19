@@ -160,6 +160,50 @@ public class StandardReportViewerUiTests
     }
 
     [AvaloniaFact]
+    public async Task P2016_4_ServerDashboardShowsServerFactsCpuByDatabaseAndConfiguration()
+    {
+        var window = new MainWindow
+        {
+            RunStandardReport = (_, definition, context, _) => Task.FromResult(new ReportData(new DateTime(2026, 11, 15, 14, 2, 11),
+                new Dictionary<string, ReportTable>
+                {
+                    ["summary"] = new(["server_name", "product_version", "edition", "sqlserver_start_time", "cpu_count", "scheduler_count",
+                        "physical_memory_mb", "database_count"],
+                        [["srv01", "16.0.4135.4", "Developer Edition (64-bit)", new DateTime(2026, 11, 15, 8, 0, 0), 8, 8, 15872.25m, 6]]),
+                    ["cpuByDatabase"] = new(["database_name", "cpu_ms"], [["Sales", 5200L], ["master", 1800L], ["msdb", 600L]]),
+                    ["configuration"] = new(["name", "configured_value", "value_in_use", "is_dynamic", "is_advanced"],
+                    [
+                        ["backup compression default", "1", "1", 1, 0],
+                        ["max degree of parallelism", "4", "4", 1, 1],
+                        ["max server memory (MB)", "8192", "8192", 1, 1]
+                    ])
+                }))
+        };
+        window.Show();
+        try
+        {
+            var (server, _) = await ConnectAsync(window, new ReportServerSession());
+            window.Explorer.SelectedNode = server;
+            window.Commands[ObjectExplorerContextMenuBuilder.OpenStandardReportCommandName].Execute("ServerDashboard");
+            Update(window);
+
+            var view = Assert.Single(window.GetVisualDescendants().OfType<ReportDocumentView>());
+            Assert.StartsWith("Server Dashboard - ", FindTab(window, view).Title, StringComparison.Ordinal);
+            Assert.Single(view.GetVisualDescendants().OfType<ReportPieChart>());
+            Assert.Equal(3, view.GetVisualDescendants().OfType<Grid>().Single(grid => grid.Name == "ReportTable2").RowDefinitions.Count - 1);
+            Assert.Contains(Texts(view), text => text.Contains("Developer Edition (64-bit)", StringComparison.Ordinal));
+
+            var captureDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_DIR");
+            if (!string.IsNullOrWhiteSpace(captureDir))
+                Capture(window, captureDir, "P-46-server-dashboard");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task P2016_5_LoginWithoutPermissionSeesAnExplanatoryMessage()
     {
         var window = new MainWindow

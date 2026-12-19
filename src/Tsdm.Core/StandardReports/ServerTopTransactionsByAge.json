@@ -1,0 +1,54 @@
+{
+  "id": "ServerTopTransactionsByAge",
+  "scope": "server",
+  "title": "ReportServerTopTransactionsByAge",
+  "permission": "VIEW SERVER STATE",
+  "queries": [
+    {
+      "name": "transactions",
+      "sql": "SELECT TOP (10) st.session_id, at.transaction_id, at.name AS transaction_name, at.transaction_begin_time, DATEDIFF(second, at.transaction_begin_time, GETDATE()) AS age_seconds, CASE at.transaction_type WHEN 1 THEN N'Read/write' WHEN 2 THEN N'Read-only' WHEN 3 THEN N'System' WHEN 4 THEN N'Distributed' ELSE N'' END AS transaction_type, CASE at.transaction_state WHEN 0 THEN N'Initializing' WHEN 1 THEN N'Initialized' WHEN 2 THEN N'Active' WHEN 3 THEN N'Ended' WHEN 4 THEN N'Commit started' WHEN 5 THEN N'Prepared' WHEN 6 THEN N'Committed' WHEN 7 THEN N'Rolling back' WHEN 8 THEN N'Rolled back' ELSE N'' END AS transaction_state FROM sys.dm_tran_active_transactions AS at LEFT JOIN sys.dm_tran_session_transactions AS st ON st.transaction_id = at.transaction_id WHERE st.session_id IS NOT NULL ORDER BY at.transaction_begin_time;"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "table",
+      "title": "ReportOldestTransactions",
+      "query": "transactions",
+      "collapsible": false,
+      "fields": [
+        {
+          "label": "ReportSessionId",
+          "column": "session_id",
+          "format": "integer"
+        },
+        {
+          "label": "ReportTransactionId",
+          "column": "transaction_id",
+          "format": "integer"
+        },
+        {
+          "label": "ReportTransactionName",
+          "column": "transaction_name"
+        },
+        {
+          "label": "ReportBeginTime",
+          "column": "transaction_begin_time",
+          "format": "dateTime"
+        },
+        {
+          "label": "ReportAgeSeconds",
+          "column": "age_seconds",
+          "format": "integer"
+        },
+        {
+          "label": "ReportTransactionType",
+          "column": "transaction_type"
+        },
+        {
+          "label": "ReportTransactionState",
+          "column": "transaction_state"
+        }
+      ]
+    }
+  ]
+}

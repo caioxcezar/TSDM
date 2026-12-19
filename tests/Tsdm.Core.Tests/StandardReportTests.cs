@@ -178,11 +178,12 @@ public class StandardReportTests
         items.SelectMany(item => Flatten(item.Children ?? []).Prepend(item));
 
     [Fact]
-    public void P2016_2_DatabaseReportsFollowTheCatalogOrderAndDefaultTraceReportsNeedTheTrace()
+    public void P2016_2_ReportsFollowTheCatalogOrderAndDefaultTraceReportsNeedTheTrace()
     {
         Assert.Equal(StandardReportCatalog.DatabaseOrder, StandardReportCatalog.For(ReportScope.Database).Select(report => report.Id));
-        Assert.Equal(["DatabaseConsistencyHistory", "DatabaseSchemaChangesHistory"],
-            StandardReportCatalog.All.Where(report => report.RequiresDefaultTrace).Select(report => report.Id));
+        Assert.Equal(StandardReportCatalog.ServerOrder, StandardReportCatalog.For(ReportScope.Server).Select(report => report.Id));
+        Assert.Equal(["ConfigurationChangesHistory", "DatabaseConsistencyHistory", "DatabaseSchemaChangesHistory", "ServerSchemaChangesHistory"],
+            StandardReportCatalog.All.Where(report => report.RequiresDefaultTrace).Select(report => report.Id).Order(StringComparer.Ordinal));
 
         var model = new ObjectExplorerModel();
         var (server, _) = model.ConnectServer(new StubConnection(defaultTrace: true));
@@ -191,8 +192,11 @@ public class StandardReportTests
         var sales = new ObjectExplorerNode(owner: null, parent: databases, connection: databases.Connection,
             kind: descriptor.Kind, folderKind: descriptor.FolderKind, nodeKey: descriptor.Key, text: descriptor.Text,
             hasLazyChildren: descriptor.HasLazyChildren, databaseName: descriptor.DatabaseName);
-        var reports = Assert.Single(ObjectExplorerContextMenuBuilder.Build(sales), item => item.Name == "ObjectExplorerReports");
-        Assert.Equal(StandardReportCatalog.DatabaseOrder, Assert.Single(reports.Children!).Children!.Select(item => item.CommandParameter));
+        foreach (var (node, order) in new[] { (server, StandardReportCatalog.ServerOrder), (sales, StandardReportCatalog.DatabaseOrder) })
+        {
+            var reports = Assert.Single(ObjectExplorerContextMenuBuilder.Build(node), item => item.Name == "ObjectExplorerReports");
+            Assert.Equal(order, Assert.Single(reports.Children!).Children!.Select(item => item.CommandParameter));
+        }
     }
 
     [Fact]

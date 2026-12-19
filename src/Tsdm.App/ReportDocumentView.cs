@@ -4,6 +4,7 @@ using System.Text;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.LogicalTree;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
@@ -22,6 +23,7 @@ internal sealed class ReportDocumentView : DockPanel
     private readonly Localizer _language;
     private readonly Func<CancellationToken, Task<ReportData>> _run;
     private readonly StackPanel _page;
+    private readonly ScrollViewer _scroller;
     private readonly Dictionary<int, (int Column, bool Descending)> _sorts = [];
     private CancellationTokenSource? _loading;
     private bool _printing;
@@ -101,12 +103,18 @@ internal sealed class ReportDocumentView : DockPanel
         _page = new StackPanel { Name = "ReportPage", Margin = new Thickness(16, 8), Spacing = 6 };
         _page.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ReportPageName"));
         var content = new StackPanel { Margin = new Thickness(16, 8, 16, 0), Children = { header, SubtitleText } };
-        var scroller = new ScrollViewer
+        _scroller = new ScrollViewer
         {
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             Content = new StackPanel { Children = { content, _page } }
         };
-        Children.Add(scroller);
+        // A wide table makes the page scroll sideways; key-value rows still wrap at the visible width.
+        _scroller.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == ScrollViewer.ViewportProperty)
+                FitPairs();
+        };
+        Children.Add(_scroller);
 
         TitleText.Text = language[definition.Title];
         DatabaseText.Text = context.Database is { Length: > 0 } database ? $"[{database}]" : string.Empty;
@@ -261,7 +269,7 @@ internal sealed class ReportDocumentView : DockPanel
         Control body = block.Kind switch
         {
             ReportBlockKind.Heading => Heading(block.Title),
-            ReportBlockKind.KeyValue => RenderPairs(block),
+            ReportBlockKind.KeyValue => FitPairs(RenderPairs(block)),
             ReportBlockKind.Table => RenderTable(block, index),
             _ => RenderPie(block)
         };
@@ -293,9 +301,24 @@ internal sealed class ReportDocumentView : DockPanel
         return heading;
     }
 
-    private static Control RenderPairs(ReportPageBlock block)
+    private WrapPanel FitPairs(WrapPanel panel)
     {
-        var panel = new WrapPanel { Orientation = Orientation.Horizontal };
+        if (_scroller.Viewport.Width > 0)
+            panel.MaxWidth = Math.Max(0, _scroller.Viewport.Width - _page.Margin.Left - _page.Margin.Right);
+        return panel;
+    }
+
+    private void FitPairs()
+    {
+        foreach (var panel in _page.GetLogicalDescendants().OfType<WrapPanel>().Where(panel => panel.Name == PairsPanelName))
+            FitPairs(panel);
+    }
+
+    private const string PairsPanelName = "ReportPairs";
+
+    private static WrapPanel RenderPairs(ReportPageBlock block)
+    {
+        var panel = new WrapPanel { Name = PairsPanelName, Orientation = Orientation.Horizontal };
         foreach (var (label, value) in block.Pairs)
         {
             panel.Children.Add(new TextBlock

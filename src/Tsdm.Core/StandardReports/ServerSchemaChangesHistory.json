@@ -1,0 +1,48 @@
+{
+  "id": "ServerSchemaChangesHistory",
+  "scope": "server",
+  "title": "ReportServerSchemaChangesHistory",
+  "permission": "ALTER TRACE",
+  "queries": [
+    {
+      "name": "changes",
+      "sql": "SELECT TOP (1000) t.StartTime AS start_time, ISNULL(t.DatabaseName, N'') AS database_name, e.name AS event_name, ISNULL(t.ObjectName, N'') AS object_name, ISNULL(t.LoginName, N'') AS login_name, ISNULL(t.ApplicationName, N'') AS application_name FROM sys.traces AS tr CROSS APPLY sys.fn_trace_gettable(tr.path, DEFAULT) AS t JOIN sys.trace_events AS e ON e.trace_event_id = t.EventClass WHERE tr.is_default = 1 AND t.EventClass IN (46, 47, 164) AND t.EventSubClass = 0 AND ISNULL(t.DatabaseName, N'') <> N'tempdb' ORDER BY t.StartTime DESC;"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "table",
+      "title": "ReportSchemaChanges",
+      "query": "changes",
+      "collapsible": false,
+      "fields": [
+        {
+          "label": "ReportStartTime",
+          "column": "start_time",
+          "format": "dateTime"
+        },
+        {
+          "label": "ReportDatabaseName",
+          "column": "database_name"
+        },
+        {
+          "label": "ReportEventName",
+          "column": "event_name"
+        },
+        {
+          "label": "ReportObjectName",
+          "column": "object_name"
+        },
+        {
+          "label": "ReportLoginName",
+          "column": "login_name"
+        },
+        {
+          "label": "ReportApplicationName",
+          "column": "application_name"
+        }
+      ]
+    }
+  ],
+  "requiresDefaultTrace": true
+}

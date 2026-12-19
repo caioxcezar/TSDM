@@ -1,0 +1,102 @@
+{
+  "id": "ServerDashboard",
+  "scope": "server",
+  "title": "ReportServerDashboard",
+  "permission": "VIEW SERVER STATE",
+  "queries": [
+    {
+      "name": "summary",
+      "sql": "SELECT CAST(SERVERPROPERTY('ServerName') AS nvarchar(256)) AS server_name, CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(128)) AS product_version, CAST(SERVERPROPERTY('Edition') AS nvarchar(128)) AS edition, i.sqlserver_start_time, i.cpu_count, i.scheduler_count, CAST(i.physical_memory_kb / 1024.0 AS decimal(19,2)) AS physical_memory_mb, (SELECT COUNT(*) FROM sys.databases) AS database_count FROM sys.dm_os_sys_info AS i;"
+    },
+    {
+      "name": "cpuByDatabase",
+      "sql": "SELECT TOP (10) ISNULL(DB_NAME(CONVERT(int, pa.value)), N'') AS database_name, SUM(qs.total_worker_time) / 1000 AS cpu_ms FROM sys.dm_exec_query_stats AS qs CROSS APPLY sys.dm_exec_plan_attributes(qs.plan_handle) AS pa WHERE pa.attribute = N'dbid' GROUP BY pa.value ORDER BY cpu_ms DESC;"
+    },
+    {
+      "name": "configuration",
+      "sql": "SELECT name, CONVERT(nvarchar(64), value) AS configured_value, CONVERT(nvarchar(64), value_in_use) AS value_in_use, CONVERT(int, is_dynamic) AS is_dynamic, CONVERT(int, is_advanced) AS is_advanced FROM sys.configurations ORDER BY name;"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "keyValue",
+      "query": "summary",
+      "fields": [
+        {
+          "label": "ReportServerName",
+          "column": "server_name"
+        },
+        {
+          "label": "ReportProductVersion",
+          "column": "product_version"
+        },
+        {
+          "label": "ReportEdition",
+          "column": "edition"
+        },
+        {
+          "label": "ReportStartTime",
+          "column": "sqlserver_start_time",
+          "format": "dateTime"
+        },
+        {
+          "label": "ReportCpuCount",
+          "column": "cpu_count",
+          "format": "integer"
+        },
+        {
+          "label": "ReportSchedulerCount",
+          "column": "scheduler_count",
+          "format": "integer"
+        },
+        {
+          "label": "ReportPhysicalMemory",
+          "column": "physical_memory_mb",
+          "format": "megabytes"
+        },
+        {
+          "label": "ReportDatabaseCount",
+          "column": "database_count",
+          "format": "integer"
+        }
+      ]
+    },
+    {
+      "type": "pieChart",
+      "title": "ReportCpuByDatabase",
+      "query": "cpuByDatabase",
+      "labelColumn": "database_name",
+      "valueColumn": "cpu_ms"
+    },
+    {
+      "type": "table",
+      "title": "ReportConfigurationOptions",
+      "query": "configuration",
+      "collapsible": true,
+      "fields": [
+        {
+          "label": "ReportOptionName",
+          "column": "name"
+        },
+        {
+          "label": "ReportConfiguredValue",
+          "column": "configured_value"
+        },
+        {
+          "label": "ReportRunningValue",
+          "column": "value_in_use"
+        },
+        {
+          "label": "ReportIsDynamic",
+          "column": "is_dynamic",
+          "format": "integer"
+        },
+        {
+          "label": "ReportIsAdvanced",
+          "column": "is_advanced",
+          "format": "integer"
+        }
+      ]
+    }
+  ]
+}
