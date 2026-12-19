@@ -166,7 +166,7 @@ public class ObjectExplorerDetailsTests
             window.Commands["ObjectExplorerDetails"].Execute(null);
             Update(window);
             var view = Assert.Single(window.GetVisualDescendants().OfType<ObjectExplorerDetailsView>());
-            Assert.Equal(["Databases", "Security", "Server Objects", "Management"], ListTexts(view));
+            Assert.Equal(["Databases", "Security", "Server Objects", "Management", "XEvent Profiler"], ListTexts(view));
             Assert.Equal(ServerPath, view.PathBar.Text);
 
             var tables = await OpenTablesAsync(window, root);

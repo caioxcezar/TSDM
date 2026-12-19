@@ -188,6 +188,7 @@ internal sealed class SqlSyntaxHighlighter : IHighlighter
     private SqlColorPalette _palette;
     private SqlVocabulary _vocabulary;
     private string _batchSeparator;
+    private bool _sqlCmdMode;
     private int _pendingStartLine;
     private int _pendingOldEndLine;
     private SqlLexState? _pendingOldEndState;
@@ -229,6 +230,17 @@ internal sealed class SqlSyntaxHighlighter : IHighlighter
             HighlightingStateChanged?.Invoke(1, _document.LineCount);
     }
 
+    /// <summary>Switches SQLCMD command shading on or off and re-highlights (P2-008 §4).</summary>
+    public void UpdateSqlCmdMode(bool enabled)
+    {
+        if (_sqlCmdMode == enabled)
+            return;
+        _sqlCmdMode = enabled;
+        _lineEndStates.Clear();
+        if (_document.LineCount > 0)
+            HighlightingStateChanged?.Invoke(1, _document.LineCount);
+    }
+
     public HighlightingColor? GetNamedColor(string name) => _palette.GetNamedColor(name);
 
     public IEnumerable<HighlightingColor> GetColorStack(int lineNumber)
@@ -260,7 +272,8 @@ internal sealed class SqlSyntaxHighlighter : IHighlighter
         EnsureValidThrough(lineNumber - 1);
         var startState = lineNumber == 1 ? SqlLexState.Initial : _lineEndStates[lineNumber - 2];
         var text = _document.GetText(line);
-        var endState = SqlTokenizer.TokenizeLine(text, startState, _vocabulary, _scratchTokens, _batchSeparator);
+        var endState = SqlTokenizer.TokenizeLine(text, startState, _vocabulary, _scratchTokens, _batchSeparator,
+            sqlCmdMode: _sqlCmdMode);
         SetLineEndState(lineNumber, endState);
 
         var result = new HighlightedLine(_document, line);
@@ -301,7 +314,7 @@ internal sealed class SqlSyntaxHighlighter : IHighlighter
         for (var number = _lineEndStates.Count + 1; number <= lineNumber; number++)
         {
             var line = _document.GetLineByNumber(number);
-            state = SqlTokenizer.ScanLineState(_document.GetText(line), state);
+            state = SqlTokenizer.ScanLineState(_document.GetText(line), state, _sqlCmdMode);
             _lineEndStates.Add(state);
         }
     }
@@ -358,7 +371,7 @@ internal sealed class SqlSyntaxHighlighter : IHighlighter
         for (var number = newStartLine; number <= newEndLine; number++)
         {
             var line = _document.GetLineByNumber(number);
-            state = SqlTokenizer.ScanLineState(_document.GetText(line), state);
+            state = SqlTokenizer.ScanLineState(_document.GetText(line), state, _sqlCmdMode);
             _lineEndStates[number - 1] = state;
         }
 
@@ -368,7 +381,7 @@ internal sealed class SqlSyntaxHighlighter : IHighlighter
         for (var number = newEndLine + 1; number <= _lineEndStates.Count; number++)
         {
             var line = _document.GetLineByNumber(number);
-            state = SqlTokenizer.ScanLineState(_document.GetText(line), state);
+            state = SqlTokenizer.ScanLineState(_document.GetText(line), state, _sqlCmdMode);
             if (_lineEndStates[number - 1] == state)
             {
                 HighlightingStateChanged?.Invoke(newStartLine, number);
@@ -399,6 +412,14 @@ internal sealed class SqlHighlightingColorizer : HighlightingColorizer
 
     public SqlSyntaxHighlighter? Highlighter { get; private set; }
 
+    private bool _sqlCmdMode;
+
+    public void UpdateSqlCmdMode(bool enabled)
+    {
+        _sqlCmdMode = enabled;
+        Highlighter?.UpdateSqlCmdMode(enabled);
+    }
+
     internal SqlColorPalette Palette => _palette;
 
     public void UpdatePalette(SqlColorPalette palette)
@@ -417,6 +438,7 @@ internal sealed class SqlHighlightingColorizer : HighlightingColorizer
     protected override IHighlighter CreateHighlighter(TextView textView, TextDocument document)
     {
         Highlighter = new SqlSyntaxHighlighter(document, _palette, _vocabulary, _batchSeparator);
+        Highlighter.UpdateSqlCmdMode(_sqlCmdMode);
         return Highlighter;
     }
 }

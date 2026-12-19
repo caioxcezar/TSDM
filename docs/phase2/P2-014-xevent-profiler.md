@@ -66,8 +66,8 @@ export, and context menus on cells and headers.
 4. Closing the viewer stops the session on the server by default: option `Stop session when the
    viewer is closed` (on; description: it also interrupts other users watching the same
    session). With the option off, closing asks nothing and leaves the session running; a status line reminds the
-   user. Stop Session from the tree stops it. The session is created with no file target, so it
-   leaves nothing on disk.
+   user. Stop Session from the tree stops it. The session is created with no file target (only the
+   in-memory ring buffer of §9), so it leaves nothing on disk. Stopping never drops the session.
 5. Grid capacity: keeps the most recent 100,000 events in memory †; older rows are dropped and
    a counter shows how many.
 6. Customized column layouts can be saved/loaded as a view-settings file (the source mentions
@@ -88,14 +88,21 @@ CREATE EVENT SESSION [QuickSessionStandard] ON SERVER
         sqlserver.server_principal_name, sqlserver.session_id)),
   ADD EVENT sqlserver.rpc_completed (ACTION (…)),
   ADD EVENT sqlserver.login (ACTION (…)), ADD EVENT sqlserver.logout (ACTION (…)),
-  ADD EVENT sqlserver.attention (ACTION (…))
+  ADD EVENT sqlserver.attention (ACTION (…)), ADD EVENT sqlserver.existing_connection (ACTION (…))
+  ADD TARGET package0.ring_buffer (SET max_events_limit = 1000)   -- † polling transport
 WITH (MAX_DISPATCH_LATENCY = 1 SECONDS, EVENT_RETENTION_MODE = ALLOW_SINGLE_EVENT_LOSS,
       MEMORY_PARTITION_MODE = NONE, TRACK_CAUSALITY = OFF, STARTUP_STATE = OFF);
 ALTER EVENT SESSION [QuickSessionStandard] ON SERVER STATE = START;   -- / STOP
 ```
 Live data is read through the engine's event-stream endpoint for the session; where the client
 driver stack lacks it, TSDM falls back to a ring-buffer target polled once per second †
-(`UNSPECIFIED (OQ-047)`).
+(`UNSPECIFIED (OQ-047)`). TSDM's driver stack has no event-stream client, so it always polls:
+the profiler sessions are created with the in-memory ring-buffer target above, and Launch
+Session adds that target (stopping and restarting the session) when an existing session lacks
+it. Each poll reads `sys.dm_xe_session_targets.target_data`, numbers events from the target's
+`totalEventsProcessed` to return only new ones, and hides its own polls by a comment marker
+found in any event field: the parameterized poll reaches the server as an `sp_executesql` RPC,
+so `rpc_*` events carry the marker in `statement`, not `batch_text`.
 
 ## 10. Linux adaptation
 The live-stream client library the reference uses is Windows-oriented; the polling fallback
