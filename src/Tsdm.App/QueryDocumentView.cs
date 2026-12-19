@@ -130,7 +130,7 @@ internal sealed class QueryDocumentView : Grid
         };
 
         MarginBar = new EditorMarginBar(language, Editor);
-        _editorPane = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Children = { _splitContainer, MarginBar, Editor.CompletionPopup.Popup, Editor.QuickInfoPopup.Popup, Editor.ParameterInfoPopup.Popup } };
+        _editorPane = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Children = { _splitContainer, MarginBar, Editor.CompletionPopup.Popup, Editor.QuickInfoPopup.Popup, Editor.ParameterInfoPopup.Popup, Editor.SnippetPopup.Popup } };
         SetRow(MarginBar, 1);
         _editorThemeScope = new ThemeVariantScope { Child = _editorPane };
         ApplyEditorAppearance();
@@ -665,6 +665,7 @@ internal sealed class QueryDocumentView : Grid
         _editorPane.Children.Add(secondary.CompletionPopup.Popup);
         _editorPane.Children.Add(secondary.QuickInfoPopup.Popup);
         _editorPane.Children.Add(secondary.ParameterInfoPopup.Popup);
+        _editorPane.Children.Add(secondary.SnippetPopup.Popup);
         _secondaryEditor = secondary;
         SecondaryEditorCreated?.Invoke(this, secondary);
         return secondary;

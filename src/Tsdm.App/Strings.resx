@@ -13061,4 +13061,12 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>Data row {0:N0} could not be loaded. Values: {1}. Check the column types and constraints, or allow nulls in Modify Columns.</value>
     <comment>Import error. {0} is the one-based data record number excluding the header and {1} is a preview of the row values.</comment>
   </data>
+  <data name="SnippetPickerPrompt" xml:space="preserve">
+    <value>Insert Snippet:</value>
+    <comment>P2-007 inline snippet picker prompt, followed by the folder breadcrumb and the typed filter.</comment>
+  </data>
+  <data name="SnippetPickerName" xml:space="preserve">
+    <value>Snippets</value>
+    <comment>Accessible name of the inline snippet picker list.</comment>
+  </data>
 </root>

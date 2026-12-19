@@ -141,6 +141,7 @@ internal sealed partial class SqlEditor : TextEditor
         RemoveConflictingKeyBindings();
         EditorRectangularSelection.InstallClipboardHandlers(this);
         IncrementalSearch = new EditorIncrementalSearch(this);
+        InstallSnippetHandlers();
 
         ApplyOptions(EditorOptions.FromSettings(_settings));
         RefreshTypography();
@@ -492,6 +493,7 @@ internal sealed partial class SqlEditor : TextEditor
         focus.Register(FileFormatCommands.Tabs, () => SetIndentation(useSpaces: false), () => CanEdit);
         focus.Register(FileFormatCommands.Spaces, () => SetIndentation(useSpaces: true), () => CanEdit);
         focus.Register("FormatSql", FormatSql, () => CanEdit && FormatsSql);
+        focus.Register("InsertSnippet", ShowSnippetPicker, () => CanEdit && FormatsSql);
         focus.Register("Uppercase", MakeUppercase, () => CanEdit);
         focus.Register("Lowercase", MakeLowercase, () => CanEdit);
         focus.Register("ToggleOutlining", Outlining.Toggle, () => Outlining.CanToggle);
@@ -1860,7 +1862,7 @@ internal sealed partial class SqlEditor : TextEditor
         else
             CancelQuickInfoHover(hide: false);
 
-        if (TryHandleCompletionKeyDown(e))
+        if (TryHandleCompletionKeyDown(e) || TryHandleSnippetKeyDown(e))
             return;
 
         if (TryHandleParameterInfoKeyDown(e))

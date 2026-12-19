@@ -99,9 +99,10 @@ public class QueryEditorContextMenuTests
 
             // P-63 (#65) implements Format SQL.
             Assert.True(Find(contextMenu, "FormatSql").Command!.CanExecute(null));
+            // P-21 (#64) implements Insert Snippet.
+            Assert.True(Find(contextMenu, "InsertSnippet").Command!.CanExecute(null));
 
             // Phase 2 placeholders remain disabled until implemented.
-            Assert.False(Find(contextMenu, "InsertSnippet").Command!.CanExecute(null));
             Assert.False(Find(contextMenu, "SurroundWith").Command!.CanExecute(null));
             Assert.False(Find(contextMenu, "EstimatedPlan").Command!.CanExecute(null));
             Assert.False(Find(contextMenu, "ActualPlan").Command!.CanExecute(null));
