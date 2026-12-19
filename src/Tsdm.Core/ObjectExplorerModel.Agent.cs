@@ -1,0 +1,108 @@
+namespace Tsdm.Core;
+
+public sealed partial class ObjectExplorerModel
+{
+    /// <summary>Returns the SQL Server Agent node under <paramref name="root"/>, if the server shows one (P2-013 §4).</summary>
+    public static ObjectExplorerNode? FindAgentNode(ObjectExplorerNode root)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        return root.Children.FirstOrDefault(child => child.FolderKind == ObjectExplorerFolderKind.Agent);
+    }
+
+    /// <summary>Enables or disables the selected Agent job and refreshes the Jobs folder so its icon
+    /// reflects the new state (P2-013 §6, §7.2).</summary>
+    public async Task<bool> SetAgentJobEnabledAsync(
+        ObjectExplorerNode node,
+        bool enabled,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (!Contains(node) || !ObjectExplorerAgent.IsJob(node) || node.ServerRoot.Connection is not { } connection)
+            return false;
+
+        var folder = node.Parent!;
+        try
+        {
+            await connection.SetAgentJobEnabledAsync(node.ObjectName!, enabled, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await RefreshFolderOnModelThreadAsync(() => Contains(folder) ? folder : null).ConfigureAwait(false);
+        }
+        return true;
+    }
+
+    private void AddAgentNode(ObjectExplorerNode root, ServerFacts facts)
+    {
+        if (!ObjectExplorerAgent.HasAgentService(facts))
+            return;
+        root.Children.Insert(AgentInsertIndex(root), CreateAgentNode(root, facts));
+    }
+
+    /// <summary>The reference tree lists SQL Server Agent before XEvent Profiler (OE-002 §4).</summary>
+    private static int AgentInsertIndex(ObjectExplorerNode root)
+    {
+        for (var i = 0; i < root.Children.Count; i++)
+        {
+            if (root.Children[i] is { Kind: ObjectExplorerNodeKind.Folder, FolderKind: ObjectExplorerFolderKind.XEventProfiler })
+                return i;
+        }
+        return root.Children.Count;
+    }
+
+    /// <summary>Server Refresh re-reads the facts: the Agent node appears, disappears or switches its
+    /// <c>(Agent XPs disabled)</c> text and icon when the engine changed (P2-013 §4).</summary>
+    private void SyncAgentNode(ObjectExplorerNode root, ServerFacts facts)
+    {
+        var existing = FindAgentNode(root);
+        if (!ObjectExplorerAgent.HasAgentService(facts))
+        {
+            if (existing != null)
+                RemoveAgentNode(root, existing);
+            return;
+        }
+
+        var (labelKey, _) = ObjectExplorerAgent.ResolveAgentLabel(facts);
+        if (existing != null && string.Equals(existing.LabelKey, labelKey, StringComparison.Ordinal))
+            return;
+
+        var index = existing != null ? root.Children.IndexOf(existing) : AgentInsertIndex(root);
+        if (existing != null)
+            RemoveAgentNode(root, existing);
+        root.Children.Insert(index, CreateAgentNode(root, facts));
+    }
+
+    private void RemoveAgentNode(ObjectExplorerNode root, ObjectExplorerNode agent)
+    {
+        CancelSubtreeLoads(agent);
+        if (SelectedNode is { } selected && IsWithin(selected, agent))
+            SelectedNode = root;
+        root.Children.Remove(agent);
+    }
+
+    private static bool IsWithin(ObjectExplorerNode node, ObjectExplorerNode ancestor)
+    {
+        for (var current = node; current != null; current = current.Parent)
+        {
+            if (ReferenceEquals(current, ancestor))
+                return true;
+        }
+        return false;
+    }
+
+    private ObjectExplorerNode CreateAgentNode(ObjectExplorerNode root, ServerFacts facts)
+    {
+        var (labelKey, defaultLabel) = ObjectExplorerAgent.ResolveAgentLabel(facts);
+        return new ObjectExplorerNode(
+            owner: this,
+            parent: root,
+            connection: null,
+            kind: ObjectExplorerAgent.ResolveAgentKind(facts),
+            folderKind: ObjectExplorerFolderKind.Agent,
+            nodeKey: ObjectExplorerAgent.AgentNodeKey,
+            text: ResolveText(_localize, labelKey, defaultLabel),
+            labelKey: labelKey,
+            hasLazyChildren: true,
+            isExpanded: false);
+    }
+}

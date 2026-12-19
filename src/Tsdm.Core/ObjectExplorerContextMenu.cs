@@ -35,7 +35,8 @@ public sealed record ObjectExplorerContextMenuItem(
     bool IsDefault = false,
     bool IsEnabled = true,
     ScriptAsMenu? ScriptAsMenu = null,
-    IReadOnlyList<ObjectExplorerContextMenuItem>? Children = null)
+    IReadOnlyList<ObjectExplorerContextMenuItem>? Children = null,
+    string? CommandParameter = null)
 {
     public bool IsSubmenu => ScriptAsMenu != null || (Children != null && Children.Count > 0);
 
@@ -75,7 +76,7 @@ public sealed record ObjectExplorerContextMenuItem(
 /// (OE-004 §5, §6, §7; C-SERVER … C-DATABASE-TASKS, C-TABLES … C-STATISTIC, C-VIEWS, C-VIEW).
 /// Rows whose command is not registered yet (for example DLG-008 designer items or O-20 index and
 /// trigger actions) stay in the menu and render disabled through the command's availability.</summary>
-public static class ObjectExplorerContextMenuBuilder
+public static partial class ObjectExplorerContextMenuBuilder
 {
     /// <summary>Command name used by Object Explorer New Query items so they always target the
     /// selected Object Explorer server and database.</summary>
@@ -124,6 +125,13 @@ public static class ObjectExplorerContextMenuBuilder
         DefaultLabel: "View Log",
         CommandName: "ViewErrorLog");
 
+    private static readonly ObjectExplorerDefaultAction LaunchSessionDefaultAction = new(
+        ObjectExplorerDefaultActionKind.LaunchSession,
+        Name: "XEventLaunchSession",
+        LabelKey: "XEventLaunchSession",
+        DefaultLabel: "Launch Session",
+        CommandName: XEventProfiler.LaunchSessionCommandName);
+
     /// <summary>Returns true when <paramref name="node"/> represents a system database (master, model, msdb, tempdb).</summary>
     public static bool IsSystemDatabase(ObjectExplorerNode node)
     {
@@ -139,6 +147,15 @@ public static class ObjectExplorerContextMenuBuilder
         ArgumentNullException.ThrowIfNull(node);
         return node.FolderKind == ObjectExplorerFolderKind.Database &&
             node.Kind == ObjectExplorerNodeKind.OfflineDatabase;
+    }
+
+    /// <summary>Tasks ▸ Back Up... (P2-011 §6): any online database except tempdb and snapshots, which cannot be backed up.</summary>
+    public static bool CanBackUpDatabase(ObjectExplorerNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return node.FolderKind == ObjectExplorerFolderKind.Database &&
+            !IsOfflineDatabase(node) && !IsDatabaseSnapshot(node) &&
+            !string.Equals(ObjectExplorerDatabaseAvailability.ResolveDatabaseName(node), "tempdb", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Returns true when <paramref name="node"/> represents a database snapshot.</summary>
@@ -189,8 +206,10 @@ public static class ObjectExplorerContextMenuBuilder
                 or ObjectExplorerNodeKind.DisabledUser
                 or ObjectExplorerNodeKind.Role
                 or ObjectExplorerNodeKind.ApplicationRole
-                or ObjectExplorerNodeKind.Schema
-                or ObjectExplorerNodeKind.AgentJob => PropertiesDefaultAction,
+                or ObjectExplorerNodeKind.Schema => PropertiesDefaultAction,
+
+            ObjectExplorerNodeKind.AgentJob
+                or ObjectExplorerNodeKind.DisabledAgentJob => AgentJobPropertiesDefaultAction,
 
             ObjectExplorerNodeKind.PrimaryKey
                 or ObjectExplorerNodeKind.UniqueKey
@@ -201,6 +220,10 @@ public static class ObjectExplorerContextMenuBuilder
                 when node.Parent?.FolderKind != ObjectExplorerFolderKind.ServerTriggers => ModifyDefaultAction,
 
             ObjectExplorerNodeKind.ErrorLog => ViewLogDefaultAction,
+
+            _ when XEventProfiler.IsProfilerSession(node) => LaunchSessionDefaultAction,
+            ObjectExplorerNodeKind.Agent when node.FolderKind == ObjectExplorerFolderKind.JobActivityMonitor =>
+                ViewJobActivityDefaultAction,
 
             _ => null
         };
@@ -278,6 +301,12 @@ public static class ObjectExplorerContextMenuBuilder
 
             // Group by schema subfolder (OE-002 §7.5 †): Refresh reloads the grouped folder.
             ObjectExplorerFolderKind.SchemaGroup => BuildRefreshOnlyMenu(),
+
+            // XEvent Profiler folder (C-XEVENT): Refresh; Reports is dropped (OE-004 §6.11).
+            ObjectExplorerFolderKind.XEventProfiler => BuildRefreshOnlyMenu(),
+
+            // SQL Server Agent subtree (P2-013 §6)
+            _ when IsAgentNode(node) => BuildAgentMenu(node),
 
             _ => BuildNodeByKindMenu(node)
         };
@@ -375,8 +404,8 @@ public static class ObjectExplorerContextMenuBuilder
     }
 
     /// <summary>OE-004 §6.1 (C-SERVER): Connect..., Disconnect, Register..., ---, New Query, ---,
-    /// Activity Monitor, ---, Refresh, Properties. No bold item. Reports ▸ hidden before P2-016.</summary>
-    private static List<ObjectExplorerContextMenuItem> BuildServerMenu() =>
+    /// Activity Monitor (P2-002), ---, Reports ▸, ---, Refresh, Properties. No bold item.</summary>
+    private static List<ObjectExplorerContextMenuItem> BuildServerMenu() => [.. NormalizeSeparators(
     [
         ObjectExplorerContextMenuItem.Action("ObjectExplorerConnect", "ObjectExplorerConnectServer", "Connect...", "ConnectObjectExplorer"),
         ObjectExplorerContextMenuItem.Action("ObjectExplorerDisconnect", "ObjectExplorerDisconnect", "Disconnect", "DisconnectObjectExplorer"),
@@ -384,11 +413,38 @@ public static class ObjectExplorerContextMenuBuilder
         ObjectExplorerContextMenuItem.Separator(),
         ObjectExplorerContextMenuItem.Action("ObjectExplorerNewQuery", "ObjectExplorerNewQuery", "New Query", NewQueryCommandName),
         ObjectExplorerContextMenuItem.Separator(),
-        ObjectExplorerContextMenuItem.Action("ObjectExplorerActivityMonitor", "ObjectExplorerActivityMonitor", "Activity Monitor", "ActivityMonitor", isEnabled: false),
+        ObjectExplorerContextMenuItem.Action("ObjectExplorerActivityMonitor", "ObjectExplorerActivityMonitor", "Activity Monitor", "ActivityMonitor"),
+        ObjectExplorerContextMenuItem.Separator(),
+        .. BuildReportsSubmenu(ReportScope.Server),
         ObjectExplorerContextMenuItem.Separator(),
         ObjectExplorerContextMenuItem.Action("Refresh", "Refresh", "Refresh", "RefreshObjectExplorer"),
         ObjectExplorerContextMenuItem.Action("ObjectExplorerProperties", "ObjectExplorerProperties", "Properties", "NodeProperties")
-    ];
+    ])];
+
+    /// <summary>Command that opens the standard report whose id is the command parameter (P2-016).</summary>
+    public const string OpenStandardReportCommandName = "OpenStandardReport";
+
+    /// <summary>P2-016 §4, §6: Reports ▸ Standard Reports ▸ &lt;report&gt; on server and database nodes, listing
+    /// the built-in reports in TSDM order. The reference's Custom Reports... entry is dropped; with no
+    /// built-in report for the scope the submenu stays hidden.</summary>
+    private static List<ObjectExplorerContextMenuItem> BuildReportsSubmenu(ReportScope scope)
+    {
+        var reports = StandardReportCatalog.For(scope);
+        if (reports.Count == 0)
+            return [];
+
+        var standard = ObjectExplorerContextMenuItem.Submenu(
+            "ObjectExplorerStandardReports",
+            "ObjectExplorerStandardReports",
+            "Standard Reports",
+            reports.Select(report => new ObjectExplorerContextMenuItem(
+                "ObjectExplorerReport" + report.Id,
+                report.Title,
+                report.Id,
+                OpenStandardReportCommandName,
+                CommandParameter: report.Id)).ToArray());
+        return [ObjectExplorerContextMenuItem.Submenu("ObjectExplorerReports", "ObjectExplorerReports", "Reports", [standard])];
+    }
 
     /// <summary>OE-004 §6.2 (C-DATABASES): New Database..., ---, Restore Database...,
     /// Restore Files and Filegroups..., ---, Filter ▸, ---, Refresh. Attach... and Reports ▸ hidden in phase 1.</summary>
@@ -396,7 +452,7 @@ public static class ObjectExplorerContextMenuBuilder
     [
         ObjectExplorerContextMenuItem.Action("ObjectExplorerNewDatabase", "ObjectExplorerNewDatabase", "New Database...", "NewDatabase"),
         ObjectExplorerContextMenuItem.Separator(),
-        ObjectExplorerContextMenuItem.Action("ObjectExplorerRestoreDatabase", "ObjectExplorerRestoreDatabase", "Restore Database...", "RestoreDatabase", isEnabled: false),
+        ObjectExplorerContextMenuItem.Action("ObjectExplorerRestoreDatabase", "ObjectExplorerRestoreDatabase", "Restore Database...", "RestoreDatabase"),
         ObjectExplorerContextMenuItem.Action("ObjectExplorerRestoreFilesAndFilegroups", "ObjectExplorerRestoreFilesAndFilegroups", "Restore Files and Filegroups...", "RestoreFilesAndFilegroups", isEnabled: false),
         ObjectExplorerContextMenuItem.Separator(),
         BuildFilterSubmenu(node),
@@ -405,16 +461,16 @@ public static class ObjectExplorerContextMenuBuilder
     ];
 
     /// <summary>OE-004 §6.2 (C-SYSDATABASES): Restore Database..., Restore Files and Filegroups...,
-    /// ---, Refresh. Reports ▸ hidden before P2-016.</summary>
+    /// ---, Refresh. Reports ▸ is hidden: only server and database nodes have Standard Reports (P2-016 §4).</summary>
     private static List<ObjectExplorerContextMenuItem> BuildSystemDatabasesFolderMenu() =>
     [
-        ObjectExplorerContextMenuItem.Action("ObjectExplorerRestoreDatabase", "ObjectExplorerRestoreDatabase", "Restore Database...", "RestoreDatabase", isEnabled: false),
+        ObjectExplorerContextMenuItem.Action("ObjectExplorerRestoreDatabase", "ObjectExplorerRestoreDatabase", "Restore Database...", "RestoreDatabase"),
         ObjectExplorerContextMenuItem.Action("ObjectExplorerRestoreFilesAndFilegroups", "ObjectExplorerRestoreFilesAndFilegroups", "Restore Files and Filegroups...", "RestoreFilesAndFilegroups", isEnabled: false),
         ObjectExplorerContextMenuItem.Separator(),
         ObjectExplorerContextMenuItem.Action("Refresh", "Refresh", "Refresh", "RefreshObjectExplorer")
     ];
 
-    /// <summary>OE-004 §6.2 (C-SNAPSHOTS): Refresh. Reports ▸ hidden before P2-016.</summary>
+    /// <summary>OE-004 §6.2 (C-SNAPSHOTS): Refresh. Reports ▸ is hidden (P2-016 §4).</summary>
     private static List<ObjectExplorerContextMenuItem> BuildDatabaseSnapshotsFolderMenu() =>
     [
         ObjectExplorerContextMenuItem.Action("Refresh", "Refresh", "Refresh", "RefreshObjectExplorer")
@@ -436,6 +492,11 @@ public static class ObjectExplorerContextMenuBuilder
         items.Add(ObjectExplorerContextMenuItem.Separator());
         items.Add(BuildDatabaseTasksSubmenu(node, isSystem));
         items.Add(ObjectExplorerContextMenuItem.Separator());
+        if (BuildReportsSubmenu(ReportScope.Database) is { Count: > 0 } reports)
+        {
+            items.AddRange(reports);
+            items.Add(ObjectExplorerContextMenuItem.Separator());
+        }
 
         if (!isSystem)
         {
@@ -474,7 +535,7 @@ public static class ObjectExplorerContextMenuBuilder
                 [
                     shrinkSubmenu,
                     ObjectExplorerContextMenuItem.Separator(),
-                    ObjectExplorerContextMenuItem.Action("ObjectExplorerBackUp", "ObjectExplorerBackUp", "Back Up...", "BackUpDatabase", isEnabled: false),
+                    ObjectExplorerContextMenuItem.Action("ObjectExplorerBackUp", "ObjectExplorerBackUp", "Back Up...", "BackUpDatabase", isEnabled: CanBackUpDatabase(node)),
                     ObjectExplorerContextMenuItem.Separator(),
                     ObjectExplorerContextMenuItem.Action("ObjectExplorerGenerateScripts", "ObjectExplorerGenerateScripts", "Generate Scripts...", "GenerateScripts")
                 ]));
@@ -487,11 +548,10 @@ public static class ObjectExplorerContextMenuBuilder
             "ObjectExplorerRestore",
             "Restore",
             [
-                ObjectExplorerContextMenuItem.Action("ObjectExplorerRestoreDatabaseSubitem", "ObjectExplorerRestoreDatabaseSubitem", "Database...", "RestoreDatabase", isEnabled: false),
+                ObjectExplorerContextMenuItem.Action("ObjectExplorerRestoreDatabaseSubitem", "ObjectExplorerRestoreDatabaseSubitem", "Database...", "RestoreDatabase"),
                 ObjectExplorerContextMenuItem.Action("ObjectExplorerRestoreFilesAndFilegroupsSubitem", "ObjectExplorerRestoreFilesAndFilegroupsSubitem", "Files and Filegroups...", "RestoreFilesAndFilegroups", isEnabled: false),
                 ObjectExplorerContextMenuItem.Action("ObjectExplorerRestoreTransactionLog", "ObjectExplorerRestoreTransactionLog", "Transaction Log...", "RestoreTransactionLog", isEnabled: false)
-            ],
-            isEnabled: false);
+            ]);
 
         return ObjectExplorerContextMenuItem.Submenu(
             "ObjectExplorerTasks",
@@ -504,7 +564,7 @@ public static class ObjectExplorerContextMenuBuilder
                 ObjectExplorerContextMenuItem.Separator(),
                 shrinkSubmenu,
                 ObjectExplorerContextMenuItem.Separator(),
-                ObjectExplorerContextMenuItem.Action("ObjectExplorerBackUp", "ObjectExplorerBackUp", "Back Up...", "BackUpDatabase", isEnabled: false),
+                ObjectExplorerContextMenuItem.Action("ObjectExplorerBackUp", "ObjectExplorerBackUp", "Back Up...", "BackUpDatabase", isEnabled: CanBackUpDatabase(node)),
                 restoreSubmenu,
                 ObjectExplorerContextMenuItem.Separator(),
                 ObjectExplorerContextMenuItem.Action("ObjectExplorerGenerateScripts", "ObjectExplorerGenerateScripts", "Generate Scripts...", "GenerateScripts"),
@@ -1241,6 +1301,8 @@ public static class ObjectExplorerContextMenuBuilder
             or ObjectExplorerNodeKind.ColumnStoreIndex
             or ObjectExplorerNodeKind.DisabledIndex => BuildIndexMenu(node),
         ObjectExplorerNodeKind.Statistics => BuildStatisticMenu(node),
+        _ when XEventProfiler.IsProfilerSession(node) => XEventProfiler.BuildProfilerSessionMenu(node),
+        _ when XEventProfiler.IsManagementSession(node) => [.. XEventProfiler.BuildManagementSessionItems(node), .. BuildGenericMenu(node)],
         _ => BuildGenericMenu(node)
     };
 

@@ -77,11 +77,21 @@ report definition files with a run-time warning) is out of scope.
 1. Each report is defined declaratively inside TSDM (JSON: parameters from the node context,
    queries, layout blocks), rendered by a built-in viewer. The reference's report-definition
    file format is not used.
+   Definitions live in `src/Tsdm.Core/StandardReports/<id>.json` (embedded resources) with
+   `id`, `scope` (`server` | `database`), `title`, `permission` (named in the missing-permission
+   message), `parameters` (`ServerName`, `DatabaseName`; passed as `@ServerName` /
+   `@DatabaseName`), named `queries` and ordered `blocks`: `heading`, `keyValue` (first row),
+   `table` (sortable, optionally `collapsible` / `expanded`) and `pieChart` (`labelColumn`,
+   `valueColumn`). Every text is a ResX key. Field formats: `text`, `integer`, `decimal`,
+   `megabytes`, `percent`, `dateTime`. The Standard Reports submenu lists the definitions that
+   exist, in the order of the table in §4.
 2. Reports run on a dedicated connection in the node's context (server or database); loading
-   shows a spinner and can be canceled.
+   shows a spinner and can be canceled. Closing the tab cancels a running load.
 3. Missing permission (VIEW SERVER STATE / VIEW DATABASE STATE) → the report shows a message
-   block instead of data.
-4. Reports never modify data.
+   block instead of data, naming the permission and quoting the server's error (SQL errors
+   229, 262, 297, 300, 371 and 916).
+4. Reports never modify data: all queries of a run share one transaction that is always rolled
+   back.
 5. Dates and numbers use the client locale.
 
 ## 8. Keyboard shortcuts
@@ -98,7 +108,10 @@ Disk Usage by Top Tables → `sys.dm_db_partition_stats` grouped by object; Inde
 
 ## 10. Linux adaptation
 The report viewer runtime of the reference is Windows-only; TSDM's built-in renderer replaces
-it. PDF export uses the toolkit's print-to-PDF.
+it. PDF export uses the toolkit's print-to-PDF. Print and PDF... †
+render the report's text layout (headings, key/value lines, aligned tables, chart values with
+percentages) through the query editor's print path; HTML export carries the charts as inline
+SVG.
 
 ## 11. Acceptance criteria
 - [ ] Database ▸ Reports ▸ Standard Reports lists the database reports of the table above.

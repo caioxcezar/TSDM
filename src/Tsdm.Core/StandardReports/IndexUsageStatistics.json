@@ -1,0 +1,44 @@
+{
+  "id": "IndexUsageStatistics",
+  "scope": "database",
+  "title": "ReportIndexUsageStatistics",
+  "permission": "VIEW SERVER STATE",
+  "parameters": [ "DatabaseName" ],
+  "queries": [
+    {
+      "name": "summary",
+      "sql": "SELECT COUNT(*) AS index_count, SUM(CAST(u.user_seeks + u.user_scans + u.user_lookups AS bigint)) AS user_reads, SUM(CAST(u.user_updates AS bigint)) AS user_updates FROM sys.dm_db_index_usage_stats AS u WHERE u.database_id = DB_ID(@DatabaseName);"
+    },
+    {
+      "name": "usage",
+      "sql": "SELECT OBJECT_SCHEMA_NAME(i.object_id) + N'.' + OBJECT_NAME(i.object_id) AS object_name, ISNULL(i.name, N'HEAP') AS index_name, i.type_desc AS index_type, u.user_seeks, u.user_scans, u.user_lookups, u.user_updates, (SELECT MAX(v) FROM (VALUES (u.last_user_seek), (u.last_user_scan), (u.last_user_lookup)) AS t(v)) AS last_user_read FROM sys.dm_db_index_usage_stats AS u JOIN sys.indexes AS i ON i.object_id = u.object_id AND i.index_id = u.index_id WHERE u.database_id = DB_ID(@DatabaseName) AND OBJECTPROPERTY(i.object_id, 'IsUserTable') = 1 ORDER BY object_name, i.index_id;"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "keyValue",
+      "query": "summary",
+      "fields": [
+        { "label": "ReportIndexesUsed", "column": "index_count", "format": "integer" },
+        { "label": "ReportUserReads", "column": "user_reads", "format": "integer" },
+        { "label": "ReportUserUpdates", "column": "user_updates", "format": "integer" }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "ReportIndexUsage",
+      "query": "usage",
+      "collapsible": true,
+      "fields": [
+        { "label": "ReportObjectName", "column": "object_name" },
+        { "label": "ReportIndexName", "column": "index_name" },
+        { "label": "ReportIndexType", "column": "index_type" },
+        { "label": "ReportUserSeeks", "column": "user_seeks", "format": "integer" },
+        { "label": "ReportUserScans", "column": "user_scans", "format": "integer" },
+        { "label": "ReportUserLookups", "column": "user_lookups", "format": "integer" },
+        { "label": "ReportUserUpdates", "column": "user_updates", "format": "integer" },
+        { "label": "ReportLastUserRead", "column": "last_user_read", "format": "dateTime" }
+      ]
+    }
+  ]
+}

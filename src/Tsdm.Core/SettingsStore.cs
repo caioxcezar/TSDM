@@ -651,6 +651,7 @@ public sealed class SettingsStore
     /// <summary>Full path to the backing settings JSON file.</summary>
     public string FilePath => _file;
     public string StateDirectory => _paths.State;
+    public string DataDirectory => _paths.Data;
 
     /// <summary>Raised after a setting is updated (with the setting key) or after <see cref="Reload"/>
     /// (with null) so open editors and tool windows apply changes immediately.</summary>
