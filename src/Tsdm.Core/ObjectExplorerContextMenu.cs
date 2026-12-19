@@ -395,7 +395,7 @@ public static partial class ObjectExplorerContextMenuBuilder
     }
 
     /// <summary>OE-004 §6.1 (C-SERVER): Connect..., Disconnect, Register..., ---, New Query, ---,
-    /// Activity Monitor, ---, Reports ▸, ---, Refresh, Properties. No bold item.</summary>
+    /// Activity Monitor (P2-002), ---, Reports ▸, ---, Refresh, Properties. No bold item.</summary>
     private static List<ObjectExplorerContextMenuItem> BuildServerMenu() => [.. NormalizeSeparators(
     [
         ObjectExplorerContextMenuItem.Action("ObjectExplorerConnect", "ObjectExplorerConnectServer", "Connect...", "ConnectObjectExplorer"),
@@ -404,7 +404,7 @@ public static partial class ObjectExplorerContextMenuBuilder
         ObjectExplorerContextMenuItem.Separator(),
         ObjectExplorerContextMenuItem.Action("ObjectExplorerNewQuery", "ObjectExplorerNewQuery", "New Query", NewQueryCommandName),
         ObjectExplorerContextMenuItem.Separator(),
-        ObjectExplorerContextMenuItem.Action("ObjectExplorerActivityMonitor", "ObjectExplorerActivityMonitor", "Activity Monitor", "ActivityMonitor", isEnabled: false),
+        ObjectExplorerContextMenuItem.Action("ObjectExplorerActivityMonitor", "ObjectExplorerActivityMonitor", "Activity Monitor", "ActivityMonitor"),
         ObjectExplorerContextMenuItem.Separator(),
         .. BuildReportsSubmenu(ReportScope.Server),
         ObjectExplorerContextMenuItem.Separator(),

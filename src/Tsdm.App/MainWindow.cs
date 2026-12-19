@@ -75,6 +75,9 @@ public sealed partial class MainWindow : Window
 
     internal OutputLogStore OutputLog { get; }
 
+    /// <summary>Clock for new Activity Monitor tabs; tests replace it to drive the refresh timer.</summary>
+    internal TimeProvider ActivityMonitorTime { get; set; } = TimeProvider.System;
+
     internal NavigationHistory NavigationHistory { get; } = new();
 
     internal SearchSessionState SearchState { get; } = new();
@@ -635,6 +638,7 @@ public sealed partial class MainWindow : Window
         var tableDesignerNumber = 0;
         var errorLogNumber = 0;
         var reportNumber = 0;
+        var activityMonitorNumber = 0;
         var newTableNumber = 0;
         var textFileNumber = 0;
         var openedFileNumber = 0;
@@ -786,6 +790,7 @@ public sealed partial class MainWindow : Window
             Commands.Global.RegisterParameterized(ObjectExplorerContextMenuBuilder.OpenStandardReportCommandName,
                 parameter => _ = OpenStandardReportAsync(parameter as string),
                 parameter => FindStandardReportTarget(parameter as string) != null);
+            Commands.Global.Register("ActivityMonitor", () => _ = OpenActivityMonitorAsync(), () => GetTargetDocumentDock() != null);
             Commands.Global.Register("DisconnectAllQueries", async () => await DisconnectAllQueriesAsync(),
                 HasDisconnectableQueryEditor);
             // SH-003 control 7: always asks for the connection; Cancel opens no editor †.
@@ -4510,6 +4515,74 @@ public sealed partial class MainWindow : Window
                 await ViewErrorLogAsync(serverRoot, session, archiveNumber, logName);
                 return true;
             };
+
+        ObjectExplorerNode? ActivityMonitorTarget() =>
+            Explorer.SelectedNode?.ServerRoot is { Connection: IActivityMonitorSource } selected ? selected
+            : Explorer.Roots.Count(root => root.Connection is IActivityMonitorSource) == 1
+                ? Explorer.Roots.Single(root => root.Connection is IActivityMonitorSource) : null;
+
+        // P2-002 §7.1: Ctrl+Alt+A or server ▸ Activity Monitor opens a monitor tab on its own connection.
+        async Task OpenActivityMonitorAsync()
+        {
+            if (GetTargetDocumentDock() == null)
+                return;
+            if (ActivityMonitorTarget() is null)
+            {
+                if (!await ShowConnectDialog())
+                    return;
+            }
+            if ((ActivityMonitorTarget() ?? Explorer.Roots.LastOrDefault(root => root.Connection is IActivityMonitorSource))
+                is not { Connection: IServerSession session } serverRoot || session is not IActivityMonitorSource source)
+                return;
+
+            if (factory.GetOpenDocuments(layout).FirstOrDefault(doc =>
+                    doc.Content is ActivityMonitorView open && open.ServerRoot == serverRoot) is { } existing)
+            {
+                ActivateDocumentWindow(existing);
+                return;
+            }
+
+            var serverName = !string.IsNullOrWhiteSpace(session.Facts.Server)
+                ? session.Facts.Server : serverRoot.BaseText;
+            var view = new ActivityMonitorView(language, serverRoot, ActivityMonitorTime);
+            var channel = OutputLog.RegisterChannel("activityMonitor", "ActivityMonitorOutputChannel",
+                ActivityMonitorLayout.OutputChannel);
+            view.Logged += line => OutputLog.WriteLine(channel.Id, line, OutputLogLevelOption.Error);
+            var tab = new Document
+            {
+                Id = FormattableString.Invariant($"activity-monitor-{++activityMonitorNumber}"),
+                Title = language.Format("ActivityMonitorTabTitle", serverName),
+                Content = view
+            };
+            factory.DockableClosed += OnTabClosed;
+            Closed += OnWindowClosed;
+            InsertNewDocument(tab);
+            try
+            {
+                await view.StartAsync(await source.OpenActivityMonitorSessionAsync());
+            }
+            catch (Exception error) when (error is DbException or InvalidOperationException or NotSupportedException
+                or CertificateValidationException or IOException)
+            {
+                view.ShowError(error.Message);
+            }
+
+            void OnTabClosed(object? sender, DockableClosedEventArgs args)
+            {
+                if (args.Dockable != tab)
+                    return;
+                factory.DockableClosed -= OnTabClosed;
+                Closed -= OnWindowClosed;
+                _ = view.CloseAsync().AsTask();
+            }
+
+            void OnWindowClosed(object? sender, EventArgs args)
+            {
+                factory.DockableClosed -= OnTabClosed;
+                Closed -= OnWindowClosed;
+                _ = view.CloseAsync().AsTask();
+            }
+        }
 
         bool CanModifySelectedObject() =>
             Explorer.SelectedNode is { } node && ObjectExplorerContextMenuBuilder.CanModifyViaAlterScript(node);
