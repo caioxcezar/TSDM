@@ -50,4 +50,30 @@ public abstract record BatchEvent
     /// <summary>A SQLCMD-mode issue reported before its batch (P2-008 §7). <see cref="Line"/> is an
     /// editor line.</summary>
     public sealed record ScriptIssue(SqlCmdIssueKind Kind, string Argument, int Line) : BatchEvent;
+    /// <summary>Client-side text of a SQLCMD run (P2-008 §7.3): <c>!!</c> output, or results and
+    /// errors that <c>:out stderr</c> sends to Messages. Shown as written, not localized.</summary>
+    public sealed record SqlCmdOutput(string Text, bool IsError) : BatchEvent;
+    /// <summary>A SQLCMD runtime notice the editor words in its language (P2-008 §7.3, §10).</summary>
+    public sealed record SqlCmdNotice(SqlCmdNoticeKind Kind, string Argument) : BatchEvent;
+}
+
+/// <summary>Kinds of <see cref="BatchEvent.SqlCmdNotice"/>.</summary>
+public enum SqlCmdNoticeKind
+{
+    /// <summary>First <c>!!</c> of a run; the argument names the shell (P2-008 §10).</summary>
+    ShellUsed,
+    /// <summary>A <c>!!</c> command the user did not allow; the argument is the command.</summary>
+    ShellSkipped,
+    /// <summary>A <c>!!</c> command that could not start; the argument is the reason. The run stops.</summary>
+    ShellFailed,
+    /// <summary><c>:out</c> or <c>:error</c> could not open its file; the argument is the path and
+    /// reason. The run stops.</summary>
+    RedirectFailed,
+    /// <summary>A batch failed under <c>:on error exit</c>; the rest of the script is skipped.</summary>
+    StoppedOnError,
+    /// <summary><c>:connect</c> opened a session; the argument is the server (P2-008 §7.6).</summary>
+    Connected,
+    /// <summary><c>:connect</c> could not open a session; the argument is the server, a line break
+    /// and the reason. The run stops.</summary>
+    ConnectFailed
 }
