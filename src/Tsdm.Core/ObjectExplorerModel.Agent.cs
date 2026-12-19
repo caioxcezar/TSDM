@@ -64,6 +64,11 @@ public sealed partial class ObjectExplorerModel
     public Task RefreshAndSelectOperatorAsync(ObjectExplorerNode serverRoot, string operatorName) =>
         RefreshAndSelectAgentObjectAsync(serverRoot, ObjectExplorerFolderKind.AgentOperators, "Operator", operatorName);
 
+    /// <summary>After New Proxy / Proxy Properties OK: reloads SQL Server Agent ▸ Proxies and selects
+    /// <paramref name="proxyName"/> (P2-013 §4).</summary>
+    public Task RefreshAndSelectProxyAsync(ObjectExplorerNode serverRoot, string proxyName) =>
+        RefreshAndSelectAgentObjectAsync(serverRoot, ObjectExplorerFolderKind.AgentProxies, "Proxy", proxyName);
+
     private async Task RefreshAndSelectAgentObjectAsync(ObjectExplorerNode serverRoot, ObjectExplorerFolderKind folderKind,
         string keyPrefix, string alertName)
     {

@@ -157,6 +157,17 @@ boxes. The reference's Net send address and net send notifications are omitted.
 Pages **General**, **Principals**, **References** (documented). General: Proxy name, Credential
 name + `...` (Select Credential), Description, `Active to the following subsystems` check list
 (TSDM: `Operating system (CmdExec)` only, see Linux adaptation), `Reassign job steps to`.
+- TSDM †: Credential name is a list of `sys.credentials` (no `...` picker); `Reassign job steps to` is
+  not offered yet. Principals lists SQL Server logins (sysadmin members excluded, they can always use
+  every proxy), fixed server roles and msdb roles as check boxes; References lists the job steps that
+  run as the proxy, read-only. OK and Script use `sp_add_proxy` or `sp_update_proxy` (`@new_name` on
+  rename), then `sp_grant_proxy_to_subsystem` / `sp_revoke_proxy_from_subsystem` and
+  `sp_grant_login_to_proxy` / `sp_revoke_login_from_proxy` for what changed, in one transaction.
+  `sp_update_proxy` cannot clear a description, so emptying one is refused with a message. A Linux
+  engine without Active Directory rejects every proxy credential (error 14529, "not a valid Windows
+  user"); TSDM shows the server error and nothing is saved. Proxies list A–Z with an original proxy
+  icon (disabled badge when disabled); the item menu is New Proxy... · Script Proxy as ▸ · Rename ·
+  Delete · Refresh · Properties, with Script, Rename and Delete disabled until their items land.
 
 ### Job Activity Monitor
 Document tab `Job Activity Monitor - <server>` with a grid (documented columns): Name, Enabled

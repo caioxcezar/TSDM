@@ -30,6 +30,13 @@ public sealed partial class ObjectExplorerSession
         FROM msdb.dbo.sysoperators;
         """;
 
+    /// <summary>Proxies folder (P2-013 §9).</summary>
+    internal const string AgentProxiesSql = """
+        SELECT name,
+               enabled
+        FROM msdb.dbo.sysproxies;
+        """;
+
     internal const string UpdateAgentAlertProcedure = "msdb.dbo.sp_update_alert";
     internal const string StartAgentJobProcedure = "msdb.dbo.sp_start_job";
     internal const string StopAgentJobProcedure = "msdb.dbo.sp_stop_job";
@@ -61,6 +68,18 @@ public sealed partial class ObjectExplorerSession
     private static AgentOperatorCatalogEntry ReadAgentOperatorEntry(SqlDataReader reader) => new(
         Name: ReadString(reader, 0),
         IsEnabled: !reader.IsDBNull(1) && Convert.ToInt32(reader.GetValue(1), CultureInfo.InvariantCulture) == 1);
+
+    private static AgentProxyCatalogEntry ReadAgentProxyEntry(SqlDataReader reader) => new(
+        Name: ReadString(reader, 0),
+        IsEnabled: !reader.IsDBNull(1) && Convert.ToInt32(reader.GetValue(1), CultureInfo.InvariantCulture) == 1);
+
+    public async Task<TaskDialogSession<IAgentProxySession>> OpenAgentProxySessionAsync(
+        CancellationToken cancellationToken = default)
+    {
+        // Proxies are changed by sysadmin only (sp_add_proxy, sp_update_proxy, the grant procedures).
+        var raw = await OpenTaskSessionAsync(SqlAgentAlertSession.CanAlterAsync, cancellationToken).ConfigureAwait(false);
+        return new TaskDialogSession<IAgentProxySession>(new SqlAgentProxySession(raw.Connection), raw.Facts, raw.CanAlter);
+    }
 
     public async Task<TaskDialogSession<IAgentOperatorSession>> OpenAgentOperatorSessionAsync(
         CancellationToken cancellationToken = default)

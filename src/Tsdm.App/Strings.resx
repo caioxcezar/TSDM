@@ -14858,4 +14858,108 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>E-mail and pager names can be at most 100 characters.</value>
     <comment>P2-013 Operator validation.</comment>
   </data>
+  <data name="ObjectExplorerScriptProxyAs" xml:space="preserve">
+    <value>Script Proxy as</value>
+    <comment>P2-013 Proxy context menu submenu.</comment>
+  </data>
+  <data name="AgentProxyNewTitle" xml:space="preserve">
+    <value>New Proxy Account</value>
+    <comment>P2-013 Proxy dialog title for a new proxy.</comment>
+  </data>
+  <data name="AgentProxyPropertiesTitle" xml:space="preserve">
+    <value>Proxy Account Properties - {0}</value>
+    <comment>P2-013 Proxy dialog title; {0} is the proxy name.</comment>
+  </data>
+  <data name="AgentProxyPageGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>P2-013 Proxy dialog page.</comment>
+  </data>
+  <data name="AgentProxyPagePrincipals" xml:space="preserve">
+    <value>Principals</value>
+    <comment>P2-013 Proxy dialog page.</comment>
+  </data>
+  <data name="AgentProxyPageReferences" xml:space="preserve">
+    <value>References</value>
+    <comment>P2-013 Proxy dialog page.</comment>
+  </data>
+  <data name="AgentProxyNameLabel" xml:space="preserve">
+    <value>Proxy name:</value>
+    <comment>P2-013 Proxy General page label.</comment>
+  </data>
+  <data name="AgentProxyCredentialLabel" xml:space="preserve">
+    <value>Credential name:</value>
+    <comment>P2-013 Proxy General page label.</comment>
+  </data>
+  <data name="AgentProxyDescriptionLabel" xml:space="preserve">
+    <value>Description:</value>
+    <comment>P2-013 Proxy General page label.</comment>
+  </data>
+  <data name="AgentProxyActiveSubsystems" xml:space="preserve">
+    <value>Active to the following subsystems</value>
+    <comment>P2-013 Proxy General page section.</comment>
+  </data>
+  <data name="AgentProxySubsystemCmdExec" xml:space="preserve">
+    <value>Operating system (CmdExec)</value>
+    <comment>P2-013 Proxy subsystem check box.</comment>
+  </data>
+  <data name="AgentProxyLogins" xml:space="preserve">
+    <value>SQL Server logins</value>
+    <comment>P2-013 Proxy Principals page section.</comment>
+  </data>
+  <data name="AgentProxyServerRoles" xml:space="preserve">
+    <value>Server roles</value>
+    <comment>P2-013 Proxy Principals page section.</comment>
+  </data>
+  <data name="AgentProxyMsdbRoles" xml:space="preserve">
+    <value>msdb roles</value>
+    <comment>P2-013 Proxy Principals page section.</comment>
+  </data>
+  <data name="AgentProxyNoPrincipals" xml:space="preserve">
+    <value>None available.</value>
+    <comment>P2-013 Proxy principal list placeholder.</comment>
+  </data>
+  <data name="AgentProxySysadminNote" xml:space="preserve">
+    <value>Members of sysadmin can always use every proxy, so they are not listed.</value>
+    <comment>P2-013 Proxy Principals page note.</comment>
+  </data>
+  <data name="AgentProxyReferencesLabel" xml:space="preserve">
+    <value>Job steps that run as this proxy:</value>
+    <comment>P2-013 Proxy References page label.</comment>
+  </data>
+  <data name="AgentProxyJobColumn" xml:space="preserve">
+    <value>Job</value>
+    <comment>P2-013 Proxy References column.</comment>
+  </data>
+  <data name="AgentProxyStepColumn" xml:space="preserve">
+    <value>Step</value>
+    <comment>P2-013 Proxy References column.</comment>
+  </data>
+  <data name="AgentProxyNoReferences" xml:space="preserve">
+    <value>No job steps use this proxy.</value>
+    <comment>P2-013 Proxy References placeholder.</comment>
+  </data>
+  <data name="AgentProxyNotFound" xml:space="preserve">
+    <value>The proxy '{0}' no longer exists.</value>
+    <comment>P2-013 Proxy dialog load error; {0} is the proxy name.</comment>
+  </data>
+  <data name="AgentProxyNameRequired" xml:space="preserve">
+    <value>Enter a name for the proxy.</value>
+    <comment>P2-013 Proxy validation.</comment>
+  </data>
+  <data name="AgentProxyNameTooLong" xml:space="preserve">
+    <value>The proxy name can be at most 128 characters.</value>
+    <comment>P2-013 Proxy validation.</comment>
+  </data>
+  <data name="AgentProxyCredentialRequired" xml:space="preserve">
+    <value>Choose the credential the proxy uses.</value>
+    <comment>P2-013 Proxy validation.</comment>
+  </data>
+  <data name="AgentProxyDescriptionTooLong" xml:space="preserve">
+    <value>The description can be at most 512 characters.</value>
+    <comment>P2-013 Proxy validation.</comment>
+  </data>
+  <data name="AgentProxyDescriptionCannotBeCleared" xml:space="preserve">
+    <value>SQL Server Agent cannot clear a proxy description. Enter a new description instead.</value>
+    <comment>P2-013 Proxy validation.</comment>
+  </data>
 </root>
