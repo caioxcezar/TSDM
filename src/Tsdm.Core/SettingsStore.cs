@@ -25,6 +25,10 @@ public sealed class SettingsStore
     public static readonly Setting<bool> FlatFileImportSkipIntroduction =
         new("importFlatFile.skipIntroduction", false);
 
+    /// <summary>P2-010 Welcome to the Import and Export Wizard "Do not show this starting page again" (default off).</summary>
+    public static readonly Setting<bool> ImportExportSkipWelcome =
+        new("importExport.skipWelcome", false);
+
     /// <summary>DLG-009 Generate Scripts Introduction "Do not show this page again" (default off).</summary>
     public static readonly Setting<bool> GenerateScriptsSkipIntroduction =
         new("generateScripts.skipIntroduction", false);

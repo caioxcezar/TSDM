@@ -160,8 +160,8 @@ public class ObjectExplorerContextMenuTests
             FindByName(onlineTasks.Children!, "ObjectExplorerRestore").Children!.Select(c => c.DefaultLabel).ToArray());
         Assert.True(FindByName(onlineTasks.Children!, "ObjectExplorerGenerateScripts").IsEnabled);
         Assert.True(FindByName(onlineTasks.Children!, "ObjectExplorerImportFlatFile").IsEnabled);
-        Assert.False(FindByName(onlineTasks.Children!, "ObjectExplorerImportData").IsEnabled);
-        Assert.False(FindByName(onlineTasks.Children!, "ObjectExplorerExportData").IsEnabled);
+        Assert.True(FindByName(onlineTasks.Children!, "ObjectExplorerImportData").IsEnabled);
+        Assert.True(FindByName(onlineTasks.Children!, "ObjectExplorerExportData").IsEnabled);
 
         var offlineDb = CreateNode(databases, ObjectExplorerDatabases.CreateDatabaseNode(
             new DatabaseCatalogEntry("Archive", 6, "OFFLINE", false, "MULTI_USER")));
@@ -169,11 +169,15 @@ public class ObjectExplorerContextMenuTests
         Assert.False(FindByName(offlineTasks, "ObjectExplorerTakeOffline").IsEnabled);
         Assert.True(FindByName(offlineTasks, "ObjectExplorerBringOnline").IsEnabled);
         Assert.False(FindByName(offlineTasks, "ObjectExplorerImportFlatFile").IsEnabled);
+        Assert.False(FindByName(offlineTasks, "ObjectExplorerImportData").IsEnabled);
+        Assert.False(FindByName(offlineTasks, "ObjectExplorerExportData").IsEnabled);
 
         var readOnly = CreateNode(databases, ObjectExplorerDatabases.CreateDatabaseNode(
             new DatabaseCatalogEntry("Readonly", 7, "ONLINE", true, "MULTI_USER")));
         var readOnlyTasks = FindByName(ObjectExplorerContextMenuBuilder.Build(readOnly), "ObjectExplorerTasks").Children!;
         Assert.False(FindByName(readOnlyTasks, "ObjectExplorerImportFlatFile").IsEnabled);
+        Assert.False(FindByName(readOnlyTasks, "ObjectExplorerImportData").IsEnabled);
+        Assert.True(FindByName(readOnlyTasks, "ObjectExplorerExportData").IsEnabled);
     }
 
     [Fact]

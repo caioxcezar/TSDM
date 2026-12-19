@@ -122,6 +122,9 @@ public sealed partial class MainWindow : Window
     /// <summary>Optional file picker override for Database ▸ Tasks ▸ Import Flat File tests.</summary>
     internal Func<FilePickerOpenOptions, Task<IReadOnlyList<IStorageFile>>>? PickFlatFile { get; set; }
 
+    /// <summary>Optional database list override for the Import and Export Wizard's SQL Server provider in tests.</summary>
+    internal ImportExportDatabaseLister? ListImportExportDatabases { get; set; }
+
     /// <summary>Optional save file picker override for document Save/Save As commands in tests.</summary>
     internal Func<FilePickerSaveOptions, Task<IStorageFile?>>? PickSaveFile { get; set; }
 
@@ -396,6 +399,10 @@ public sealed partial class MainWindow : Window
         Commands.Global.Register("TakeDatabaseOffline", () => _ = TakeSelectedDatabaseOfflineAsync(), CanTakeSelectedDatabaseOffline);
         Commands.Global.Register("BringDatabaseOnline", () => _ = BringSelectedDatabaseOnlineAsync(), CanBringSelectedDatabaseOnline);
         Commands.Global.Register("ImportFlatFile", OpenFlatFileImport, CanOpenFlatFileImport);
+        Commands.Global.Register("ImportData", () => OpenImportExportWizard(ImportExportDirection.Import),
+            () => CanOpenImportExportWizard(ImportExportDirection.Import));
+        Commands.Global.Register("ExportData", () => OpenImportExportWizard(ImportExportDirection.Export),
+            () => CanOpenImportExportWizard(ImportExportDirection.Export));
         Commands.Global.Register("GenerateScripts", OpenGenerateScriptsWizard, CanGenerateScripts);
         Commands.Global.Register("BackUpDatabase", () => OpenBackupDatabaseDialog(), CanOpenBackupDatabase);
         Commands.Global.Register("NodeProperties", OpenNodePropertiesDialog, CanOpenNodeProperties);
@@ -4184,6 +4191,50 @@ public sealed partial class MainWindow : Window
                 await OpenScriptQueryAsync(sql, session);
             };
             dialog.Show(this);
+        }
+
+        bool CanOpenImportExportWizard(ImportExportDirection direction) =>
+            (direction == ImportExportDirection.Import
+                ? ImportExportWizard.CanImport(Explorer.SelectedNode)
+                : ImportExportWizard.CanExport(Explorer.SelectedNode)) &&
+            Explorer.SelectedNode?.ServerRoot.Connection is not null;
+
+        void OpenImportExportWizard(ImportExportDirection direction)
+        {
+            if (Explorer.SelectedNode is not { } node || !CanOpenImportExportWizard(direction) ||
+                node.ServerRoot.Connection is not { } connection ||
+                ObjectExplorerDatabaseAvailability.ResolveDatabaseName(node) is not { } database)
+                return;
+
+            var server = !string.IsNullOrWhiteSpace(connection.Profile.Server)
+                ? connection.Profile.Server
+                : connection.Facts.Server;
+            var origin = new ImportExportOrigin(direction, connection.Profile, server, database);
+            var wizard = ImportExportDataWizard.Create(language, optionsSettings, origin,
+                ListImportExportDatabases ?? ((options, password, token) =>
+                    ListImportExportDatabasesAsync(connection, options, password, token)),
+                PickFlatFile, PickSaveFile);
+            wizard.RequestedThemeVariant = RequestedThemeVariant;
+            _ = wizard.ShowDialog(this);
+        }
+
+        Task<IReadOnlyList<string>> ListImportExportDatabasesAsync(IObjectExplorerConnection connection,
+            ImportExportServerOptions options, string password, CancellationToken token)
+        {
+            // P2-010 §4: the preselected server reuses the Object Explorer session's credentials.
+            if (connection is IServerSession session && options.MatchesProfile(connection.Profile) && password.Length == 0)
+                return SqlConnections.BrowseDatabasesAsync(session.OpenScriptingConnectionAsync, token);
+
+            var origin = connection.Profile;
+            var profile = new ConnectionProfile(options.Server, options.Login)
+            {
+                Authentication = options.Authentication,
+                Encryption = origin.Encryption,
+                TrustServerCertificate = origin.TrustServerCertificate,
+                NetworkProtocol = origin.NetworkProtocol,
+                ConnectionTimeoutSeconds = origin.ConnectionTimeoutSeconds
+            };
+            return SqlConnections.BrowseDatabasesAsync(Opener(profile, password, _ => Task.CompletedTask), token);
         }
 
         bool CanGenerateScripts() =>

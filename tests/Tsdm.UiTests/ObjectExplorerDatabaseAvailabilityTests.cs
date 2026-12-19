@@ -83,8 +83,8 @@ public partial class ObjectExplorerDatabaseAvailabilityTests
             Assert.True(generateScripts.IsEnabled);
             Assert.True(generateScripts.Command!.CanExecute(null));
             Assert.True(importFlatFile.IsEnabled);
-            Assert.False(importData.IsEnabled);
-            Assert.False(exportData.IsEnabled);
+            Assert.True(importData.IsEnabled);
+            Assert.True(exportData.IsEnabled);
 
             explorerView.NodeContextMenu.Hide();
 
