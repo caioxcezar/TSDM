@@ -59,6 +59,7 @@ internal sealed partial class SqlEditor : TextEditor
     private static readonly ConditionalWeakTable<TextDocument, StrongBox<bool>> IndentationChoices = new();
     private int? _engineMajorVersion;
     private string _batchSeparator = BatchSplitter.DefaultSeparator;
+    private bool _sqlCmdMode;
 
     protected override Type StyleKeyOverride => typeof(TextEditor);
 
@@ -266,6 +267,19 @@ internal sealed partial class SqlEditor : TextEditor
                 return;
             _engineMajorVersion = value;
             _colorizer.UpdateVocabulary(SqlVocabulary.ForEngineVersion(value), _batchSeparator);
+        }
+    }
+
+    /// <summary>Shades SQLCMD command lines when on (P2-008 §4). The owning query editor sets it.</summary>
+    internal bool SqlCmdMode
+    {
+        get => _sqlCmdMode;
+        set
+        {
+            if (_sqlCmdMode == value)
+                return;
+            _sqlCmdMode = value;
+            _colorizer.UpdateSqlCmdMode(value);
         }
     }
 

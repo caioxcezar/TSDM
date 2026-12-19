@@ -13061,4 +13061,16 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>Data row {0:N0} could not be loaded. Values: {1}. Check the column types and constraints, or allow nulls in Modify Columns.</value>
     <comment>Import error. {0} is the one-based data record number excluding the header and {1} is a preview of the row values.</comment>
   </data>
+  <data name="SqlCmdVariableNotDefinedMessage" xml:space="preserve">
+    <value>'{0}' scripting variable not defined.</value>
+    <comment>SQLCMD mode error (P2-008 §7). {0} is the variable name. The batch is not sent.</comment>
+  </data>
+  <data name="SqlCmdCommandNotSupportedMessage" xml:space="preserve">
+    <value>Command is not supported.</value>
+    <comment>SQLCMD mode warning for a skipped command (P2-008 §7).</comment>
+  </data>
+  <data name="SqlCmdSyntaxErrorMessage" xml:space="preserve">
+    <value>Incorrect syntax was encountered while parsing {0}.</value>
+    <comment>SQLCMD mode error (P2-008 §7 †). {0} is the command, for example :setvar.</comment>
+  </data>
 </root>
