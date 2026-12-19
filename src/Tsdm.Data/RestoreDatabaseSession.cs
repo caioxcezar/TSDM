@@ -36,6 +36,28 @@ public sealed class SqlRestoreDatabaseSession(SqlConnection connection) : IResto
             : SqlNewDatabaseSession.NormalizeDirectory(path);
     }
 
+    internal const string DefaultFileFoldersSql = """
+        SELECT CONVERT(nvarchar(512), SERVERPROPERTY('InstanceDefaultDataPath')),
+               CONVERT(nvarchar(512), SERVERPROPERTY('InstanceDefaultLogPath'));
+        """;
+
+    public async Task<(string DataFolder, string LogFolder)> LoadDefaultFileFoldersAsync(CancellationToken cancellationToken = default)
+    {
+        await using var command = _connection.CreateCommand();
+        command.CommandText = DefaultFileFoldersSql;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        string? data = null;
+        string? log = null;
+        if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            data = reader.IsDBNull(0) ? null : reader.GetString(0);
+            log = reader.IsDBNull(1) ? null : reader.GetString(1);
+        }
+
+        var dataFolder = string.IsNullOrWhiteSpace(data) ? NewDatabaseDefaults.FallbackPath : SqlNewDatabaseSession.NormalizeDirectory(data);
+        return (dataFolder, string.IsNullOrWhiteSpace(log) ? dataFolder : SqlNewDatabaseSession.NormalizeDirectory(log));
+    }
+
     public Task<IReadOnlyList<ServerFileSystemEntry>?> ListDirectoryAsync(string path, CancellationToken cancellationToken = default) =>
         SqlServerDirectory.ListAsync(_connection, path, cancellationToken);
 
