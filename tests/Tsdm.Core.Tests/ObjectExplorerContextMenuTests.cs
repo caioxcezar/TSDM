@@ -153,7 +153,7 @@ public class ObjectExplorerContextMenuTests
         Assert.False(FindByName(onlineTasks.Children!, "ObjectExplorerBringOnline").IsEnabled);
         Assert.False(FindByName(onlineTasks.Children!, "ObjectExplorerShrink").IsEnabled);
         Assert.Equal(["Database", "Files"], FindByName(onlineTasks.Children!, "ObjectExplorerShrink").Children!.Select(c => c.DefaultLabel).ToArray());
-        Assert.False(FindByName(onlineTasks.Children!, "ObjectExplorerBackUp").IsEnabled);
+        Assert.True(FindByName(onlineTasks.Children!, "ObjectExplorerBackUp").IsEnabled);
         Assert.True(FindByName(onlineTasks.Children!, "ObjectExplorerRestore").IsEnabled);
         Assert.True(FindByName(FindByName(onlineTasks.Children!, "ObjectExplorerRestore").Children!, "ObjectExplorerRestoreDatabaseSubitem").IsEnabled);
         Assert.Equal(["Database...", "Files and Filegroups...", "Transaction Log..."],
