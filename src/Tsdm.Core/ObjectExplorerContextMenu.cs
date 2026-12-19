@@ -76,7 +76,7 @@ public sealed record ObjectExplorerContextMenuItem(
 /// (OE-004 §5, §6, §7; C-SERVER … C-DATABASE-TASKS, C-TABLES … C-STATISTIC, C-VIEWS, C-VIEW).
 /// Rows whose command is not registered yet (for example DLG-008 designer items or O-20 index and
 /// trigger actions) stay in the menu and render disabled through the command's availability.</summary>
-public static class ObjectExplorerContextMenuBuilder
+public static partial class ObjectExplorerContextMenuBuilder
 {
     /// <summary>Command name used by Object Explorer New Query items so they always target the
     /// selected Object Explorer server and database.</summary>
@@ -124,6 +124,13 @@ public static class ObjectExplorerContextMenuBuilder
         LabelKey: "ObjectExplorerViewLog",
         DefaultLabel: "View Log",
         CommandName: "ViewErrorLog");
+
+    private static readonly ObjectExplorerDefaultAction LaunchSessionDefaultAction = new(
+        ObjectExplorerDefaultActionKind.LaunchSession,
+        Name: "XEventLaunchSession",
+        LabelKey: "XEventLaunchSession",
+        DefaultLabel: "Launch Session",
+        CommandName: XEventProfiler.LaunchSessionCommandName);
 
     /// <summary>Returns true when <paramref name="node"/> represents a system database (master, model, msdb, tempdb).</summary>
     public static bool IsSystemDatabase(ObjectExplorerNode node)
@@ -190,8 +197,10 @@ public static class ObjectExplorerContextMenuBuilder
                 or ObjectExplorerNodeKind.DisabledUser
                 or ObjectExplorerNodeKind.Role
                 or ObjectExplorerNodeKind.ApplicationRole
-                or ObjectExplorerNodeKind.Schema
-                or ObjectExplorerNodeKind.AgentJob => PropertiesDefaultAction,
+                or ObjectExplorerNodeKind.Schema => PropertiesDefaultAction,
+
+            ObjectExplorerNodeKind.AgentJob
+                or ObjectExplorerNodeKind.DisabledAgentJob => AgentJobPropertiesDefaultAction,
 
             ObjectExplorerNodeKind.PrimaryKey
                 or ObjectExplorerNodeKind.UniqueKey
@@ -202,6 +211,10 @@ public static class ObjectExplorerContextMenuBuilder
                 when node.Parent?.FolderKind != ObjectExplorerFolderKind.ServerTriggers => ModifyDefaultAction,
 
             ObjectExplorerNodeKind.ErrorLog => ViewLogDefaultAction,
+
+            _ when XEventProfiler.IsProfilerSession(node) => LaunchSessionDefaultAction,
+            ObjectExplorerNodeKind.Agent when node.FolderKind == ObjectExplorerFolderKind.JobActivityMonitor =>
+                ViewJobActivityDefaultAction,
 
             _ => null
         };
@@ -279,6 +292,12 @@ public static class ObjectExplorerContextMenuBuilder
 
             // Group by schema subfolder (OE-002 §7.5 †): Refresh reloads the grouped folder.
             ObjectExplorerFolderKind.SchemaGroup => BuildRefreshOnlyMenu(),
+
+            // XEvent Profiler folder (C-XEVENT): Refresh; Reports is dropped (OE-004 §6.11).
+            ObjectExplorerFolderKind.XEventProfiler => BuildRefreshOnlyMenu(),
+
+            // SQL Server Agent subtree (P2-013 §6)
+            _ when IsAgentNode(node) => BuildAgentMenu(node),
 
             _ => BuildNodeByKindMenu(node)
         };
@@ -1274,6 +1293,8 @@ public static class ObjectExplorerContextMenuBuilder
             or ObjectExplorerNodeKind.ColumnStoreIndex
             or ObjectExplorerNodeKind.DisabledIndex => BuildIndexMenu(node),
         ObjectExplorerNodeKind.Statistics => BuildStatisticMenu(node),
+        _ when XEventProfiler.IsProfilerSession(node) => XEventProfiler.BuildProfilerSessionMenu(node),
+        _ when XEventProfiler.IsManagementSession(node) => [.. XEventProfiler.BuildManagementSessionItems(node), .. BuildGenericMenu(node)],
         _ => BuildGenericMenu(node)
     };
 

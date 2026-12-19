@@ -24,7 +24,7 @@ using Tsdm.Scripting;
 
 namespace Tsdm.App;
 
-public sealed class MainWindow : Window
+public sealed partial class MainWindow : Window
 {
     [DllImport("libc", EntryPoint = "geteuid")]
     private static extern uint GetEffectiveUserId();
@@ -124,6 +124,9 @@ public sealed class MainWindow : Window
 
     /// <summary>Solution and project commands (P2-005).</summary>
     internal SolutionCommands? Solutions { get; private set; }
+
+    /// <summary>Template Browser actions (P2-003); null until the shell is built.</summary>
+    internal TemplateBrowserCommands? Templates { get; private set; }
 
     /// <summary>Opens a project file, connecting a query with the given profile (P2-005 §7.3).</summary>
     internal Func<string, ConnectionProfile?, Task>? OpenProjectFile { get; private set; }
@@ -374,6 +377,7 @@ public sealed class MainWindow : Window
         RegisterMaintenance("DisableIndex", "ObjectExplorerDisable", ObjectExplorerMaintenanceAction.DisableIndex);
         RegisterMaintenance("EnableTrigger", "ObjectExplorerEnable", ObjectExplorerMaintenanceAction.EnableTrigger);
         RegisterMaintenance("DisableTrigger", "ObjectExplorerDisable", ObjectExplorerMaintenanceAction.DisableTrigger);
+        RegisterAgentJobCommands(language);
         Explorer.PropertyChanged += ExplorerStateChanged;
         Commands.Global.Register("ClearEntraCache", ClearEntraCache);
         Commands.Global.Register("Exit", () => _ = RequestCloseAsync());
@@ -776,6 +780,9 @@ public sealed class MainWindow : Window
                 async () => await OpenExistingTableDesignerAsync(document => document.OpenRelationshipsAsync(addNew: true)),
                 CanOpenExistingTableDesigner);
             Commands.Global.Register("ViewErrorLog", () => _ = ViewSelectedErrorLogAsync(), CanViewSelectedErrorLog);
+            // P2-014: XEvent Profiler Launch / Start / Stop Session and the live viewer tabs.
+            _ = new XEventProfilerCommands(this, language, Explorer, Commands, factory, () => layout,
+                () => GetTargetDocumentDock() != null, InsertNewDocument, ActivateDocumentWindow);
             Commands.Global.RegisterParameterized(ObjectExplorerContextMenuBuilder.OpenStandardReportCommandName,
                 parameter => _ = OpenStandardReportAsync(parameter as string),
                 parameter => FindStandardReportTarget(parameter as string) != null);
@@ -1903,7 +1910,7 @@ public sealed class MainWindow : Window
             Commands.Refresh();
         }
 
-        async Task OpenNewQueryAsync()
+        async Task OpenNewQueryAsync(string? initialText = null)
         {
             if (documents == null)
                 return;
@@ -1919,10 +1926,10 @@ public sealed class MainWindow : Window
             if (source == null && explorerServer == null && ServerConnection == null)
             {
                 if (OpenDisconnectedNewQuery)
-                    OpenQuery(null);
+                    OpenQuery(null, initialText: initialText);
                 // SH-003 §7 Behavior 5: canceling DLG-001 opens no editor.
                 else if (await ConnectQuery() is { } connected)
-                    OpenQuery(connected);
+                    OpenQuery(connected, initialText: initialText);
                 return;
             }
 
@@ -1949,7 +1956,7 @@ public sealed class MainWindow : Window
                     OperationErrors.Capture(error)).ShowDialog(this);
                 return;
             }
-            OpenQuery(session);
+            OpenQuery(session, initialText: initialText);
         }
 
         _openScriptQuery = async (sql, session) =>
@@ -5024,6 +5031,10 @@ public sealed class MainWindow : Window
 
         OpenProjectFile = (path, profile) => OpenFilePathAsync(path, OpenConnectionMode.Disconnected,
             profile == null ? null : () => ConnectAssociatedAsync(profile));
+        // P2-003 §7.1–§7.2: Open copies a template into a new query editor; Edit opens the template file.
+        Templates = new TemplateBrowserCommands(this, factory, () => layout, language,
+            text => OpenNewQueryAsync(text), path => OpenFilePathAsync(path, OpenConnectionMode.Disconnected, null));
+        Templates.Register(Commands.Global);
         DefineConnection = async () =>
         {
             if (await ConnectQuery() is not { } session)

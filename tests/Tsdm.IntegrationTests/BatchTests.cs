@@ -226,8 +226,8 @@ public class BatchTests
             """, events.Add, TestContext.Current.CancellationToken);
         Assert.InRange(timer.Elapsed, TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(9));
         Assert.Equal(new BatchResult(BatchOutcome.TimedOut, true), result);
-        Assert.Contains(events.OfType<Diagnostic>(), item => item.Number == -2
-            && item.Text.Contains("Execution Timeout Expired", StringComparison.OrdinalIgnoreCase));
+        // -2 is SqlClient's timeout number; its message text follows the client's UI culture.
+        Assert.Contains(events.OfType<Diagnostic>(), item => item.Number == -2 && !string.IsNullOrWhiteSpace(item.Text));
         Assert.Equal(new BatchEnd(false), events[^1]);
         Assert.Equal(sessionId, connection.ClientConnectionId);
         await VerifyNextBatch(connection);
