@@ -314,6 +314,48 @@ public static class FlatFileSourceReader
         return columns.Select(column => column.ToImportExportColumn()).ToArray();
     }
 
+    /// <summary>Streams every data row from the flat file without the preview size limit, applying
+    /// <see cref="FlatFileSourceOptions.HeaderRowsToSkip"/> and <see cref="FlatFileSourceOptions.ColumnNamesInFirstRow"/>
+    /// (P2-010 §7 rule 5).</summary>
+    public static IEnumerable<string?[]> StreamRows(FlatFileSourceOptions options,
+        IReadOnlyList<FlatFileSourceColumn>? columns = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var resolvedColumns = columns is { Count: > 0 }
+            ? columns
+            : options.ConfiguredColumns.Count > 0
+                ? options.ConfiguredColumns
+                : DetectColumns(options, cancellationToken);
+        if (resolvedColumns.Count == 0)
+            yield break;
+
+        using var reader = OpenReader(options.Path, options.Unicode, options.CodePage);
+        var text = reader.ReadToEnd();
+        cancellationToken.ThrowIfCancellationRequested();
+        var pos = SkipHeaderRows(text, options.HeaderRowDelimiter, Math.Max(0, options.HeaderRowsToSkip));
+        if (pos >= text.Length)
+            yield break;
+
+        var rowDelim = FlatFileDelimiters.Value(options.RowDelimiter);
+        var colDelim = FlatFileDelimiters.Value(options.ColumnDelimiter);
+        var qualifier = options.TextQualifier ?? string.Empty;
+
+        if (options.ColumnNamesInFirstRow)
+            SkipOneDataRecord(text, ref pos, options.Format, resolvedColumns, colDelim, rowDelim, qualifier);
+
+        while (pos < text.Length)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var startPos = pos;
+            var values = ReadOneDataRecord(text, ref pos, options.Format, resolvedColumns, colDelim, rowDelim, qualifier);
+            if (values is null)
+                yield break;
+            yield return values;
+            if (pos == startPos)
+                yield break;
+        }
+    }
+
     private static FlatFileSourceColumn ApplyInferredType(FlatFileSourceColumn column, string inferred, bool unicode,
         int maxObservedLength)
     {
