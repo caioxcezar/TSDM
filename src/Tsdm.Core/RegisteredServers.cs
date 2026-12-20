@@ -225,6 +225,89 @@ public sealed class RegisteredServerStore
         });
     }
 
+    /// <summary>Imports an export file into <paramref name="target"/> (P2-004 §7.6). A group whose name is
+    /// already used among the target's groups is merged into that group; a server whose name is already used
+    /// asks <paramref name="overwrite"/> (with the group that holds it), which replaces it (keeping its id) or
+    /// skips it. One write at the end.</summary>
+    public RegisteredServerImportResult Import(RegisteredServerGroup target, RegisteredServerExportFile file,
+        Func<RegisteredServerGroup, string, bool> overwrite)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(overwrite);
+        var destination = Require(target);
+        int groupsAdded = 0, serversAdded = 0, replaced = 0, skipped = 0;
+        Commit(() => Merge(destination, file.Groups, file.Servers));
+        return new RegisteredServerImportResult(groupsAdded, serversAdded, replaced, skipped);
+
+        void Merge(RegisteredServerGroup into, IEnumerable<RegisteredServerGroup> groups, IEnumerable<RegisteredServer> servers)
+        {
+            foreach (var server in servers.Where(server => server is not null && !string.IsNullOrWhiteSpace(server.Name) &&
+                server.Profile is not null && !string.IsNullOrWhiteSpace(server.Profile.Server)))
+            {
+                var name = Clip(server.Name);
+                var profile = ConnectionHistory.StripSecrets(server.Profile);
+                if (into.Servers.FirstOrDefault(other => SameName(other.Name, name)) is { } existing)
+                {
+                    if (overwrite(into, name))
+                    {
+                        existing.Description = server.Description?.Trim() ?? "";
+                        existing.Profile = profile;
+                        replaced++;
+                    }
+                    else
+                    {
+                        skipped++;
+                    }
+                    continue;
+                }
+                into.Servers.Add(new RegisteredServer { Name = name, Description = server.Description?.Trim() ?? "", Profile = profile });
+                serversAdded++;
+            }
+            foreach (var group in groups.Where(group => group is not null && !string.IsNullOrWhiteSpace(group.Name)))
+            {
+                var name = Clip(group.Name);
+                var child = into.Groups.FirstOrDefault(other => SameName(other.Name, name));
+                if (child is null)
+                {
+                    child = new RegisteredServerGroup { Name = name, Description = group.Description?.Trim() ?? "" };
+                    into.Groups.Add(child);
+                    groupsAdded++;
+                }
+                Merge(child, group.Groups ?? [], group.Servers ?? []);
+            }
+        }
+
+        static string Clip(string name)
+        {
+            var trimmed = name.Trim();
+            return trimmed.Length > MaximumNameLength ? trimmed[..MaximumNameLength] : trimmed;
+        }
+    }
+
+    /// <summary>The existing servers an import into <paramref name="target"/> would overwrite, with the group
+    /// that holds each, in import order; lets the caller ask before <see cref="Import"/> (P2-004 §7.6).</summary>
+    public IReadOnlyList<(RegisteredServerGroup Group, RegisteredServer Server)> FindImportConflicts(
+        RegisteredServerGroup target, RegisteredServerExportFile file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        var conflicts = new List<(RegisteredServerGroup, RegisteredServer)>();
+        Visit(Require(target), file.Groups, file.Servers);
+        return conflicts;
+
+        void Visit(RegisteredServerGroup? into, IEnumerable<RegisteredServerGroup> groups, IEnumerable<RegisteredServer> servers)
+        {
+            if (into is null)
+                return;
+            foreach (var server in servers.Where(server => server is not null && !string.IsNullOrWhiteSpace(server.Name)))
+            {
+                if (into.Servers.FirstOrDefault(other => SameName(other.Name, server.Name)) is { } existing)
+                    conflicts.Add((into, existing));
+            }
+            foreach (var group in groups.Where(group => group is not null && !string.IsNullOrWhiteSpace(group.Name)))
+                Visit(into.Groups.FirstOrDefault(other => SameName(other.Name, group.Name)), group.Groups ?? [], group.Servers ?? []);
+        }
+    }
+
     /// <summary>True when <paramref name="name"/> is free among the servers of <paramref name="parent"/>.</summary>
     public static bool IsServerNameAvailable(RegisteredServerGroup parent, string name, Guid? except = null) =>
         !parent.Servers.Any(server => server.Id != except && SameName(server.Name, name.Trim()));

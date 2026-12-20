@@ -33,7 +33,8 @@ public class ObjectExplorerContextMenuTests
         Assert.All(items, item => Assert.False(item.IsDefault));
         Assert.True(FindByName(items, "ObjectExplorerConnect").IsEnabled);
         Assert.True(FindByName(items, "ObjectExplorerDisconnect").IsEnabled);
-        Assert.False(FindByName(items, "ObjectExplorerRegister").IsEnabled);
+        Assert.True(FindByName(items, "ObjectExplorerRegister").IsEnabled);
+        Assert.Equal("RegisterServer", FindByName(items, "ObjectExplorerRegister").CommandName);
         Assert.True(FindByName(items, "ObjectExplorerNewQuery").IsEnabled);
         Assert.Equal(ObjectExplorerContextMenuBuilder.NewQueryCommandName, FindByName(items, "ObjectExplorerNewQuery").CommandName);
         Assert.True(FindByName(items, "ObjectExplorerActivityMonitor").IsEnabled);

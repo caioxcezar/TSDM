@@ -15051,4 +15051,44 @@ Run !! commands in this editor?</value>
     <value>Skip</value>
     <comment>!! confirmation: skip the commands for this run.</comment>
   </data>
+  <data name="RegisteredServerExportTitle" xml:space="preserve">
+    <value>Export Registered Servers</value>
+    <comment>Export dialog title (P2-004 §7.5).</comment>
+  </data>
+  <data name="RegisteredServerExportSource" xml:space="preserve">
+    <value>Server group or server to export:</value>
+    <comment>Export dialog tree label (P2-004 §7.5).</comment>
+  </data>
+  <data name="RegisteredServerExportFile" xml:space="preserve">
+    <value>Export file:</value>
+    <comment>Export dialog file label (P2-004 §7.5).</comment>
+  </data>
+  <data name="RegisteredServerExportExcludeUserNames" xml:space="preserve">
+    <value>Do not include user names and passwords in the export file</value>
+    <comment>Export dialog check box (P2-004 §7.5). Passwords are never exported.</comment>
+  </data>
+  <data name="RegisteredServerExportFileType" xml:space="preserve">
+    <value>Registered servers (*.json)</value>
+    <comment>Export and import file type (P2-004 §7.5) †.</comment>
+  </data>
+  <data name="RegisteredServerImportTitle" xml:space="preserve">
+    <value>Import Registered Servers</value>
+    <comment>Import dialog title (P2-004 §7.6).</comment>
+  </data>
+  <data name="RegisteredServerImportFile" xml:space="preserve">
+    <value>Import file:</value>
+    <comment>Import dialog file label (P2-004 §7.6).</comment>
+  </data>
+  <data name="RegisteredServerImportTarget" xml:space="preserve">
+    <value>Server group:</value>
+    <comment>Import dialog target group label (P2-004 §7.6).</comment>
+  </data>
+  <data name="RegisteredServerImportOverwrite" xml:space="preserve">
+    <value>A server named '{0}' is already registered in '{1}'. Overwrite it?</value>
+    <comment>Import name conflict (P2-004 §7.6) †. {0} server, {1} group.</comment>
+  </data>
+  <data name="RegisteredServerBrowseName" xml:space="preserve">
+    <value>Browse for the {0}</value>
+    <comment>Accessible name of a [...] button. {0} is the field label in lower case.</comment>
+  </data>
 </root>

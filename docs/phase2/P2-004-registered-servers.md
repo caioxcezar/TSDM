@@ -52,7 +52,8 @@ Parameters. `Test` and `Save` replace `Connect` and `Options` (documented).
   · `Object Explorer` (connects all) † · `Tasks ▸` Move To..., Import..., Export... · `Delete` ·
   `Properties...`.
 - Object Explorer server node ▸ `Register...` opens the registration dialog pre-filled
-  (documented).
+  (documented) with the connected server's settings and its server name as the registered name;
+  the password is never copied and the server is saved under `Local Server Groups` †.
 
 ## 7. Behavior
 1. Double-click a server = New Query †; Enter = Object Explorer.
@@ -60,11 +61,18 @@ Parameters. `Test` and `Save` replace `Connect` and `Options` (documented).
    (QE-007; documented).
 3. Delete asks for confirmation; deleting a group deletes its content.
 4. Move To... shows the group tree to pick a destination; drag and drop also moves.
-5. **Export...**: choose a group or server, a file (`.regsrvr`-style XML; TSDM uses `.json` and
-   can also write the XML layout †), and whether to include user names and passwords
-   (documented check box "Do not include user names and passwords in the export file"; TSDM
-   never exports passwords †).
-6. **Import...**: choose file and target group; name conflicts ask to overwrite.
+5. **Export...**: choose a group or server (the item the menu was opened on is preselected), a
+   file (`.regsrvr`-style XML in the reference; TSDM writes JSON only †, `.json` added when the
+   name has no extension), and whether to include user names and passwords (documented check box
+   "Do not include user names and passwords in the export file", checked by default). TSDM never
+   exports passwords, so the check box only decides the user names †; password-like keys are also
+   removed from Additional Connection Parameters. Exporting `Local Server Groups` exports its
+   content; another group exports itself with its content.
+6. **Import...**: choose file and target group (Import on a server targets the server's group).
+   Groups whose name already exists in the target are merged †; each server name conflict asks
+   whether to overwrite, which replaces the existing registration's settings in place, and "No"
+   skips that server †. Imported items get new ids. A file that is not a TSDM export, or one from a
+   newer format version, is reported and nothing is imported.
 7. **Multi-server query** (could): New Query on a group opens one editor that runs each batch on
    every server in the group and merges results with a leading `Server Name` column; the status
    bar turns pink † and shows the group name (documented feature "execute statements against
