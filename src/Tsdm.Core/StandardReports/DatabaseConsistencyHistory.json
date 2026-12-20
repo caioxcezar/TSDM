@@ -1,0 +1,47 @@
+{
+  "id": "DatabaseConsistencyHistory",
+  "scope": "database",
+  "title": "ReportDatabaseConsistencyHistory",
+  "permission": "ALTER TRACE",
+  "parameters": [
+    "DatabaseName"
+  ],
+  "queries": [
+    {
+      "name": "checks",
+      "sql": "SELECT TOP (100) t.StartTime AS start_time, ISNULL(t.LoginName, N'') AS login_name, ISNULL(t.HostName, N'') AS host_name, ISNULL(t.ApplicationName, N'') AS application_name, ISNULL(LEFT(CAST(t.TextData AS nvarchar(max)), 4000), N'') AS command_text FROM sys.traces AS tr CROSS APPLY sys.fn_trace_gettable(tr.path, DEFAULT) AS t WHERE tr.is_default = 1 AND t.DatabaseName = @DatabaseName AND t.EventClass = 116 ORDER BY t.StartTime DESC;"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "table",
+      "title": "ReportDbccCommands",
+      "query": "checks",
+      "collapsible": false,
+      "fields": [
+        {
+          "label": "ReportStartTime",
+          "column": "start_time",
+          "format": "dateTime"
+        },
+        {
+          "label": "ReportLoginName",
+          "column": "login_name"
+        },
+        {
+          "label": "ReportHostName",
+          "column": "host_name"
+        },
+        {
+          "label": "ReportApplicationName",
+          "column": "application_name"
+        },
+        {
+          "label": "ReportCommandText",
+          "column": "command_text"
+        }
+      ]
+    }
+  ],
+  "requiresDefaultTrace": true
+}

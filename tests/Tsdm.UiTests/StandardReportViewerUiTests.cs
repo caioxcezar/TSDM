@@ -39,7 +39,8 @@ public class StandardReportViewerUiTests
                 var standard = Assert.IsType<MenuItem>(Assert.Single(reports.Items));
                 Assert.Equal("Standard Reports", standard.Header);
                 var entries = standard.Items.OfType<MenuItem>().ToArray();
-                Assert.Equal(StandardReportCatalog.For(scope).Select(report => ((DesktopApp)Application.Current!).Language[report.Title]),
+                Assert.Equal(StandardReportCatalog.For(scope).Where(report => !report.RequiresDefaultTrace)
+                        .Select(report => ((DesktopApp)Application.Current!).Language[report.Title]),
                     entries.Select(entry => entry.Header as string));
                 Assert.All(entries, entry => Assert.True(entry.Command!.CanExecute(entry.CommandParameter)));
                 Assert.DoesNotContain(Flatten(items), item => (item.Header as string ?? string.Empty)
@@ -102,6 +103,55 @@ public class StandardReportViewerUiTests
             var captureDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_DIR");
             if (!string.IsNullOrWhiteSpace(captureDir))
                 Capture(window, captureDir, "P-44");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2016_2_DiskUsageShowsTotalsTwoPieChartsAndTheFilesTable()
+    {
+        ReportContext? ran = null;
+        var window = new MainWindow
+        {
+            RunStandardReport = (_, definition, context, _) =>
+            {
+                ran = context;
+                return Task.FromResult(new ReportData(new DateTime(2026, 11, 15, 14, 2, 11), new Dictionary<string, ReportTable>
+                {
+                    ["summary"] = new(["total_mb", "data_mb", "log_mb"], [[24.00m, 16.00m, 8.00m]]),
+                    ["dataSpace"] = new(["label", "mb"], [["ReportSpaceUsed", 10.25m], ["ReportSpaceUnused", 5.75m]]),
+                    ["logSpace"] = new(["label", "mb"], [["ReportSpaceUsed", 1.50m], ["ReportSpaceUnused", 6.50m]]),
+                    ["files"] = new(["filegroup_name", "logical_name", "physical_name", "type_desc", "reserved_mb", "used_mb"],
+                    [
+                        ["PRIMARY", "Sales", "/var/opt/mssql/data/Sales.mdf", "ROWS", 16.00m, 10.25m],
+                        ["", "Sales_log", "/var/opt/mssql/data/Sales_log.ldf", "LOG", 8.00m, 1.50m]
+                    ])
+                }));
+            }
+        };
+        window.Show();
+        try
+        {
+            var (_, sales) = await ConnectAsync(window, new ReportServerSession());
+            window.Explorer.SelectedNode = sales;
+            window.Commands[ObjectExplorerContextMenuBuilder.OpenStandardReportCommandName].Execute("DiskUsage");
+            Update(window);
+
+            var view = Assert.Single(window.GetVisualDescendants().OfType<ReportDocumentView>());
+            Assert.Equal("Sales", ran?.Database);
+            Assert.Equal(2, view.GetVisualDescendants().OfType<ReportPieChart>().Count());
+            Assert.Equal(2, view.GetVisualDescendants().OfType<Grid>().Single(grid => grid.Name == "ReportTable3").RowDefinitions.Count - 1);
+            var texts = Texts(view).ToArray();
+            Assert.Contains(texts, text => text.Contains("Used", StringComparison.Ordinal));
+            Assert.Contains(texts, text => text.Contains("Unused", StringComparison.Ordinal));
+            Assert.DoesNotContain(texts, text => text.Contains("ReportSpaceUsed", StringComparison.Ordinal));
+
+            var captureDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_DIR");
+            if (!string.IsNullOrWhiteSpace(captureDir))
+                Capture(window, captureDir, "P-45-disk-usage");
         }
         finally
         {

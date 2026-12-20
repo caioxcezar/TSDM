@@ -59,6 +59,22 @@ Performance Dashboard (separate dashboard tool), cursor reports, Dormant Session
 blocked-count/locks-count transaction reports (`could`), Service Broker, log shipping, data
 classification, memory-optimized and transaction-performance reports.
 
+Database report contents †: Disk Usage shows total reserved, data-file and log sizes, a Data
+Files and a Transaction Log Space Usage pie (Used / Unused) and the per-file table; Disk Usage by
+Top Tables lists the top 1,000 user tables by reserved space with records, reserved, data,
+indexes and unused space; Disk Usage by Table lists every table by name with the same columns;
+Disk Usage by Partition lists each index partition with records, reserved, used and compression;
+Backup and Restore Events shows counts and the last 100 backups and restores; All Transactions
+and Top Transactions by Age (oldest 10) list the database's active transactions with session,
+age and log use; All Blocking Transactions lists blocked requests with their blocker and wait;
+Object Execution Statistics lists the top 100 procedures, triggers and functions by total CPU;
+Index Physical Statistics lists fragmentation and page counts (LIMITED scan); User Statistics
+groups the database's user sessions by login with a pie; the two ‡ reports list DBCC commands
+(event 116) and object create, alter and drop events (46, 47, 164) from the default trace.
+Whether the default trace is enabled is read from `sys.configurations` with the server facts.
+A report a login cannot run shows the permission-denied page, including the default-trace
+reports (error 8189); views that fall back to the caller's own rows run without it.
+
 ## 5. Controls
 | Control | Behavior |
 | --- | --- |
@@ -82,7 +98,8 @@ report definition files with a run-time warning) is out of scope.
    message), `parameters` (`ServerName`, `DatabaseName`; passed as `@ServerName` /
    `@DatabaseName`), named `queries` and ordered `blocks`: `heading`, `keyValue` (first row),
    `table` (sortable, optionally `collapsible` / `expanded`) and `pieChart` (`labelColumn`,
-   `valueColumn`). Every text is a ResX key. Field formats: `text`, `integer`, `decimal`,
+   `valueColumn`, optional `labelKeys`: label values that are ResX keys and are shown localized †).
+   `requiresDefaultTrace: true` marks a ‡ report †. Every text is a ResX key. Field formats: `text`, `integer`, `decimal`,
    `megabytes`, `percent`, `dateTime`. The Standard Reports submenu lists the definitions that
    exist, in the order of the table in §4.
 2. Reports run on a dedicated connection in the node's context (server or database); loading

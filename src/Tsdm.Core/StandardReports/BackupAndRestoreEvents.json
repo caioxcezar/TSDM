@@ -1,0 +1,111 @@
+{
+  "id": "BackupAndRestoreEvents",
+  "scope": "database",
+  "title": "ReportBackupAndRestoreEvents",
+  "permission": "SELECT ON msdb.dbo.backupset",
+  "parameters": [
+    "DatabaseName"
+  ],
+  "queries": [
+    {
+      "name": "summary",
+      "sql": "SELECT COUNT(*) AS backup_count, MAX(backup_finish_date) AS last_backup, (SELECT COUNT(*) FROM msdb.dbo.restorehistory WHERE destination_database_name = @DatabaseName) AS restore_count FROM msdb.dbo.backupset WHERE database_name = @DatabaseName;"
+    },
+    {
+      "name": "backups",
+      "sql": "SELECT TOP (100) b.backup_start_date, b.backup_finish_date, CASE b.type WHEN 'D' THEN N'DATABASE' WHEN 'I' THEN N'DIFFERENTIAL' WHEN 'L' THEN N'LOG' WHEN 'F' THEN N'FILE' WHEN 'G' THEN N'DIFFERENTIAL FILE' WHEN 'P' THEN N'PARTIAL' WHEN 'Q' THEN N'DIFFERENTIAL PARTIAL' ELSE b.type END AS backup_type, CAST(b.backup_size / 1048576.0 AS decimal(19,2)) AS size_mb, b.user_name, ISNULL(m.physical_device_name, N'') AS device FROM msdb.dbo.backupset AS b LEFT JOIN msdb.dbo.backupmediafamily AS m ON m.media_set_id = b.media_set_id AND m.family_sequence_number = 1 WHERE b.database_name = @DatabaseName ORDER BY b.backup_finish_date DESC;"
+    },
+    {
+      "name": "restores",
+      "sql": "SELECT TOP (100) r.restore_date, CASE r.restore_type WHEN 'D' THEN N'DATABASE' WHEN 'I' THEN N'DIFFERENTIAL' WHEN 'L' THEN N'LOG' WHEN 'F' THEN N'FILE' WHEN 'G' THEN N'FILEGROUP' WHEN 'V' THEN N'VERIFYONLY' ELSE r.restore_type END AS restore_type, ISNULL(r.user_name, N'') AS user_name, CONVERT(int, r.replace) AS replaced, ISNULL(b.database_name, N'') AS source_database FROM msdb.dbo.restorehistory AS r LEFT JOIN msdb.dbo.backupset AS b ON b.backup_set_id = r.backup_set_id WHERE r.destination_database_name = @DatabaseName ORDER BY r.restore_date DESC;"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "keyValue",
+      "query": "summary",
+      "fields": [
+        {
+          "label": "ReportBackupCount",
+          "column": "backup_count",
+          "format": "integer"
+        },
+        {
+          "label": "ReportLastBackup",
+          "column": "last_backup",
+          "format": "dateTime"
+        },
+        {
+          "label": "ReportRestoreCount",
+          "column": "restore_count",
+          "format": "integer"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "ReportSuccessfulBackups",
+      "query": "backups",
+      "collapsible": true,
+      "fields": [
+        {
+          "label": "ReportStartTime",
+          "column": "backup_start_date",
+          "format": "dateTime"
+        },
+        {
+          "label": "ReportFinishTime",
+          "column": "backup_finish_date",
+          "format": "dateTime"
+        },
+        {
+          "label": "ReportBackupType",
+          "column": "backup_type"
+        },
+        {
+          "label": "ReportSize",
+          "column": "size_mb",
+          "format": "megabytes"
+        },
+        {
+          "label": "ReportUserName",
+          "column": "user_name"
+        },
+        {
+          "label": "ReportDevice",
+          "column": "device"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "ReportSuccessfulRestores",
+      "query": "restores",
+      "collapsible": true,
+      "fields": [
+        {
+          "label": "ReportRestoreDate",
+          "column": "restore_date",
+          "format": "dateTime"
+        },
+        {
+          "label": "ReportRestoreType",
+          "column": "restore_type"
+        },
+        {
+          "label": "ReportUserName",
+          "column": "user_name"
+        },
+        {
+          "label": "ReportReplaced",
+          "column": "replaced",
+          "format": "integer"
+        },
+        {
+          "label": "ReportSourceDatabase",
+          "column": "source_database"
+        }
+      ]
+    }
+  ]
+}

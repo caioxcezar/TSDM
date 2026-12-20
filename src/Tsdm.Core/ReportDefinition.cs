@@ -52,9 +52,13 @@ public sealed record ReportBlock(
     bool Collapsible = false,
     bool Expanded = true,
     string? LabelColumn = null,
-    string? ValueColumn = null)
+    string? ValueColumn = null,
+    IReadOnlyList<string>? LabelKeys = null)
 {
     public IReadOnlyList<ReportField> Items => Fields ?? [];
+
+    /// <summary>When set, a pie chart's label column holds one of these resource keys instead of display text.</summary>
+    public IReadOnlyList<string> SliceLabelKeys => LabelKeys ?? [];
 }
 
 /// <summary>A declarative standard report: parameters from the node context, queries and layout blocks
@@ -66,11 +70,13 @@ public sealed record ReportDefinition(
     string Permission,
     IReadOnlyList<string> Parameters,
     IReadOnlyList<ReportQuery> Queries,
-    IReadOnlyList<ReportBlock> Blocks)
+    IReadOnlyList<ReportBlock> Blocks,
+    bool RequiresDefaultTrace = false)
 {
     /// <summary>Every resource key the definition displays.</summary>
     public IEnumerable<string> ResourceKeys =>
         Blocks.SelectMany(block => block.Items.Select(item => item.Label)
+                .Concat(block.SliceLabelKeys)
                 .Prepend(block.Title ?? string.Empty))
             .Prepend(Title)
             .Where(key => key.Length > 0)
@@ -128,7 +134,8 @@ public static class ReportDefinitionParser
         if (blocks.Length == 0)
             throw new FormatException($"Report '{id}' has no layout blocks.");
 
-        return new ReportDefinition(id, scope, title, dto.Permission ?? string.Empty, parameters, queries, blocks);
+        return new ReportDefinition(id, scope, title, dto.Permission ?? string.Empty, parameters, queries, blocks,
+            dto.RequiresDefaultTrace ?? false);
     }
 
     private static ReportBlock ToBlock(string id, BlockDto dto, IReadOnlyList<ReportQuery> queries)
@@ -152,7 +159,8 @@ public static class ReportDefinitionParser
             case ReportBlockKind.PieChart:
                 return new ReportBlock(kind, dto.Title, query,
                     LabelColumn: Required(dto.LabelColumn, "blocks[].labelColumn"),
-                    ValueColumn: Required(dto.ValueColumn, "blocks[].valueColumn"));
+                    ValueColumn: Required(dto.ValueColumn, "blocks[].valueColumn"),
+                    LabelKeys: dto.LabelKeys);
             default:
                 return new ReportBlock(kind, dto.Title, query, fields,
                     Collapsible: dto.Collapsible ?? false, Expanded: dto.Expanded ?? true);
@@ -172,6 +180,7 @@ public static class ReportDefinitionParser
         public string[]? Parameters { get; set; }
         public QueryDto[]? Queries { get; set; }
         public BlockDto[]? Blocks { get; set; }
+        public bool? RequiresDefaultTrace { get; set; }
     }
 
     private sealed class QueryDto
@@ -190,6 +199,7 @@ public static class ReportDefinitionParser
         public bool? Expanded { get; set; }
         public string? LabelColumn { get; set; }
         public string? ValueColumn { get; set; }
+        public string[]? LabelKeys { get; set; }
     }
 
     private sealed class FieldDto

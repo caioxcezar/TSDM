@@ -671,4 +671,392 @@
     <value>The file was exported by a newer version of TSDM.</value>
     <comment>Import error (P2-004 §7.6) †.</comment>
   </data>
+  <data name="ReportSpaceUsed" xml:space="preserve">
+    <value>Used</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportSpaceUnused" xml:space="preserve">
+    <value>Unused</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportTotalSpaceReserved" xml:space="preserve">
+    <value>Total space reserved</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportDataFilesSpace" xml:space="preserve">
+    <value>Data files space</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportLogSpace" xml:space="preserve">
+    <value>Transaction log space</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportDataFilesSpaceUsage" xml:space="preserve">
+    <value>Data Files Space Usage</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportLogSpaceUsage" xml:space="preserve">
+    <value>Transaction Log Space Usage</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportFilegroup" xml:space="preserve">
+    <value>Filegroup</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportLogicalName" xml:space="preserve">
+    <value>Logical name</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportPhysicalName" xml:space="preserve">
+    <value>Physical name</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportFileType" xml:space="preserve">
+    <value>File type</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportSpaceReserved" xml:space="preserve">
+    <value>Space reserved</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportSpaceUsedColumn" xml:space="preserve">
+    <value>Space used</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportDiskSpaceByFiles" xml:space="preserve">
+    <value>Disk Space Used by Data Files</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportDiskUsage" xml:space="preserve">
+    <value>Disk Usage</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportTableCount" xml:space="preserve">
+    <value>Tables</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportTableName" xml:space="preserve">
+    <value>Table</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportRecords" xml:space="preserve">
+    <value>Records</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportReserved" xml:space="preserve">
+    <value>Reserved</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportData" xml:space="preserve">
+    <value>Data</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportIndexes" xml:space="preserve">
+    <value>Indexes</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportUnused" xml:space="preserve">
+    <value>Unused</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportTopTablesByReserved" xml:space="preserve">
+    <value>Top 1,000 Tables by Reserved Space</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportDiskUsageByTopTables" xml:space="preserve">
+    <value>Disk Usage by Top Tables</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportTablesBySpace" xml:space="preserve">
+    <value>Disk Space Used by Tables</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportDiskUsageByTable" xml:space="preserve">
+    <value>Disk Usage by Table</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportPartitionNumber" xml:space="preserve">
+    <value>Partition</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportUsed" xml:space="preserve">
+    <value>Used</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportCompression" xml:space="preserve">
+    <value>Compression</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportPartitions" xml:space="preserve">
+    <value>Partitions</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportDiskUsageByPartition" xml:space="preserve">
+    <value>Disk Usage by Partition</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportBackupCount" xml:space="preserve">
+    <value>Backups</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportLastBackup" xml:space="preserve">
+    <value>Last backup</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportRestoreCount" xml:space="preserve">
+    <value>Restores</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportStartTime" xml:space="preserve">
+    <value>Start time</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportFinishTime" xml:space="preserve">
+    <value>Finish time</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportBackupType" xml:space="preserve">
+    <value>Type</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportSize" xml:space="preserve">
+    <value>Size</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportUserName" xml:space="preserve">
+    <value>User</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportDevice" xml:space="preserve">
+    <value>Device</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportSuccessfulBackups" xml:space="preserve">
+    <value>Successful Backup Operations</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportRestoreDate" xml:space="preserve">
+    <value>Restore date</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportRestoreType" xml:space="preserve">
+    <value>Type</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportReplaced" xml:space="preserve">
+    <value>Replaced</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportSourceDatabase" xml:space="preserve">
+    <value>Source database</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportSuccessfulRestores" xml:space="preserve">
+    <value>Successful Restore Operations</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportBackupAndRestoreEvents" xml:space="preserve">
+    <value>Backup and Restore Events</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportTransactionCount" xml:space="preserve">
+    <value>Active transactions</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportSessionId" xml:space="preserve">
+    <value>Session ID</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportTransactionId" xml:space="preserve">
+    <value>Transaction ID</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportTransactionName" xml:space="preserve">
+    <value>Name</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportBeginTime" xml:space="preserve">
+    <value>Begin time</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportAgeSeconds" xml:space="preserve">
+    <value>Age (s)</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportLogRecords" xml:space="preserve">
+    <value>Log records</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportLogUsed" xml:space="preserve">
+    <value>Log used</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportTransactions" xml:space="preserve">
+    <value>Transactions</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportAllTransactions" xml:space="preserve">
+    <value>All Transactions</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportOldestTransactions" xml:space="preserve">
+    <value>Oldest Transactions</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportDatabaseTopTransactionsByAge" xml:space="preserve">
+    <value>Top Transactions by Age</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportBlockedSessions" xml:space="preserve">
+    <value>Blocked sessions</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportBlockingSessions" xml:space="preserve">
+    <value>Blocking sessions</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportBlockedBy" xml:space="preserve">
+    <value>Blocked by</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportWaitType" xml:space="preserve">
+    <value>Wait type</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportWaitTimeMs" xml:space="preserve">
+    <value>Wait time (ms)</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportWaitResource" xml:space="preserve">
+    <value>Wait resource</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportCommand" xml:space="preserve">
+    <value>Command</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportSqlText" xml:space="preserve">
+    <value>SQL text</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportBlockedRequests" xml:space="preserve">
+    <value>Blocked Requests</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportAllBlockingTransactions" xml:space="preserve">
+    <value>All Blocking Transactions</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportObjectCount" xml:space="preserve">
+    <value>Objects with statistics</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportExecutions" xml:space="preserve">
+    <value>Executions</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportObjectType" xml:space="preserve">
+    <value>Type</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportTotalCpuMs" xml:space="preserve">
+    <value>Total CPU (ms)</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportAvgCpuMs" xml:space="preserve">
+    <value>Average CPU (ms)</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportTotalElapsedMs" xml:space="preserve">
+    <value>Total duration (ms)</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportLogicalReads" xml:space="preserve">
+    <value>Logical reads</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportLastExecution" xml:space="preserve">
+    <value>Last execution</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportObjectsByCpu" xml:space="preserve">
+    <value>Objects by Total CPU Time</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportObjectExecutionStatistics" xml:space="preserve">
+    <value>Object Execution Statistics</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportApplicationName" xml:space="preserve">
+    <value>Application</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportCommandText" xml:space="preserve">
+    <value>Command</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportDbccCommands" xml:space="preserve">
+    <value>DBCC Commands from the Default Trace</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportDatabaseConsistencyHistory" xml:space="preserve">
+    <value>Database Consistency History</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportFragmentation" xml:space="preserve">
+    <value>Fragmentation</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportPageCount" xml:space="preserve">
+    <value>Pages</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportIndexFragmentation" xml:space="preserve">
+    <value>Index Fragmentation</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportIndexPhysicalStatistics" xml:space="preserve">
+    <value>Index Physical Statistics</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportEventName" xml:space="preserve">
+    <value>Event</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportSchemaChanges" xml:space="preserve">
+    <value>Object Changes from the Default Trace</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportDatabaseSchemaChangesHistory" xml:space="preserve">
+    <value>Schema Changes History</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportActiveSessions" xml:space="preserve">
+    <value>Active sessions</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportSessionsByLogin" xml:space="preserve">
+    <value>Sessions by Login</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportSessions" xml:space="preserve">
+    <value>Sessions</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportCpuMs" xml:space="preserve">
+    <value>CPU (ms)</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportLastRequest" xml:space="preserve">
+    <value>Last request</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportSessionsPerLogin" xml:space="preserve">
+    <value>Sessions per Login</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportUserStatistics" xml:space="preserve">
+    <value>User Statistics</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
 </root>

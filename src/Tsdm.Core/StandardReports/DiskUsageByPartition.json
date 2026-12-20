@@ -1,0 +1,57 @@
+{
+  "id": "DiskUsageByPartition",
+  "scope": "database",
+  "title": "ReportDiskUsageByPartition",
+  "permission": "VIEW DATABASE STATE",
+  "parameters": [
+    "DatabaseName"
+  ],
+  "queries": [
+    {
+      "name": "partitions",
+      "sql": "SELECT s.name + N'.' + t.name AS table_name, ISNULL(i.name, N'HEAP') AS index_name, p.partition_number, p.row_count, CAST(p.reserved_page_count*8/1024.0 AS decimal(19,2)) AS reserved_mb, CAST(p.used_page_count*8/1024.0 AS decimal(19,2)) AS used_mb, pt.data_compression_desc FROM sys.dm_db_partition_stats AS p JOIN sys.tables AS t ON t.object_id = p.object_id JOIN sys.schemas AS s ON s.schema_id = t.schema_id JOIN sys.indexes AS i ON i.object_id = p.object_id AND i.index_id = p.index_id JOIN sys.partitions AS pt ON pt.partition_id = p.partition_id WHERE t.is_ms_shipped = 0 ORDER BY table_name, p.index_id, p.partition_number;"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "table",
+      "title": "ReportPartitions",
+      "query": "partitions",
+      "collapsible": false,
+      "fields": [
+        {
+          "label": "ReportTableName",
+          "column": "table_name"
+        },
+        {
+          "label": "ReportIndexName",
+          "column": "index_name"
+        },
+        {
+          "label": "ReportPartitionNumber",
+          "column": "partition_number",
+          "format": "integer"
+        },
+        {
+          "label": "ReportRecords",
+          "column": "row_count",
+          "format": "integer"
+        },
+        {
+          "label": "ReportReserved",
+          "column": "reserved_mb",
+          "format": "megabytes"
+        },
+        {
+          "label": "ReportUsed",
+          "column": "used_mb",
+          "format": "megabytes"
+        },
+        {
+          "label": "ReportCompression",
+          "column": "data_compression_desc"
+        }
+      ]
+    }
+  ]
+}

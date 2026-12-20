@@ -1,0 +1,69 @@
+{
+  "id": "DiskUsageByTable",
+  "scope": "database",
+  "title": "ReportDiskUsageByTable",
+  "permission": "VIEW DATABASE STATE",
+  "parameters": [
+    "DatabaseName"
+  ],
+  "queries": [
+    {
+      "name": "summary",
+      "sql": "SELECT COUNT(*) AS table_count FROM sys.tables WHERE is_ms_shipped = 0;"
+    },
+    {
+      "name": "tables",
+      "sql": "SELECT s.name + N'.' + t.name AS table_name, SUM(CASE WHEN p.index_id IN (0, 1) THEN p.row_count ELSE 0 END) AS row_count, CAST(SUM(p.reserved_page_count)*8/1024.0 AS decimal(19,2)) AS reserved_mb, CAST(SUM(CASE WHEN p.index_id IN (0, 1) THEN p.in_row_data_page_count + p.lob_used_page_count + p.row_overflow_used_page_count ELSE 0 END)*8/1024.0 AS decimal(19,2)) AS data_mb, CAST(SUM(CASE WHEN p.index_id > 1 THEN p.used_page_count ELSE 0 END)*8/1024.0 AS decimal(19,2)) AS index_mb, CAST(SUM(p.reserved_page_count - p.used_page_count)*8/1024.0 AS decimal(19,2)) AS unused_mb FROM sys.dm_db_partition_stats AS p JOIN sys.tables AS t ON t.object_id = p.object_id JOIN sys.schemas AS s ON s.schema_id = t.schema_id WHERE t.is_ms_shipped = 0 GROUP BY s.name, t.name ORDER BY table_name;"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "keyValue",
+      "query": "summary",
+      "fields": [
+        {
+          "label": "ReportTableCount",
+          "column": "table_count",
+          "format": "integer"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "ReportTablesBySpace",
+      "query": "tables",
+      "collapsible": false,
+      "fields": [
+        {
+          "label": "ReportTableName",
+          "column": "table_name"
+        },
+        {
+          "label": "ReportRecords",
+          "column": "row_count",
+          "format": "integer"
+        },
+        {
+          "label": "ReportReserved",
+          "column": "reserved_mb",
+          "format": "megabytes"
+        },
+        {
+          "label": "ReportData",
+          "column": "data_mb",
+          "format": "megabytes"
+        },
+        {
+          "label": "ReportIndexes",
+          "column": "index_mb",
+          "format": "megabytes"
+        },
+        {
+          "label": "ReportUnused",
+          "column": "unused_mb",
+          "format": "megabytes"
+        }
+      ]
+    }
+  ]
+}

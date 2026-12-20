@@ -97,7 +97,8 @@ public sealed partial class ObjectExplorerSession : IServerSession
                SERVERPROPERTY('Edition') AS edition,
                SERVERPROPERTY('EngineEdition') AS engine_edition,
                IS_SRVROLEMEMBER('sysadmin') AS is_sysadmin,
-               (SELECT CONVERT(int, value_in_use) FROM sys.configurations WHERE name = N'Agent XPs') AS agent_xps;
+               (SELECT CONVERT(int, value_in_use) FROM sys.configurations WHERE name = N'Agent XPs') AS agent_xps,
+               (SELECT CONVERT(int, value_in_use) FROM sys.configurations WHERE name = N'default trace enabled') AS default_trace;
         """;
 
     internal const string DatabasesSql = """
@@ -2188,6 +2189,9 @@ public sealed partial class ObjectExplorerSession : IServerSession
             bool? agentXpsEnabled = reader.FieldCount > 9 && !reader.IsDBNull(9)
                 ? Convert.ToInt32(reader.GetValue(9), CultureInfo.InvariantCulture) == 1
                 : null;
+            bool? defaultTraceEnabled = reader.FieldCount > 10 && !reader.IsDBNull(10)
+                ? Convert.ToInt32(reader.GetValue(10), CultureInfo.InvariantCulture) == 1
+                : null;
 
             return new ServerFacts(
                 Server: profile.Server,
@@ -2200,7 +2204,8 @@ public sealed partial class ObjectExplorerSession : IServerSession
                 EngineEdition: engineEdition,
                 IsSysAdmin: isSysAdmin,
                 Spid: spid,
-                AgentXpsEnabled: agentXpsEnabled);
+                AgentXpsEnabled: agentXpsEnabled,
+                DefaultTraceEnabled: defaultTraceEnabled);
         }
     }
 

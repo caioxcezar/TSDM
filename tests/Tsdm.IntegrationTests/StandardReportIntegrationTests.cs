@@ -49,11 +49,16 @@ public class StandardReportIntegrationTests
         {
             await ExecuteAsync(setup, $"CREATE LOGIN [{login}] WITH PASSWORD = N'{password}', CHECK_POLICY = OFF;", ct);
             await using var limited = await OpenExplorerAsync(port, login, password);
+            // Reports over views that fall back to the caller's own rows (sessions, requests, physical stats) or
+            // that need no permission (msdb backup history) may complete; the rest are denied, never thrown.
+            string[] mayComplete = ["AllBlockingTransactions", "BackupAndRestoreEvents", "IndexPhysicalStatistics", "UserStatistics"];
             foreach (var definition in StandardReportCatalog.All)
             {
                 var context = new ReportContext("srv", definition.Scope == ReportScope.Database ? "master" : null);
                 var data = await SqlReportRunner.RunAsync(definition, context, Open(limited, context), ct);
-                Assert.Equal(ReportOutcome.PermissionDenied, data.Outcome);
+                if (mayComplete.Contains(definition.Id) && data.Outcome == ReportOutcome.Completed)
+                    continue;
+                Assert.Equal((definition.Id, ReportOutcome.PermissionDenied), (definition.Id, data.Outcome));
                 Assert.Contains("permission", data.Message, StringComparison.OrdinalIgnoreCase);
                 Assert.Empty(data.Tables);
             }
@@ -69,6 +74,55 @@ public class StandardReportIntegrationTests
                 END;
                 IF SUSER_ID(N'{login}') IS NOT NULL DROP LOGIN [{login}];
                 """, ct);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task P2016_2_3_DiskUsageMatchesDatabaseFilesAndTopTablesAreOrderedByReservedSpace(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var explorer = await OpenExplorerAsync(port);
+        Assert.True(explorer.Facts.DefaultTraceEnabled);
+        await using var setup = await explorer.OpenQuerySessionAsync("master", ct);
+        var database = $"tsdm_p45_{Guid.NewGuid():N}"[..20];
+        try
+        {
+            await ExecuteAsync(setup, $"""
+                CREATE DATABASE [{database}];
+                EXEC (N'USE [{database}];
+                    CREATE TABLE dbo.Small (id int NOT NULL PRIMARY KEY);
+                    CREATE TABLE dbo.Big (id int NOT NULL PRIMARY KEY, filler char(2000) NOT NULL DEFAULT ''x'');
+                    INSERT dbo.Small (id) SELECT TOP (10) ROW_NUMBER() OVER (ORDER BY (SELECT 1)) FROM sys.all_objects;
+                    INSERT dbo.Big (id) SELECT TOP (500) ROW_NUMBER() OVER (ORDER BY (SELECT 1)) FROM sys.all_objects;');
+                """, ct);
+            var context = new ReportContext("srv", database);
+
+            var disk = await SqlReportRunner.RunAsync(StandardReportCatalog.Find("DiskUsage")!, context, Open(explorer, context), ct);
+            Assert.Equal(ReportOutcome.Completed, disk.Outcome);
+            var files = disk.Table("files")!;
+            decimal Sum(Func<int, bool> include) => Enumerable.Range(0, files.Rows.Count).Where(include)
+                .Sum(row => Convert.ToDecimal(files.Value(row, "reserved_mb"), System.Globalization.CultureInfo.InvariantCulture));
+            var summary = disk.Table("summary")!;
+            decimal Value(string column) => Convert.ToDecimal(summary.Value(0, column), System.Globalization.CultureInfo.InvariantCulture);
+            Assert.Equal(Sum(_ => true), Value("total_mb"), 1);
+            Assert.Equal(Sum(row => (string)files.Value(row, "type_desc")! != "LOG"), Value("data_mb"), 1);
+            Assert.Equal(Sum(row => (string)files.Value(row, "type_desc")! == "LOG"), Value("log_mb"), 1);
+            Assert.Equal(["ReportSpaceUsed", "ReportSpaceUnused"],
+                Enumerable.Range(0, 2).Select(row => (string)disk.Table("dataSpace")!.Value(row, "label")!));
+            Assert.Equal(2, disk.Table("logSpace")!.Rows.Count);
+
+            var top = await SqlReportRunner.RunAsync(StandardReportCatalog.Find("DiskUsageByTopTables")!, context, Open(explorer, context), ct);
+            var tables = top.Table("tables")!;
+            Assert.Equal(["dbo.Big", "dbo.Small"], Enumerable.Range(0, tables.Rows.Count).Select(row => (string)tables.Value(row, "table_name")!));
+            Assert.Equal([500L, 10L], Enumerable.Range(0, tables.Rows.Count).Select(row => Convert.ToInt64(tables.Value(row, "row_count"),
+                System.Globalization.CultureInfo.InvariantCulture)));
+        }
+        finally
+        {
+            await ExecuteAsync(setup, $"IF DB_ID(N'{database}') IS NOT NULL BEGIN ALTER DATABASE [{database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{database}]; END;", ct);
         }
     }
 

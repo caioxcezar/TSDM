@@ -75,7 +75,11 @@ public sealed record ReportPage(
                         var value = table!.Value(row, block.ValueColumn!);
                         if (!ReportValueFormatter.TryNumber(value, out var number) || number <= 0)
                             continue;
-                        slices.Add(new(ReportValueFormatter.Format(table.Value(row, block.LabelColumn!), ReportValueFormat.Text, culture),
+                        var label = ReportValueFormatter.Format(table.Value(row, block.LabelColumn!), ReportValueFormat.Text, culture);
+                        // Labels named by the block's resource keys are localized (ADR-0002); other labels are data.
+                        if (block.SliceLabelKeys.Contains(label, StringComparer.Ordinal))
+                            label = text(label);
+                        slices.Add(new(label,
                             (double)number, ReportValueFormatter.Format(value,
                             number == decimal.Truncate(number) ? ReportValueFormat.Integer : ReportValueFormat.Decimal, culture)));
                     }
