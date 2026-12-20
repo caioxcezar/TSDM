@@ -36,37 +36,45 @@ public sealed partial class ObjectExplorerSession
         ArgumentNullException.ThrowIfNull(onResult);
 
         await using var connection = await _openPooled(cancellationToken).ConfigureAwait(false);
-        IReadOnlyList<string> databases;
-        if (databaseName != null)
+        var initialDatabase = connection.Database;
+        try
         {
-            databases = [databaseName];
-        }
-        else
-        {
-            await using var list = connection.CreateCommand();
-            list.CommandText = SearchDatabasesSql;
-            databases = await ReadCatalogEntriesAsync(list, reader => reader.GetString(0), Profile.Server, cancellationToken)
-                .ConfigureAwait(false);
-        }
-
-        var sqlPattern = pattern.Replace("\\", "\\\\", StringComparison.Ordinal)
-            .Replace("[", "\\[", StringComparison.Ordinal);
-        foreach (var database in databases)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            await using var command = connection.CreateCommand();
-            // Reuse this connection across databases, explicitly setting context on every query.
-            command.CommandText = $"USE {QuoteIdentifier(database)};\n{SearchObjectsSql}";
-            command.Parameters.Add("@pattern", SqlDbType.NVarChar, -1).Value = sqlPattern;
-            try
+            IReadOnlyList<string> databases;
+            if (databaseName != null)
             {
-                await ReadCatalogEntriesAsync(command, ReadSearchResult, database, cancellationToken, onResult)
+                databases = [databaseName];
+            }
+            else
+            {
+                await using var list = connection.CreateCommand();
+                list.CommandText = SearchDatabasesSql;
+                databases = await ReadCatalogEntriesAsync(list, reader => reader.GetString(0), Profile.Server, cancellationToken)
                     .ConfigureAwait(false);
             }
-            catch (SqlException ex) when (databaseName == null && ex.Number is 911 or 916 or 924 or 926 or 927 or 942 or 4060)
+
+            var sqlPattern = pattern.Replace("\\", "\\\\", StringComparison.Ordinal)
+                .Replace("[", "\\[", StringComparison.Ordinal);
+            foreach (var database in databases)
             {
-                // A database can become unavailable after the server-scope enumeration.
+                cancellationToken.ThrowIfCancellationRequested();
+                await using var command = connection.CreateCommand();
+                // Reuse this connection across databases, explicitly setting context on every query.
+                command.CommandText = $"USE {QuoteIdentifier(database)};\n{SearchObjectsSql}";
+                command.Parameters.Add("@pattern", SqlDbType.NVarChar, -1).Value = sqlPattern;
+                try
+                {
+                    await ReadCatalogEntriesAsync(command, ReadSearchResult, database, cancellationToken, onResult)
+                        .ConfigureAwait(false);
+                }
+                catch (SqlException ex) when (databaseName == null && ex.Number is 911 or 916 or 924 or 926 or 927 or 942 or 4060)
+                {
+                    // A database can become unavailable after the server-scope enumeration.
+                }
             }
+        }
+        finally
+        {
+            await RestoreDatabaseContextAsync(connection, initialDatabase).ConfigureAwait(false);
         }
     }
 

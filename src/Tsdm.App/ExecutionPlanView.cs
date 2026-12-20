@@ -370,7 +370,7 @@ internal sealed class ExecutionPlanView : ScrollViewer
     private Border Node(ExecutionPlanOperator node)
     {
         var lines = new StackPanel { Spacing = 1, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        lines.Children.Add(Icon(node.PhysicalOperation));
+        lines.Children.Add(Icon(node));
         lines.Children.Add(NodeText(node.PhysicalOperation, FontWeight.SemiBold));
         if (node.ShowsLogicalOperation)
             lines.Children.Add(NodeText(_language.Format("ExecutionPlanNodeLogical", node.LogicalOperation), FontWeight.Normal));
@@ -552,30 +552,15 @@ internal sealed class ExecutionPlanView : ScrollViewer
         return string.Join(_language["ExecutionPlanPartSeparator"], parts);
     }
 
-    /// <summary>TSDM's operator glyph †: a rounded tile with the initials of the first two words.</summary>
-    private static Border Icon(string operation)
+    /// <summary>TSDM's original operator glyph (P2-001 §4; OQ-029).</summary>
+    private static ExecutionPlanOperatorIconImage Icon(ExecutionPlanOperator node) => new()
     {
-        var words = operation.Split([' ', '(', ')'], StringSplitOptions.RemoveEmptyEntries);
-        var initials = string.Concat(words.Take(2).Select(word => char.ToUpperInvariant(word[0])));
-        var tile = new Border
-        {
-            Width = 30,
-            Height = 30,
-            CornerRadius = new CornerRadius(6),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(0, 0, 0, 2),
-            Child = new TextBlock
-            {
-                Text = initials,
-                [!TextBlock.ForegroundProperty] = new DynamicResourceExtension("PlanOperatorTileForegroundBrush"),
-                FontWeight = FontWeight.Bold,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
-            }
-        };
-        tile.Bind(Border.BackgroundProperty, tile.GetResourceObservable("LinkCellBrush"));
-        return tile;
-    }
+        Name = "ExecutionPlanOperatorIcon",
+        IconKey = ExecutionPlanOperatorIcons.ResolveKey(node),
+        Width = 28,
+        Height = 28,
+        HorizontalAlignment = HorizontalAlignment.Center
+    };
 
     private static TextBlock NodeText(string text, FontWeight weight) => new()
     {

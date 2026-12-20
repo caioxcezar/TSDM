@@ -39,9 +39,11 @@ when a `.sqlplan` file is opened.
   are 150 × 96 px with 56 px between columns and 18 px between rows. An arrow leaves the child's
   left edge, bends halfway across the gap, and enters the parent's right edge with its head at the
   parent. Arrow thickness runs from 1 to 12 px on a log scale of the rows it carries (actual rows
-  when present, otherwise estimated) relative to the statement's largest flow. The operator icon
-  is a tile with the initials of the operation's first two words until TSDM's icon set lands
-  (OQ-029). Actual plans add `<actual> of <estimated>` rows under the cost. The node's accessible
+  when present, otherwise estimated) relative to the statement's largest flow. Each operator renders
+  an original 32×32 theme-aware SVG glyph selected from its physical operation (31 operator families
+  covering scans, seeks, lookups, joins, aggregates, sorting, filtering, spools, parallelism and
+  DML, plus a `generic` fallback for unrecognized operators; OQ-029). Actual plans add
+  `<actual> of <estimated>` rows under the cost. The node's accessible
   name carries its one-line summary; hovering an operator or arrow shows the structured tooltip of
   §5, and selecting an operator (click or arrow keys) highlights it and populates the Properties
   window with categorized read-only properties (`Operation`, `Costs`, `Rows & Executions`,

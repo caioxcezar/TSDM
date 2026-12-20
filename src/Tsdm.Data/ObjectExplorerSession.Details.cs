@@ -318,41 +318,50 @@ public sealed partial class ObjectExplorerSession
         }
 
         await using var connection = await _openPooled(cancellationToken).ConfigureAwait(false);
-        await using var command = connection.CreateCommand();
-        command.CommandText = serverScoped ? sql : BuildDatabaseScopedSql(folder.DatabaseName!, connection.Database, sql);
-        if (objectId is { } id)
-            command.Parameters.Add("@id", SqlDbType.Int).Value = id;
-        using var cancelCommand = cancellationToken.Register(() =>
-        {
-            try
-            {
-                command.Cancel();
-            }
-            catch (Exception)
-            {
-                // Best-effort server cancel when the details view moves to another folder.
-            }
-        });
-
+        var initialDatabase = connection.Database;
         try
         {
-            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            var rows = new List<ObjectExplorerDetailsRow>();
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            await using var command = connection.CreateCommand();
+            command.CommandText = serverScoped ? sql : BuildDatabaseScopedSql(folder.DatabaseName!, initialDatabase, sql);
+            if (objectId is { } id)
+                command.Parameters.Add("@id", SqlDbType.Int).Value = id;
+            using var cancelCommand = cancellationToken.Register(() =>
             {
-                var values = new Dictionary<string, object?>(StringComparer.Ordinal);
-                for (var i = 2; i < reader.FieldCount; i++)
-                    values[reader.GetName(i)] = reader.IsDBNull(i) ? null : reader.GetValue(i);
-                rows.Add(new ObjectExplorerDetailsRow(
-                    reader.GetString(0),
-                    reader.IsDBNull(1) ? null : reader.GetInt32(1),
-                    values));
+                try
+                {
+                    command.Cancel();
+                }
+                catch (Exception)
+                {
+                    // Best-effort server cancel when the details view moves to another folder.
+                }
+            });
+
+            try
+            {
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                var rows = new List<ObjectExplorerDetailsRow>();
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    var values = new Dictionary<string, object?>(StringComparer.Ordinal);
+                    for (var i = 2; i < reader.FieldCount; i++)
+                        values[reader.GetName(i)] = reader.IsDBNull(i) ? null : reader.GetValue(i);
+                    rows.Add(new ObjectExplorerDetailsRow(
+                        reader.GetString(0),
+                        reader.IsDBNull(1) ? null : reader.GetInt32(1),
+                        values));
+                }
+                return rows;
             }
-            return rows;
+            catch (SqlException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw new OperationCanceledException(cancellationToken);
+            }
         }
-        catch (SqlException) when (cancellationToken.IsCancellationRequested)
+        finally
         {
-            throw new OperationCanceledException(cancellationToken);
+            if (!serverScoped)
+                await RestoreDatabaseContextAsync(connection, initialDatabase).ConfigureAwait(false);
         }
     }
 }

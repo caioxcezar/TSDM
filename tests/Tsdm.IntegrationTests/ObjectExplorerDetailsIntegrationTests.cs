@@ -60,6 +60,7 @@ public class ObjectExplorerDetailsIntegrationTests
         }
         finally
         {
+            SqlPools.ClearBeforeRollbackImmediate();
             await ExecuteOkAsync(query, $"USE [master]; ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}];");
         }
 
@@ -175,6 +176,7 @@ public class ObjectExplorerDetailsIntegrationTests
         }
         finally
         {
+            SqlPools.ClearBeforeRollbackImmediate();
             await query.ExecuteAsync(
                 $"USE master; IF DB_ID(N'{dbName}') IS NOT NULL BEGIN ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}]; END;",
                 _ => { }, CancellationToken.None);
@@ -228,6 +230,7 @@ public class ObjectExplorerDetailsIntegrationTests
         }
         finally
         {
+            SqlPools.ClearBeforeRollbackImmediate();
             await query.ExecuteAsync(
                 $"USE master; IF DB_ID(N'{dbName}') IS NOT NULL BEGIN ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}]; END;",
                 _ => { }, CancellationToken.None);

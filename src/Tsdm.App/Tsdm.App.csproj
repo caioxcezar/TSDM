@@ -27,6 +27,7 @@
     <AvaloniaResource Include="Assets/Editor/*.xshd" />
     <PackageReference Include="Avalonia.AvaloniaEdit" />
     <AvaloniaResource Include="Assets/ObjectExplorer/*.svg" />
+    <AvaloniaResource Include="Assets/ExecutionPlan/*.svg" />
     <AvaloniaResource Include="Assets/Fonts/*/*" />
     <AvaloniaResource Include="Assets/AppIcon/*.png" />
     <Content Include="Themes/Palettes/*.json;Themes/EditorPalettes/*.json" CopyToOutputDirectory="PreserveNewest"

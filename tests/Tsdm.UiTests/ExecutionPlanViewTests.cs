@@ -76,6 +76,14 @@ public class ExecutionPlanViewTests
             Assert.Equal("Hash Match (Inner Join)  ·  Cost: 33 %  ·  Estimated rows: 500", AutomationProperties.GetName(nodes[0]));
             Assert.Contains(nodes[0].GetLogicalDescendants().OfType<TextBlock>(), text => text.Text == "(Inner Join)");
 
+            // P-04: each operator node renders the original SVG icon matching its physical operation.
+            Assert.Equal("hash-match", nodes[0].GetLogicalDescendants().OfType<ExecutionPlanOperatorIconImage>().Single().IconKey);
+            Assert.Equal("clustered-index-scan", nodes[1].GetLogicalDescendants().OfType<ExecutionPlanOperatorIconImage>().Single().IconKey);
+            Assert.Equal("index-seek", nodes[2].GetLogicalDescendants().OfType<ExecutionPlanOperatorIconImage>().Single().IconKey);
+            var secondSectionIcons = sections[1].GetLogicalDescendants().OfType<ExecutionPlanOperatorIconImage>()
+                .Select(icon => icon.IconKey!).ToArray();
+            Assert.Equal(["stream-aggregate", "clustered-index-scan"], secondSectionIcons);
+
             var arrows = canvas.Children.OfType<ExecutionPlanArrows>().Single();
             var edges = arrows.Layout.Edges.ToDictionary(edge => edge.Child.Operator.NodeId);
             Assert.True(edges[2].Thickness > edges[1].Thickness);
@@ -267,6 +275,97 @@ public class ExecutionPlanViewTests
             Update(window);
             Assert.Null(view.SelectedOperator);
             Assert.DoesNotContain("selected", nodes[0].Classes);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void P04_OperatorNodesSelectExpectedIconsAndGenericFallback(bool dark)
+    {
+        const string variedPlan = """
+            <ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan" Version="1.5">
+              <BatchSequence><Batch><Statements>
+                <StmtSimple StatementText="SELECT TOP 10 c.Name, COUNT(*) FROM dbo.Customers c JOIN dbo.Orders o ON o.CustomerId = c.Id WHERE o.Total &gt; 10 GROUP BY c.Name ORDER BY c.Name;" StatementSubTreeCost="1.0">
+                  <QueryPlan>
+                    <RelOp NodeId="0" PhysicalOp="Top" LogicalOp="Top" EstimateRows="10" EstimatedTotalSubtreeCost="1.0">
+                      <Top>
+                        <RelOp NodeId="1" PhysicalOp="Sort" LogicalOp="Sort" EstimateRows="100" EstimatedTotalSubtreeCost="0.95">
+                          <Sort>
+                            <RelOp NodeId="2" PhysicalOp="Nested Loops" LogicalOp="Inner Join" EstimateRows="100" EstimatedTotalSubtreeCost="0.7">
+                              <NestedLoops>
+                                <RelOp NodeId="3" PhysicalOp="Filter" LogicalOp="Filter" EstimateRows="100" EstimatedTotalSubtreeCost="0.3">
+                                  <Filter>
+                                    <RelOp NodeId="4" PhysicalOp="Table Scan" LogicalOp="Table Scan" EstimateRows="500" EstimatedTotalSubtreeCost="0.25">
+                                      <TableScan><Object Table="[Customers]" /></TableScan>
+                                    </RelOp>
+                                  </Filter>
+                                </RelOp>
+                                <RelOp NodeId="5" PhysicalOp="Key Lookup (Clustered)" LogicalOp="Key Lookup" EstimateRows="1" EstimatedTotalSubtreeCost="0.2">
+                                  <IndexScan><Object Table="[Orders]" Index="[PK_Orders]" /></IndexScan>
+                                </RelOp>
+                              </NestedLoops>
+                            </RelOp>
+                          </Sort>
+                        </RelOp>
+                      </Top>
+                    </RelOp>
+                  </QueryPlan>
+                </StmtSimple>
+                <StmtSimple StatementText="EXEC dbo.CustomOp;" StatementSubTreeCost="0.2">
+                  <QueryPlan>
+                    <RelOp NodeId="0" PhysicalOp="Custom Future Operator" LogicalOp="Custom Future Operator" EstimateRows="1" EstimatedTotalSubtreeCost="0.2" />
+                  </QueryPlan>
+                </StmtSimple>
+              </Statements></Batch></BatchSequence>
+            </ShowPlanXML>
+            """;
+
+        var language = ((DesktopApp)Application.Current!).Language;
+        var view = new ExecutionPlanView(language);
+        var window = new Window
+        {
+            Width = 1040,
+            Height = 460,
+            Content = view,
+            RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light
+        };
+        window.Show();
+        try
+        {
+            view.ShowPlan(ExecutionPlan.Parse(variedPlan));
+            Update(window);
+
+            var iconsByOp = view.GetLogicalDescendants().OfType<Border>()
+                .Where(b => b.Tag is ExecutionPlanOperator)
+                .ToDictionary(
+                    b => ((ExecutionPlanOperator)b.Tag!).PhysicalOperation,
+                    b => b.GetLogicalDescendants().OfType<ExecutionPlanOperatorIconImage>().Single());
+
+            Assert.Equal("top", iconsByOp["Top"].IconKey);
+            Assert.Equal("sort", iconsByOp["Sort"].IconKey);
+            Assert.Equal("nested-loops", iconsByOp["Nested Loops"].IconKey);
+            Assert.Equal("filter", iconsByOp["Filter"].IconKey);
+            Assert.Equal("table-scan", iconsByOp["Table Scan"].IconKey);
+            Assert.Equal("key-lookup", iconsByOp["Key Lookup (Clustered)"].IconKey);
+            Assert.Equal("generic", iconsByOp["Custom Future Operator"].IconKey);
+
+            var expectedVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+            foreach (var icon in iconsByOp.Values)
+            {
+                Assert.NotNull(icon.Source);
+                Assert.Same(ExecutionPlanIconAssets.ImageForKey(icon.IconKey, expectedVariant), icon.Source);
+            }
+
+            var directory = Environment.GetEnvironmentVariable("TSDM_CAPTURE_P04_DIR");
+            if (!string.IsNullOrEmpty(directory))
+            {
+                Directory.CreateDirectory(directory);
+                using var bitmap = new RenderTargetBitmap(new PixelSize(1040, 460), new Vector(96, 96));
+                bitmap.Render(window);
+                bitmap.Save(Path.Combine(directory, dark ? "P-04-plan-dark.png" : "P-04-plan-light.png"), new PngBitmapEncoderOptions());
+            }
         }
         finally { window.Close(); }
     }

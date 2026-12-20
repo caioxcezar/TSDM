@@ -132,6 +132,7 @@ public class StandardReportIntegrationTests
         }
         finally
         {
+            SqlPools.ClearBeforeRollbackImmediate();
             await ExecuteAsync(setup, $"IF DB_ID(N'{database}') IS NOT NULL BEGIN ALTER DATABASE [{database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{database}]; END;", ct);
         }
     }

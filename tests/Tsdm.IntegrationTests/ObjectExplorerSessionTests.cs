@@ -1704,4 +1704,55 @@ public class ObjectExplorerSessionTests
             await DropDatabaseQuietlyAsync(query, database);
         }
     }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task PooledDatabaseScopedMetadataReadRestoresInitialDatabaseContext(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var session = await Open(port);
+        await using var query = await session.OpenQuerySessionAsync(token);
+        var database = $"tsdm_poolctx_{Guid.NewGuid():N}"[..24];
+
+        try
+        {
+            await ExecuteOkAsync(query, $"CREATE DATABASE [{database}];");
+            await ExecuteOkAsync(query, $"USE [{database}]; CREATE TABLE dbo.Items (Id int NOT NULL); USE [master];");
+
+            var model = new ObjectExplorerModel();
+            var (root, _) = model.ConnectServer(session);
+            var databases = Assert.Single(root.Children, node => node.FolderKind == ObjectExplorerFolderKind.Databases);
+            await model.ExpandNodeAsync(databases);
+            var dbNode = Assert.Single(databases.Children, node => node.DatabaseName == database);
+            await model.ExpandNodeAsync(dbNode);
+            var tables = Assert.Single(dbNode.Children, node => node.FolderKind == ObjectExplorerFolderKind.Tables);
+            await model.ExpandNodeAsync(tables);
+            Assert.Contains(tables.Children, node => node.Text == "dbo.Items");
+
+            // Pooled metadata connections must return to their initial database so they neither
+            // hold locks in user databases nor get killed by a subsequent ROLLBACK IMMEDIATE.
+            int? sessionsInDb = null;
+            await query.ExecuteAsync(
+                $"SELECT COUNT(*) FROM sys.dm_exec_sessions WHERE database_id = DB_ID(N'{database}');",
+                evt =>
+                {
+                    if (evt is BatchEvent.Row row && row.Cells.Count > 0 && row.Cells[0] is not null)
+                        sessionsInDb = Convert.ToInt32(row.Cells[0], System.Globalization.CultureInfo.InvariantCulture);
+                },
+                token);
+            Assert.Equal(0, sessionsInDb);
+
+            await ExecuteOkAsync(query,
+                $"ALTER DATABASE [{database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{database}];");
+            var refreshed = await session.RefreshFactsAsync(token);
+            Assert.Equal("master", refreshed.Database);
+        }
+        finally
+        {
+            await query.ExecuteAsync("USE [master];", _ => { }, CancellationToken.None);
+            await DropDatabaseQuietlyAsync(query, database);
+        }
+    }
 }
