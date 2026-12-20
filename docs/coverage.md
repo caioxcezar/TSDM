@@ -717,7 +717,7 @@ Same repository and commit. URL prefix `https://learn.microsoft.com/sql/`.
 | `connect-to-data-sources-with-the-sql-server-import-and-export-wizard` | 2 | P2-010 | title |
 | `convert-types-without-conversion-checking-sql-server-import-and-export-wizard` | out | — (other providers, packages) | title |
 | `create-database-sql-server-import-and-export-wizard` | out | — (other providers, packages) | title |
-| `create-table-sql-statement-sql-server-import-and-export-wizard` | 2 | P2-010 | title |
+| `create-table-sql-statement-sql-server-import-and-export-wizard` | 2 | P2-010 | full |
 | `data-type-mapping-in-the-sql-server-import-and-export-wizard` | 2 | P2-010 | title |
 | `get-started-with-this-simple-example-of-the-import-and-export-wizard` | 2 | P2-010 | title |
 | `import-and-export-data-with-the-sql-server-import-and-export-wizard` | 2 | P2-010 | title |

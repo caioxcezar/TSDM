@@ -119,8 +119,23 @@ Preview shows the current row's first 200 rows in a read-only grid.
 |                                                              [ OK ] [ Cancel ] [ Help ]  |
 ```
 All option names documented. `Edit SQL...` opens **Create Table SQL Statement** (editable
-generated `CREATE TABLE`). Create/Edit SQL are enabled only for a new destination; Drop and
-re-create only when the wizard created the table.
+generated `CREATE TABLE`, `Auto Generate` restores it; documented). Create/Edit SQL are enabled only
+for a new destination; Drop and re-create only when the wizard created the table.
+
+TSDM details †: `Edit Mappings...` on Select Source Tables and Views opens the dialog for the
+current row once it is checked and names a `[schema].[table]` destination. A new table selects
+Create destination table, with Delete rows and Append disabled. Every column uses its source name,
+type and nullability (`rowversion` becomes `binary(8)`). The Destination cell is editable, and Type,
+Nullable, Size, Precision and Scale can be edited. An existing table selects Append rows, with
+Create and Edit SQL disabled. Its writable columns (not computed, not `rowversion`) map by name
+without case, and other source columns get `<ignore>`. Type and the following cells show the
+destination column read-only. Drop and re-create stays disabled because the reference only applies
+it when a saved package runs again, and TSDM saves no packages. Enable identity insert starts
+cleared. OK requires at least one mapped column, unique destination names of 1–128 characters, and
+valid types. Ignored columns are left out of the `CREATE TABLE` and of the copied values. An edited
+statement is kept when mappings change, until Auto Generate. The accepted mappings stay with the
+row until its destination changes. A flat-file source lists its detected columns as `varchar(50)`
+(§7 rule 3).
 
 ### Review Data Type Mapping
 Upper **Table** list (conversion icon, Source, destination icon, Destination); middle **Data type
@@ -178,6 +193,8 @@ Wizard keys (DLG-002). F1 = help for the current page.
 The reference wizard is a separate 32/64-bit Windows program bound to installed data providers;
 TSDM implements the flat-file and engine paths natively. Files are read and written on the
 client. Default row delimiter for new destination files is `{LF}`; `{CR}{LF}` remains available.
+In Create Table SQL Statement, Enter adds a line as in other TSDM text boxes, and OK is clicked. The
+reference closes the dialog on Enter and uses Ctrl+Enter for a new line.
 
 ## 11. Acceptance criteria
 - [ ] Tasks ▸ Export Data... on a database opens the wizard with that database as source.
