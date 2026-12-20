@@ -210,6 +210,61 @@ public sealed partial class RegisteredServersTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task P2004_7_7_NewQueryOnAGroupRunsOnEveryServerAndMergesResultsWithServerName()
+    {
+        var store = NewStore();
+        var group = store.AddGroup(store.Root, "Production", "");
+        store.AddServer(group, "Accounts", "", new ConnectionProfile("srv01", "sa"));
+        var nested = store.AddGroup(group, "Reporting", "");
+        store.AddServer(nested, "Reports", "", new ConnectionProfile("srv02", "sa"));
+        var opened = new List<ConnectionProfile>();
+        var window = CreateWindow(store, opened, "pw");
+        window.Show();
+        try
+        {
+            window.Commands["RegisteredServers"].Execute(null);
+            Flush(window);
+            var view = View(window);
+            var menu = view.BuildContextMenu((RegisteredServerNode)view.FindItem(RegisteredServerNodeKind.Group, "Production")!.Tag!);
+            var newQuery = menu.Items.OfType<MenuItem>().Single(item => item.Name == "RegisteredServerNewQuery");
+            Assert.True(newQuery.IsEnabled);
+            newQuery.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+            await WaitUntilAsync(window, () => OpenDocuments(window).Count == 1);
+
+            Assert.Equal(["srv01", "srv02"], opened.Select(profile => profile.Server));
+            var document = OpenDocuments(window)[0];
+            var state = Assert.IsType<QueryDocument>(document.GetValue(QueryDocument.StateProperty));
+            var multi = Assert.IsType<MultiServerQuerySession>(state.Session);
+            Assert.Equal("Production", multi.Server);
+            Assert.Equal(["Accounts", "Reports"], multi.Members.Select(member => member.Name));
+            var editor = Assert.IsType<QueryDocumentView>(document.Content);
+            Assert.Equal(MultiServerQuerySession.StatusColor, editor.ActiveCustomColor);
+
+            editor.Editor.Text = "SELECT @@SERVERNAME AS name;";
+            await state.ExecuteAsync();
+            Flush(window);
+            var grid = Assert.Single(editor.ResultsPane.Grids);
+            Assert.Equal(["Accounts|srv01", "Reports|srv02"],
+                Enumerable.Range(0, grid.RowCount).Select(row => string.Join('|', grid.Store.Read(row).Select(cell => cell ?? "NULL"))));
+            if (Environment.GetEnvironmentVariable("TSDM_CAPTURE_P15_DIR") is { Length: > 0 } directory)
+            {
+                Directory.CreateDirectory(directory);
+                window.Width = 1100;
+                window.Height = 640;
+                foreach (var (variant, suffix) in new[] { (ThemeVariant.Light, "light"), (ThemeVariant.Dark, "dark") })
+                {
+                    window.RequestedThemeVariant = variant;
+                    Flush(window);
+                    using var bitmap = new RenderTargetBitmap(new PixelSize(1100, 640), new Vector(96, 96));
+                    bitmap.Render(window);
+                    bitmap.Save(Path.Combine(directory, $"P-15-group-query-{suffix}.png"), new PngBitmapEncoderOptions());
+                }
+            }
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public async Task P2004_03_NewQuery_WithoutRememberedPassword_PromptsPrefilledConnectDialog()
     {
         var store = NewStore();
@@ -522,8 +577,15 @@ public sealed partial class RegisteredServersTests : IDisposable
         public Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IQuerySession>(new StubSession(profile));
 
-        public Task<BatchResult> ExecuteAsync(string sql, Action<BatchEvent> receive, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new BatchResult(BatchOutcome.Succeeded, true));
+        // One result set naming the server, so multi-server merging can be seen (P-15).
+        public Task<BatchResult> ExecuteAsync(string sql, Action<BatchEvent> receive, CancellationToken cancellationToken = default)
+        {
+            receive(new BatchEvent.Columns(0, [new ResultColumn("name", "nvarchar", false)]));
+            receive(new BatchEvent.Row(0, [profile.Server]));
+            receive(new BatchEvent.SetEnd(0));
+            receive(new BatchEvent.BatchEnd(true));
+            return Task.FromResult(new BatchResult(BatchOutcome.Succeeded, true));
+        }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
