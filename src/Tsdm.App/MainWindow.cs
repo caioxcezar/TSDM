@@ -797,6 +797,8 @@ public sealed partial class MainWindow : Window
         if (documents != null)
         {
             Commands.Global.Register("Options", OpenOptions);
+            // P2-007 §4: Tools ▸ Code Snippets Manager... (Ctrl+K, Ctrl+B).
+            Commands.Global.Register("SnippetsManager", () => _ = OpenSnippetsManagerAsync());
             menuBar.OpenSetting = label =>
             {
                 OpenOptions();

@@ -69,6 +69,39 @@ internal sealed partial class SqlEditor
         TextArea.Focus();
     }
 
+    /// <summary>Edit ▸ IntelliSense ▸ Surround With... (Ctrl+K, Ctrl+S): lists the surround-with snippets; the chosen
+    /// one wraps the selected lines (P2-007 §7.2).</summary>
+    internal void ShowSurroundWithPicker()
+    {
+        if (!CanEdit)
+            return;
+        DismissCompletion();
+        DismissQuickInfo();
+        DismissParameterInfo();
+        _snippetPicker = CodeSnippetPicker.ForSurroundWith(SnippetLibraryProvider());
+        _snippetPopup.Show(_snippetPicker, GetCaretVisualRect());
+        TextArea.Focus();
+    }
+
+    /// <summary>Wraps the lines the selection touches (the caret line when nothing is selected) in
+    /// <paramref name="snippet"/>: the block starts at the first line's indentation and the lines move one level in.
+    /// A selection ending at the start of a line leaves that line out. One undo step (P2-007 §7.2, §7.6).</summary>
+    internal void SurroundSelection(CodeSnippet snippet)
+    {
+        if (!CanEdit || Document is not { } document)
+            return;
+        var selection = TextArea.Selection.IsEmpty ? null : TextArea.Selection.SurroundingSegment;
+        var first = document.GetLineByOffset(selection?.Offset ?? CaretOffset);
+        var last = document.GetLineByOffset(selection?.EndOffset ?? CaretOffset);
+        if (selection is not null && last.LineNumber > first.LineNumber && selection.EndOffset == last.Offset)
+            last = last.PreviousLine;
+        var indent = TextUtilities.GetWhitespaceAfter(document, first.Offset);
+        var lines = document.GetText(first.Offset, last.EndOffset - first.Offset);
+        var unit = Options.ConvertTabsToSpaces ? new string(' ', Options.IndentationSize) : "\t";
+        var selected = CodeSnippetSurround.Reindent(lines, unit);
+        InsertSnippetAt(snippet, indent.EndOffset, last.EndOffset, selected);
+    }
+
     internal void DismissSnippetPicker()
     {
         _snippetPopup.Hide();
@@ -122,10 +155,14 @@ internal sealed partial class SqlEditor
 
     private void CommitSnippetPicker()
     {
+        var surround = _snippetPicker?.IsSurroundWith == true;
         if (_snippetPicker?.Commit() is { } snippet)
         {
             DismissSnippetPicker();
-            InsertSnippet(snippet);
+            if (surround)
+                SurroundSelection(snippet);
+            else
+                InsertSnippet(snippet);
         }
     }
 
@@ -133,15 +170,24 @@ internal sealed partial class SqlEditor
     /// indenting continuation lines to the caret column, then enters placeholder mode (P2-007 §7.1, §7.6).</summary>
     internal void InsertSnippet(CodeSnippet snippet)
     {
-        if (!CanEdit || Document is not { } document)
+        if (!CanEdit || Document is null)
+            return;
+        var start = TextArea.Selection.IsEmpty ? CaretOffset : TextArea.Selection.SurroundingSegment.Offset;
+        var end = TextArea.Selection.IsEmpty ? CaretOffset : TextArea.Selection.SurroundingSegment.EndOffset;
+        InsertSnippetAt(snippet, start, end, selected: null);
+    }
+
+    /// <summary>Replaces <paramref name="start"/>..<paramref name="end"/> with the snippet; <paramref name="selected"/>
+    /// fills <c>$selected$</c> (Surround With) and is dropped for an expansion.</summary>
+    private void InsertSnippetAt(CodeSnippet snippet, int start, int end, string? selected)
+    {
+        if (Document is not { } document)
             return;
 
         EndSnippetPlaceholders();
         EndTyping();
         _typing.Break();
 
-        var start = TextArea.Selection.IsEmpty ? CaretOffset : TextArea.Selection.SurroundingSegment.Offset;
-        var end = TextArea.Selection.IsEmpty ? CaretOffset : TextArea.Selection.SurroundingSegment.EndOffset;
         var line = document.GetLineByOffset(start);
         var lineIndent = TextUtilities.GetWhitespaceAfter(document, line.Offset);
         var beforeCaret = document.GetText(line.Offset, start - line.Offset);
@@ -150,7 +196,7 @@ internal sealed partial class SqlEditor
             ? new string(' ', VisualWidth(beforeCaret) - VisualWidth(document.GetText(lineIndent)))
             : string.Empty;
 
-        var body = BuildSnippet(snippet, padding);
+        var body = BuildSnippet(snippet, padding, selected);
         using (document.RunUpdate())
         {
             if (end > start)
@@ -247,7 +293,7 @@ internal sealed partial class SqlEditor
 
     /// <summary>Maps a parsed body to AvaloniaEdit snippet elements: the first occurrence of each literal is the
     /// replaceable field and later occurrences are bound to it, so typing updates them together.</summary>
-    private static Snippet BuildSnippet(CodeSnippet snippet, string padding)
+    private static Snippet BuildSnippet(CodeSnippet snippet, string padding, string? selected)
     {
         var result = new Snippet();
         var fields = new Dictionary<string, SnippetReplaceableTextElement>(StringComparer.Ordinal);
@@ -271,6 +317,12 @@ internal sealed partial class SqlEditor
                     break;
                 case CodeSnippetPart.End:
                     result.Elements.Add(new SnippetCaretElement());
+                    break;
+                case CodeSnippetPart.Selected when !string.IsNullOrEmpty(selected):
+                    result.Elements.Add(new SnippetTextElement
+                    {
+                        Text = padding.Length == 0 ? selected : selected.Replace("\n", "\n" + padding, StringComparison.Ordinal)
+                    });
                     break;
                 default:
                     // $selected$ only carries text for Surround With; an expansion drops it.

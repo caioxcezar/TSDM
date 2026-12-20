@@ -112,7 +112,9 @@ public sealed class CodeSnippetTests : IDisposable
         Assert.All(library.Folders.Where(folder => folder.IsShipped), folder =>
         {
             Assert.NotEmpty(folder.Snippets);
-            Assert.All(folder.Snippets, snippet => Assert.True(snippet.IsExpansion));
+            var surround = folder.Name == CodeSnippetLibrary.SurroundWithFolder;
+            Assert.All(folder.Snippets, snippet => Assert.Equal(!surround, snippet.IsExpansion));
+            Assert.All(folder.Snippets, snippet => Assert.Equal(surround, snippet.IsSurroundsWith));
         });
         var table = library.Folders.Single(folder => folder.Name == "Table");
         Assert.Contains("Create Table", table.Snippets.Select(snippet => snippet.Title));
@@ -146,7 +148,8 @@ public sealed class CodeSnippetTests : IDisposable
 
         Assert.Null(picker.Folder);
         Assert.Equal("", picker.Breadcrumb);
-        Assert.Equal([.. CodeSnippetLibrary.ShippedFolderNames, CodeSnippetLibrary.MyCodeSnippets],
+        Assert.Equal([.. CodeSnippetLibrary.ShippedFolderNames.Where(name => name != CodeSnippetLibrary.SurroundWithFolder),
+                CodeSnippetLibrary.MyCodeSnippets],
             picker.Items.Select(item => item.Label));
         Assert.All(picker.Items, item => Assert.True(item.IsFolder));
 
@@ -180,6 +183,7 @@ public sealed class CodeSnippetTests : IDisposable
     {
         var picker = new CodeSnippetPicker(CodeSnippetLibrary.Load(userRoot: null), snippet => snippet.IsSurroundsWith);
 
-        Assert.Equal([CodeSnippetLibrary.MyCodeSnippets], picker.Items.Select(item => item.Label));
+        // Only the shipped Surround With folder holds surround-with snippets; the user folder is always listed.
+        Assert.Equal([CodeSnippetLibrary.SurroundWithFolder, CodeSnippetLibrary.MyCodeSnippets], picker.Items.Select(item => item.Label));
     }
 }

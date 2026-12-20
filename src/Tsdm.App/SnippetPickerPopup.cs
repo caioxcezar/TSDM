@@ -28,13 +28,17 @@ internal sealed class SnippetPickerPopup
     private readonly ListBox _list;
     private readonly TextBlock _breadcrumb;
     private readonly TextBlock _filter;
+    private readonly TextBlock _prompt;
+    private readonly Localizer _language;
     private CodeSnippetPicker? _picker;
     private bool _syncing;
 
     public SnippetPickerPopup(Localizer language, Control placementTarget)
     {
+        _language = language;
         var prompt = new TextBlock { Name = "SnippetPickerPromptText", VerticalAlignment = VerticalAlignment.Center };
-        prompt.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "SnippetPickerPrompt"));
+        prompt.Text = language["SnippetPickerPrompt"];
+        _prompt = prompt;
         _breadcrumb = new TextBlock { Name = "SnippetPickerBreadcrumb", VerticalAlignment = VerticalAlignment.Center };
         _filter = new TextBlock { Name = "SnippetPickerFilter", VerticalAlignment = VerticalAlignment.Center };
         var header = new StackPanel
@@ -137,6 +141,8 @@ internal sealed class SnippetPickerPopup
         _syncing = true;
         try
         {
+            // P2-007 §6: the same popup reads "Insert Snippet:" or "Surround With:".
+            _prompt.Text = _language[picker.IsSurroundWith ? "SnippetSurroundPrompt" : "SnippetPickerPrompt"];
             _breadcrumb.Text = picker.Breadcrumb;
             _filter.Text = picker.Filter;
             if (!ReferenceEquals(_list.ItemsSource, picker.Items))

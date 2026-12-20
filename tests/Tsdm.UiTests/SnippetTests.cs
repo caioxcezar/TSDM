@@ -14,7 +14,7 @@ using Xunit;
 namespace Tsdm.UiTests;
 
 /// <summary>P2-007 snippet engine: picker, placeholders and undo (P-21, #64).</summary>
-public class SnippetTests
+public partial class SnippetTests
 {
     [AvaloniaFact]
     public void P2007_1_CtrlKCtrlXShowsFoldersAndTableCreateTableInsertsHighlightedPlaceholders()
@@ -31,7 +31,9 @@ public class SnippetTests
             // The popup is hosted in the editor pane, so it is part of the visual tree and renders.
             Assert.True(editor.SnippetPopup.ListBox.IsEffectivelyVisible);
             Assert.True(editor.SnippetPopup.ListBox.Bounds.Height > 0);
-            Assert.Equal([.. CodeSnippetLibrary.ShippedFolderNames, CodeSnippetLibrary.MyCodeSnippets],
+            // Surround With holds no expansion snippet, so Insert Snippet hides it.
+            Assert.Equal([.. CodeSnippetLibrary.ShippedFolderNames.Where(name => name != CodeSnippetLibrary.SurroundWithFolder),
+                    CodeSnippetLibrary.MyCodeSnippets],
                 picker.Items.Select(item => item.Label));
             Assert.Equal(picker.Items.Count, editor.SnippetPopup.ListBox.ItemCount);
 

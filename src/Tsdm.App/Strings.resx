@@ -15902,4 +15902,108 @@ Last executed: {3}</value>
     <value>{0} of {1}</value>
     <comment>Actual plan node rows †. {0} actual rows, {1} estimated rows.</comment>
   </data>
+  <data name="SnippetSurroundPrompt" xml:space="preserve">
+    <value>Surround With:</value>
+    <comment>P2-007 Surround With picker prompt.</comment>
+  </data>
+  <data name="SnippetsManagerTitle" xml:space="preserve">
+    <value>Code Snippets Manager</value>
+    <comment>Code Snippets Manager title (P2-007 §4).</comment>
+  </data>
+  <data name="SnippetsManagerTreeName" xml:space="preserve">
+    <value>Snippet folders</value>
+    <comment>Accessible name of the snippet folder tree.</comment>
+  </data>
+  <data name="SnippetsManagerLanguageLabel" xml:space="preserve">
+    <value>Language:</value>
+    <comment>Code Snippets Manager field (P2-007 §4).</comment>
+  </data>
+  <data name="SnippetsManagerLocationLabel" xml:space="preserve">
+    <value>Location:</value>
+    <comment>Code Snippets Manager field (P2-007 §4).</comment>
+  </data>
+  <data name="SnippetsManagerBuiltIn" xml:space="preserve">
+    <value>(built into TSDM)</value>
+    <comment>Location of a shipped snippet folder †.</comment>
+  </data>
+  <data name="SnippetsManagerAdd" xml:space="preserve">
+    <value>Add...</value>
+    <comment>Code Snippets Manager button (P2-007 §5).</comment>
+  </data>
+  <data name="SnippetsManagerRemove" xml:space="preserve">
+    <value>Remove</value>
+    <comment>Code Snippets Manager button (P2-007 §5).</comment>
+  </data>
+  <data name="SnippetsManagerImport" xml:space="preserve">
+    <value>Import...</value>
+    <comment>Code Snippets Manager button (P2-007 §5).</comment>
+  </data>
+  <data name="SnippetsManagerAddTitle" xml:space="preserve">
+    <value>Add Snippet Folder</value>
+    <comment>Folder picker title for Add... †.</comment>
+  </data>
+  <data name="SnippetsManagerImportTitle" xml:space="preserve">
+    <value>Import Code Snippets</value>
+    <comment>File picker title for Import... †.</comment>
+  </data>
+  <data name="SnippetsManagerFileType" xml:space="preserve">
+    <value>Code snippets</value>
+    <comment>File type filter name for .snippet files.</comment>
+  </data>
+  <data name="SnippetsManagerDescription" xml:space="preserve">
+    <value>Description: {0}</value>
+    <comment>Snippet detail (P2-007 §4).</comment>
+  </data>
+  <data name="SnippetsManagerShortcut" xml:space="preserve">
+    <value>Shortcut: {0}</value>
+    <comment>Snippet detail (P2-007 §4).</comment>
+  </data>
+  <data name="SnippetsManagerTypes" xml:space="preserve">
+    <value>SnippetTypes: {0}</value>
+    <comment>Snippet detail (P2-007 §4).</comment>
+  </data>
+  <data name="SnippetsManagerAuthor" xml:space="preserve">
+    <value>Author: {0}</value>
+    <comment>Snippet detail (P2-007 §4).</comment>
+  </data>
+  <data name="SnippetsManagerImportRejected" xml:space="preserve">
+    <value>These files were not imported because they are not valid snippets:</value>
+    <comment>Import rejection message (P2-007 §7.4).</comment>
+  </data>
+  <data name="SnippetsManagerRejectedFile" xml:space="preserve">
+    <value>{0}: {1}</value>
+    <comment>One rejected file. {0} file name, {1} reason.</comment>
+  </data>
+  <data name="SnippetErrorNotXml" xml:space="preserve">
+    <value>The file is not valid XML.</value>
+    <comment>Snippet file error (P2-007 §7.4).</comment>
+  </data>
+  <data name="SnippetErrorNoSnippet" xml:space="preserve">
+    <value>The file has no CodeSnippet element.</value>
+    <comment>Snippet file error (P2-007 §7.4).</comment>
+  </data>
+  <data name="SnippetErrorMissingTitle" xml:space="preserve">
+    <value>A snippet has no title.</value>
+    <comment>Snippet file error (P2-007 §7.4).</comment>
+  </data>
+  <data name="SnippetErrorMissingCode" xml:space="preserve">
+    <value>A snippet has no Code element.</value>
+    <comment>Snippet file error (P2-007 §7.4).</comment>
+  </data>
+  <data name="SnippetErrorUnsupportedLanguage" xml:space="preserve">
+    <value>The code language is not SQL:</value>
+    <comment>Snippet file error (P2-007 §7.4); followed by the language.</comment>
+  </data>
+  <data name="SnippetErrorMissingSnippetType" xml:space="preserve">
+    <value>A snippet is neither Expansion nor SurroundsWith.</value>
+    <comment>Snippet file error (P2-007 §7.4).</comment>
+  </data>
+  <data name="SnippetErrorMissingLiteralId" xml:space="preserve">
+    <value>A declared literal has no ID.</value>
+    <comment>Snippet file error (P2-007 §7.4).</comment>
+  </data>
+  <data name="SnippetErrorNone" xml:space="preserve">
+    <value></value>
+    <comment>Unused: a valid snippet file has no error.</comment>
+  </data>
 </root>

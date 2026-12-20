@@ -102,8 +102,10 @@ public class QueryEditorContextMenuTests
             // P-21 (#64) implements Insert Snippet.
             Assert.True(Find(contextMenu, "InsertSnippet").Command!.CanExecute(null));
 
+            // P-22 (#94) implements Surround With.
+            Assert.True(Find(contextMenu, "SurroundWith").Command!.CanExecute(null));
+
             // Phase 2 placeholders remain disabled until implemented.
-            Assert.False(Find(contextMenu, "SurroundWith").Command!.CanExecute(null));
             // P-01 (#201) implements the estimated plan and the actual plan toggle.
             Assert.True(Find(contextMenu, "EstimatedPlan").Command!.CanExecute(null));
             Assert.True(Find(contextMenu, "ActualPlan").Command!.CanExecute(null));
