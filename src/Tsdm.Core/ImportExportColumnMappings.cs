@@ -60,8 +60,16 @@ public sealed record ImportExportColumnMappings
     /// <summary>The writable columns of an existing destination table, or <c>null</c> for a new table.</summary>
     public IReadOnlyList<ImportExportColumn>? DestinationColumns { get; }
 
+    /// <summary>True when the destination is a flat file rather than a SQL table.</summary>
+    public bool IsFlatFileDestination { get; private init; }
+
+    /// <summary>Display name of the destination (file path for a flat file, <c>[schema].[table]</c> otherwise).</summary>
+    public string DestinationDisplayName => _flatFileDestinationPath ?? Destination.DisplayName;
+
+    private string? _flatFileDestinationPath;
+
     /// <summary>True when the wizard creates the destination table: Create destination table and Edit SQL... apply.</summary>
-    public bool IsNewTable => DestinationColumns is null;
+    public bool IsNewTable => !IsFlatFileDestination && DestinationColumns is null;
 
     public IReadOnlyList<ImportExportColumnMapping> Columns { get; private init; }
 
@@ -78,10 +86,12 @@ public sealed record ImportExportColumnMappings
     public string? EditedCreateTableSql { get; private init; }
 
     /// <summary>Actions offered: Create destination table for a new table; Delete rows or Append rows for an
-    /// existing one (P2-010 §4).</summary>
-    public IReadOnlyList<ImportExportTableAction> AvailableActions => IsNewTable
-        ? [ImportExportTableAction.Create]
-        : [ImportExportTableAction.DeleteRows, ImportExportTableAction.Append];
+    /// existing one; none for a flat-file destination (P2-010 §4).</summary>
+    public IReadOnlyList<ImportExportTableAction> AvailableActions => IsFlatFileDestination
+        ? []
+        : IsNewTable
+            ? [ImportExportTableAction.Create]
+            : [ImportExportTableAction.DeleteRows, ImportExportTableAction.Append];
 
     /// <summary>Destination column names offered for each row, after <c>&lt;ignore&gt;</c>: the existing table's
     /// writable columns, or for a new table the source column names.</summary>
@@ -116,6 +126,24 @@ public sealed record ImportExportColumnMappings
         return new ImportExportColumnMappings(source, destination, writable, columns);
     }
 
+    /// <summary>Default mappings for a flat-file destination: every source column maps to its own name and can be
+    /// renamed or ignored.</summary>
+    public static ImportExportColumnMappings CreateForFlatFile(string source, IReadOnlyList<ImportExportColumn> sourceColumns,
+        string destinationPath)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(sourceColumns);
+        ArgumentNullException.ThrowIfNull(destinationPath);
+        var columns = sourceColumns.Select((column, ordinal) =>
+            new ImportExportColumnMapping(ordinal, column.Name, column.TypeName, column.Name,
+                NewTableType(column.TypeName), column.Nullable ?? true)).ToArray();
+        return new ImportExportColumnMappings(source, new ImportExportTable("dbo", "FlatFile"), null, columns)
+        {
+            IsFlatFileDestination = true,
+            _flatFileDestinationPath = destinationPath
+        };
+    }
+
     public ImportExportColumnMappings WithAction(ImportExportTableAction action) =>
         AvailableActions.Contains(action) ? this with { Action = action } : this;
 
@@ -125,7 +153,7 @@ public sealed record ImportExportColumnMappings
     {
         var column = Columns[row];
         if (destination is null)
-            return Replace(row, column with { Destination = null, Type = IsNewTable ? column.Type : string.Empty });
+            return Replace(row, column with { Destination = null, Type = IsNewTable || IsFlatFileDestination ? column.Type : string.Empty });
         if (DestinationColumns is { } existing)
         {
             var match = existing.FirstOrDefault(target => string.Equals(target.Name, destination, StringComparison.OrdinalIgnoreCase));
@@ -220,7 +248,8 @@ public sealed record ImportExportColumnMappings
                 if (!existing.Any(target => string.Equals(target.Name, name, StringComparison.OrdinalIgnoreCase)))
                     return new(ImportExportMappingProblemKind.UnknownColumn, name);
             }
-            else if (!TableDesignerDataTypeCatalog.TryParse(column.Type, out _) &&
+            else if (!IsFlatFileDestination &&
+                     !TableDesignerDataTypeCatalog.TryParse(column.Type, out _) &&
                      !string.Equals(column.Type, column.SourceType, StringComparison.OrdinalIgnoreCase))
                 return new(ImportExportMappingProblemKind.InvalidType, name);
         }

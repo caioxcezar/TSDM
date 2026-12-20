@@ -47,7 +47,7 @@ public partial class ObjectExplorerDatabaseAvailabilityTests
             var wizard = Assert.Single(window.OwnedWindows.OfType<WizardWindow>());
             Assert.Equal("Import and Export Wizard", wizard.Title);
             Assert.Equal(["Welcome to the Import and Export Wizard", "Choose a Data Source", "Choose a Destination",
-                "Specify Table Copy or Query"], StepTitles(wizard));
+                "Specify Table Copy or Query", "Configure Flat File Destination"], StepTitles(wizard));
             Capture(wizard, theme, "welcome");
             var next = Find<Button>(wizard, "WizardNext");
             Click(next);
@@ -183,7 +183,7 @@ public partial class ObjectExplorerDatabaseAvailabilityTests
         Assert.IsType<TextBlock>(Find<Border>(wizard, "WizardCurrentStep").Child).Text;
 
     private static T Find<T>(WizardWindow wizard, string name) where T : Control =>
-        Assert.Single(wizard.GetLogicalDescendants().OfType<T>(), control => control.Name == name);
+        Assert.Single(wizard.GetLogicalDescendants().OfType<T>().Distinct(), control => control.Name == name);
 
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 

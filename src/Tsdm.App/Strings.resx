@@ -16934,4 +16934,164 @@ Last executed: {3}</value>
     <value>Properties</value>
     <comment>Pick dialog button: shows the selected schedule read-only (P2-013 §4).</comment>
   </data>
+  <data name="ImportExportDelimiterCrLf" xml:space="preserve">
+    <value>{CR}{LF}</value>
+    <comment>Flat-file delimiter option (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportDelimiterCr" xml:space="preserve">
+    <value>{CR}</value>
+    <comment>Flat-file delimiter option (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportDelimiterLf" xml:space="preserve">
+    <value>{LF}</value>
+    <comment>Flat-file delimiter option (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportDelimiterSemicolon" xml:space="preserve">
+    <value>Semicolon {;}</value>
+    <comment>Flat-file delimiter option (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportDelimiterColon" xml:space="preserve">
+    <value>Colon {:}</value>
+    <comment>Flat-file delimiter option (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportDelimiterComma" xml:space="preserve">
+    <value>Comma {,}</value>
+    <comment>Flat-file delimiter option (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportDelimiterTab" xml:space="preserve">
+    <value>Tab {t}</value>
+    <comment>Flat-file delimiter option (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportDelimiterVerticalBar" xml:space="preserve">
+    <value>Vertical bar {|}</value>
+    <comment>Flat-file delimiter option (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportTabGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>Flat File Source tab (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportTabColumns" xml:space="preserve">
+    <value>Columns</value>
+    <comment>Flat File Source tab (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportTabAdvanced" xml:space="preserve">
+    <value>Advanced</value>
+    <comment>Flat File Source tab (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportTabPreview" xml:space="preserve">
+    <value>Preview</value>
+    <comment>Flat File Source tab (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportHeaderRowDelimiter" xml:space="preserve">
+    <value>Header row delimiter:</value>
+    <comment>Flat File Source General tab label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportHeaderRowsToSkip" xml:space="preserve">
+    <value>Header rows to skip:</value>
+    <comment>Flat File Source General tab label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportRowDelimiter" xml:space="preserve">
+    <value>Row delimiter:</value>
+    <comment>Flat-file row delimiter label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportColumnDelimiter" xml:space="preserve">
+    <value>Column delimiter:</value>
+    <comment>Flat-file column delimiter label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportPreviewRows" xml:space="preserve">
+    <value>Preview rows:</value>
+    <comment>Flat File Source Columns tab label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportResetColumns" xml:space="preserve">
+    <value>Reset Columns</value>
+    <comment>Flat File Source Columns tab button (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportColumnsList" xml:space="preserve">
+    <value>Columns:</value>
+    <comment>Flat File Source Advanced tab list label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportColumnProperties" xml:space="preserve">
+    <value>Properties:</value>
+    <comment>Flat File Source Advanced tab properties label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportAdvName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Flat File Source Advanced property (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportAdvColumnDelimiter" xml:space="preserve">
+    <value>ColumnDelimiter</value>
+    <comment>Flat File Source Advanced property (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportAdvColumnType" xml:space="preserve">
+    <value>ColumnType</value>
+    <comment>Flat File Source Advanced property (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportAdvInputColumnWidth" xml:space="preserve">
+    <value>InputColumnWidth</value>
+    <comment>Flat File Source Advanced property (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportAdvDataPrecision" xml:space="preserve">
+    <value>DataPrecision</value>
+    <comment>Flat File Source Advanced property (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportAdvDataScale" xml:space="preserve">
+    <value>DataScale</value>
+    <comment>Flat File Source Advanced property (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportAdvDataType" xml:space="preserve">
+    <value>DataType</value>
+    <comment>Flat File Source Advanced property (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportAdvOutputColumnWidth" xml:space="preserve">
+    <value>OutputColumnWidth</value>
+    <comment>Flat File Source Advanced property (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportAdvTextQualified" xml:space="preserve">
+    <value>TextQualified</value>
+    <comment>Flat File Source Advanced property (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportNewColumn" xml:space="preserve">
+    <value>New ▾</value>
+    <comment>Flat File Source Advanced button (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportInsertBefore" xml:space="preserve">
+    <value>Insert Before</value>
+    <comment>Flat File Source Advanced New menu item.</comment>
+  </data>
+  <data name="ImportExportInsertAfter" xml:space="preserve">
+    <value>Insert After</value>
+    <comment>Flat File Source Advanced New menu item.</comment>
+  </data>
+  <data name="ImportExportAddColumn" xml:space="preserve">
+    <value>Add</value>
+    <comment>Flat File Source Advanced New menu item.</comment>
+  </data>
+  <data name="ImportExportDeleteColumn" xml:space="preserve">
+    <value>Delete</value>
+    <comment>Flat File Source Advanced button (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportSuggestTypes" xml:space="preserve">
+    <value>Suggest Types...</value>
+    <comment>Flat File Source Advanced button (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportDataRowsToSkip" xml:space="preserve">
+    <value>Data rows to skip:</value>
+    <comment>Flat File Source Preview tab label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportSourcePreviewError" xml:space="preserve">
+    <value>Could not preview the file: {0}</value>
+    <comment>Status message when reading a flat-file source preview fails. {0} is the error message.</comment>
+  </data>
+  <data name="ImportExportConfigureFlatFileDest" xml:space="preserve">
+    <value>Configure Flat File Destination</value>
+    <comment>Wizard page title (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportConfigureFlatFileDestInstruction" xml:space="preserve">
+    <value>Select the source table or view and the row and column delimiters for the destination file.</value>
+    <comment>Wizard page instruction on Configure Flat File Destination (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportSourceTableOrView" xml:space="preserve">
+    <value>Source table or view:</value>
+    <comment>Configure Flat File Destination label (P2-010 §4).</comment>
+  </data>
 </root>

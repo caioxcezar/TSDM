@@ -218,8 +218,8 @@ internal static partial class ImportExportDataWizard
 
     /// <summary>What Select Source Tables and Views lists, read from the earlier pages.</summary>
     private sealed record TablesRequest(ImportExportProvider SourceProvider, ImportExportTransfer Transfer, string Query,
-        string FilePath, IImportExportCatalog? SourceCatalog, IImportExportCatalog DestinationCatalog, string SourceKey,
-        string DestinationKey)
+        string FilePath, FlatFileSourceOptions? FlatFileSource, IImportExportCatalog? SourceCatalog,
+        IImportExportCatalog DestinationCatalog, string SourceKey, string DestinationKey)
     {
         public bool IsQuery => SourceProvider == ImportExportProvider.SqlServer && Transfer == ImportExportTransfer.Query;
 
@@ -386,7 +386,8 @@ internal static partial class ImportExportDataWizard
 
         private void UpdatePreview()
         {
-            _preview.IsEnabled = _load is null && _current?.Data is not null;
+            _preview.IsEnabled = _load is null &&
+                (_current?.Data is not null || (_current is not null && _loadedRequest?.FlatFileSource is not null));
             _editMappings.IsEnabled = _load is null && !_readingColumns && _current is { Selected: true } current &&
                 ImportExportSourceSelection.TryParseTwoPart(current.Destination) is not null;
         }
@@ -422,7 +423,9 @@ internal static partial class ImportExportDataWizard
                     var token = _lifetime.Token;
                     var sourceColumns = row.Data is { } source && request.SourceCatalog is { } catalog
                         ? await catalog.DescribeAsync(source, token)
-                        : await Task.Run(() => ImportExportColumnMappings.FlatFileColumns(FlatFileSample.Read(row.Name, token)), token);
+                        : request.FlatFileSource is { } flatFile
+                            ? await Task.Run(() => FlatFileSourceReader.DescribeColumns(flatFile, token), token)
+                            : await Task.Run(() => ImportExportColumnMappings.FlatFileColumns(FlatFileSample.Read(row.Name, token)), token);
                     var destinationColumns = existing is null
                         ? null
                         : await request.DestinationCatalog.DescribeAsync(ImportExportSource.FromTable(existing), token);
@@ -461,22 +464,36 @@ internal static partial class ImportExportDataWizard
 
         private async Task PreviewAsync()
         {
-            if (_current?.Data is not { } source || _loadedRequest?.SourceCatalog is not { } catalog ||
-                TopLevel.GetTopLevel(this) is not Window owner)
+            if (_current is null || _loadedRequest is not { } request || TopLevel.GetTopLevel(this) is not Window owner)
                 return;
 
             _preview.IsEnabled = false;
-            IReadOnlyList<ImportExportColumn> columns = [];
-            var rows = new List<IReadOnlyList<string?>>();
             try
             {
-                await catalog.ReadAsync(source, ImportExportSource.PreviewRowLimit, read => columns = read,
-                    values => rows.Add(values.Select(ImportExportSourceSelection.FormatPreviewValue).ToArray()),
-                    _lifetime.Token);
-                if (_lifetime.IsCancellationRequested)
+                ImportExportPreview preview;
+                if (_current.Data is { } source && request.SourceCatalog is { } catalog)
+                {
+                    IReadOnlyList<ImportExportColumn> columns = [];
+                    var rows = new List<IReadOnlyList<string?>>();
+                    await catalog.ReadAsync(source, ImportExportSource.PreviewRowLimit, read => columns = read,
+                        values => rows.Add(values.Select(ImportExportSourceSelection.FormatPreviewValue).ToArray()),
+                        _lifetime.Token);
+                    if (_lifetime.IsCancellationRequested)
+                        return;
+                    preview = new ImportExportPreview(columns, rows);
+                }
+                else if (request.FlatFileSource is { } flatFile)
+                {
+                    preview = await Task.Run(() => FlatFileSourceReader.ReadPreview(flatFile,
+                        ImportExportSource.PreviewRowLimit, applyDataRowsToSkip: true, _lifetime.Token), _lifetime.Token);
+                    if (_lifetime.IsCancellationRequested)
+                        return;
+                }
+                else
                     return;
+
                 Show(_status, null);
-                await ShowPreviewAsync(owner, new ImportExportPreview(columns, rows));
+                await ShowPreviewAsync(owner, _language, preview);
             }
             catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
             {
@@ -490,55 +507,6 @@ internal static partial class ImportExportDataWizard
                 if (!_lifetime.IsCancellationRequested)
                     UpdatePreview();
             }
-        }
-
-        private async Task ShowPreviewAsync(Window owner, ImportExportPreview preview)
-        {
-            var columns = preview.Columns.Select(column => new ResultColumn(column.Name, column.TypeName, column.Nullable))
-                .ToArray();
-            var store = ResultRowStore.Create(PreviewPaths, columns.Length);
-            ResultGrid grid;
-            try
-            {
-                grid = new ResultGrid(_language, columns, store, jsonInTextAsLink: false,
-                    readRowOverride: row => preview.Rows[row], rowCountOverride: () => preview.Rows.Count);
-            }
-            catch
-            {
-                store.Dispose();
-                throw;
-            }
-
-            using var _ = grid;
-            grid.Name = "ImportExportPreviewGrid";
-            AutomationProperties.SetName(grid.Surface, _language["ImportExportPreviewTitle"]);
-            grid.Refresh();
-            var close = new Button
-            {
-                Name = "ImportExportPreviewClose",
-                Content = _language["Close"],
-                IsDefault = true,
-                IsCancel = true,
-                MinWidth = 90,
-                HorizontalAlignment = HorizontalAlignment.Right
-            };
-            var layout = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Margin = new Thickness(12), RowSpacing = 12 };
-            layout.Children.Add(grid);
-            layout.Children.Add(close);
-            SetRow(close, 1);
-            var dialog = new Window
-            {
-                Name = "ImportExportPreviewDialog",
-                Title = _language["ImportExportPreviewTitle"],
-                Width = 720,
-                Height = 480,
-                ShowInTaskbar = false,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                RequestedThemeVariant = owner.RequestedThemeVariant,
-                Content = layout
-            };
-            close.Click += (_, _) => dialog.Close();
-            await dialog.ShowDialog(owner);
         }
 
         public void Dispose()

@@ -46,7 +46,7 @@ internal sealed class ImportExportColumnMappingsDialog : Window
         AddTo(names, new TextBlock
         {
             Name = "ImportExportMappingDestinationName",
-            Text = mappings.Destination.DisplayName,
+            Text = mappings.DestinationDisplayName,
             TextTrimming = TextTrimming.CharacterEllipsis
         }, 0, 3);
 
@@ -66,7 +66,8 @@ internal sealed class ImportExportColumnMappingsDialog : Window
         {
             Name = "ImportExportMappingIdentityInsert",
             Content = language["ImportExportIdentityInsert"],
-            IsChecked = mappings.EnableIdentityInsert
+            IsChecked = mappings.EnableIdentityInsert,
+            IsEnabled = !mappings.IsFlatFileDestination
         };
         identity.IsCheckedChanged += (_, _) => _mappings = _mappings with { EnableIdentityInsert = identity.IsChecked == true };
         var options = new StackPanel
@@ -128,7 +129,7 @@ internal sealed class ImportExportColumnMappingsDialog : Window
             GroupName = "ImportExportTableAction",
             Content = _language[textKey],
             IsEnabled = _mappings.AvailableActions.Contains(action),
-            IsChecked = _mappings.Action == action
+            IsChecked = _mappings.AvailableActions.Contains(action) && _mappings.Action == action
         };
         button.IsCheckedChanged += (_, _) =>
         {
@@ -276,11 +277,12 @@ internal sealed class ImportExportColumnMappingsDialog : Window
             _ignore = language["ImportExportIgnore"];
             Name = mappings.Columns[index].Source;
             _source = new TextBlock { Name = "ImportExportMapSource", Text = Name, VerticalAlignment = VerticalAlignment.Center };
-            // A new table takes any typed column name; an existing table offers its writable columns only.
+            // A new table or flat file destination takes any typed column name; an existing table offers its writable columns only.
+            var editableName = mappings.IsNewTable || mappings.IsFlatFileDestination;
             _destination = new ComboBox
             {
                 Name = "ImportExportMapDestination",
-                IsEditable = mappings.IsNewTable,
+                IsEditable = editableName,
                 ItemsSource = new[] { _ignore }.Concat(mappings.DestinationChoices).ToArray(),
                 HorizontalAlignment = HorizontalAlignment.Stretch
             };
@@ -302,7 +304,7 @@ internal sealed class ImportExportColumnMappingsDialog : Window
             AutomationProperties.SetName(_precision, language.Format("ImportExportMapPrecisionField", Name));
             AutomationProperties.SetName(_scale, language.Format("ImportExportMapScaleField", Name));
 
-            if (mappings.IsNewTable)
+            if (editableName)
                 _destination.PropertyChanged += (_, args) =>
                 {
                     if (args.Property == ComboBox.TextProperty)
@@ -365,7 +367,7 @@ internal sealed class ImportExportColumnMappingsDialog : Window
             var mapping = Mapping;
             var mappings = _owner._mappings;
             var shown = mapping.Destination ?? _ignore;
-            if (mappings.IsNewTable)
+            if (mappings.IsNewTable || mappings.IsFlatFileDestination)
             {
                 if (_destination.Text != shown && !(_destination.Text?.Trim() == shown))
                     _destination.Text = shown;
