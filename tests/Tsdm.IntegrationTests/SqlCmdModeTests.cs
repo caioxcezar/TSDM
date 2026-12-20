@@ -39,6 +39,7 @@ public class SqlCmdModeTests
         }
         finally
         {
+            SqlPools.ClearBeforeRollbackImmediate();
             await BatchScriptRunner.RunAsync(session,
                 BatchSplitter.Split($"USE master;\nALTER DATABASE [{database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;\nDROP DATABASE [{database}];"),
                 _ => { }, cancellationToken: TestContext.Current.CancellationToken);

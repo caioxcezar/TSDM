@@ -39,12 +39,21 @@ public class ObjectExplorerSessionSqlTests
     }
 
     [Fact]
-    public void BuildDatabaseScopedSqlPrependsQuotedUseWhenSwitchingDatabase()
+    public void BuildDatabaseScopedSqlPrependsQuotedUseAndRestoresInitialDatabaseWhenSwitching()
     {
         const string query = "SELECT 1;";
         Assert.Equal(
-            "USE [Sales]]2026];\nSELECT 1;",
+            "USE [Sales]]2026];\nSELECT 1;\nUSE [master];",
             ObjectExplorerSession.BuildDatabaseScopedSql("Sales]2026", "master", query));
+    }
+
+    [Fact]
+    public void BuildDatabaseScopedSqlOmitsRestoreUseWhenInitialDatabaseIsEmpty()
+    {
+        const string query = "SELECT 1;";
+        Assert.Equal(
+            "USE [Sales];\nSELECT 1;",
+            ObjectExplorerSession.BuildDatabaseScopedSql("Sales", string.Empty, query));
     }
 
     [Fact]

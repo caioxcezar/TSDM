@@ -697,36 +697,44 @@ public sealed partial class ObjectExplorerSession : IServerSession
             return [];
 
         await using var connection = await _openPooled(cancellationToken).ConfigureAwait(false);
-        await using var command = connection.CreateCommand();
-        command.CommandText = BuildDatabaseScopedSql(procedure.DatabaseName, connection.Database, ExecuteProcedureParametersSql);
-        command.Parameters.Add("@id", SqlDbType.Int).Value = objectId;
-
-        var rows = new List<(ParameterCatalogEntry Entry, string? BaseType, bool IsTableType)>();
-        string? definition = null;
-        await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        var initialDatabase = connection.Database;
+        try
         {
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            await using var command = connection.CreateCommand();
+            command.CommandText = BuildDatabaseScopedSql(procedure.DatabaseName, initialDatabase, ExecuteProcedureParametersSql);
+            command.Parameters.Add("@id", SqlDbType.Int).Value = objectId;
+
+            var rows = new List<(ParameterCatalogEntry Entry, string? BaseType, bool IsTableType)>();
+            string? definition = null;
+            await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
             {
-                rows.Add((
-                    ReadParameterEntry(reader),
-                    reader.IsDBNull(10) ? null : reader.GetString(10),
-                    !reader.IsDBNull(11) && reader.GetBoolean(11)));
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    rows.Add((
+                        ReadParameterEntry(reader),
+                        reader.IsDBNull(10) ? null : reader.GetString(10),
+                        !reader.IsDBNull(11) && reader.GetBoolean(11)));
+                }
+
+                if (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false) &&
+                    await reader.ReadAsync(cancellationToken).ConfigureAwait(false) &&
+                    !reader.IsDBNull(0))
+                {
+                    definition = reader.GetString(0);
+                }
             }
 
-            if (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false) &&
-                await reader.ReadAsync(cancellationToken).ConfigureAwait(false) &&
-                !reader.IsDBNull(0))
-            {
-                definition = reader.GetString(0);
-            }
+            var defaults = ObjectExplorerProgrammability.ParseParametersWithDefaults(definition);
+            return rows
+                .Where(row => !string.IsNullOrWhiteSpace(row.Entry.Name))
+                .Select(row => ExecuteProcedureParameter.FromCatalog(
+                    row.Entry, row.BaseType, row.IsTableType, defaults.Contains(row.Entry.Name)))
+                .ToArray();
         }
-
-        var defaults = ObjectExplorerProgrammability.ParseParametersWithDefaults(definition);
-        return rows
-            .Where(row => !string.IsNullOrWhiteSpace(row.Entry.Name))
-            .Select(row => ExecuteProcedureParameter.FromCatalog(
-                row.Entry, row.BaseType, row.IsTableType, defaults.Contains(row.Entry.Name)))
-            .ToArray();
+        finally
+        {
+            await RestoreDatabaseContextAsync(connection, initialDatabase).ConfigureAwait(false);
+        }
     }
 
     public Task LoadChildrenAsync(
@@ -1150,7 +1158,29 @@ public sealed partial class ObjectExplorerSession : IServerSession
         ArgumentNullException.ThrowIfNull(sql);
         if (string.Equals(currentDatabase, databaseName, StringComparison.OrdinalIgnoreCase))
             return sql;
-        return $"USE {QuoteIdentifier(databaseName)};\n{sql}";
+        var quotedTarget = QuoteIdentifier(databaseName);
+        if (string.IsNullOrWhiteSpace(currentDatabase))
+            return $"USE {quotedTarget};\n{sql}";
+        return $"USE {quotedTarget};\n{sql}\nUSE {QuoteIdentifier(currentDatabase)};";
+    }
+
+    private static async Task RestoreDatabaseContextAsync(SqlConnection connection, string originalDatabase)
+    {
+        if (string.IsNullOrWhiteSpace(originalDatabase) ||
+            connection.State != ConnectionState.Open ||
+            string.Equals(connection.Database, originalDatabase, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        try
+        {
+            await connection.ChangeDatabaseAsync(originalDatabase, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Best-effort: if the connection is broken or cannot switch back, SqlClient will discard it.
+        }
     }
 
     /// <summary>Appends parameterized <c>WHERE</c>/<c>AND</c> predicates for <paramref name="filter"/>
@@ -1403,16 +1433,24 @@ public sealed partial class ObjectExplorerSession : IServerSession
         string? nodePath = null)
     {
         await using var connection = await _openPooled(cancellationToken).ConfigureAwait(false);
-        await using var command = connection.CreateCommand();
-        command.CommandText = BuildDatabaseScopedSql(databaseName, connection.Database, sql);
-        if (objectId is { } id)
-            command.Parameters.Add("@id", SqlDbType.Int).Value = id;
-        if (filterParameters != null)
+        var initialDatabase = connection.Database;
+        try
         {
-            foreach (var parameter in filterParameters)
-                command.Parameters.Add(parameter.ToSqlParameter());
+            await using var command = connection.CreateCommand();
+            command.CommandText = BuildDatabaseScopedSql(databaseName, initialDatabase, sql);
+            if (objectId is { } id)
+                command.Parameters.Add("@id", SqlDbType.Int).Value = id;
+            if (filterParameters != null)
+            {
+                foreach (var parameter in filterParameters)
+                    command.Parameters.Add(parameter.ToSqlParameter());
+            }
+            return await ReadCatalogEntriesAsync(command, readEntry, nodePath, cancellationToken).ConfigureAwait(false);
         }
-        return await ReadCatalogEntriesAsync(command, readEntry, nodePath, cancellationToken).ConfigureAwait(false);
+        finally
+        {
+            await RestoreDatabaseContextAsync(connection, initialDatabase).ConfigureAwait(false);
+        }
     }
 
     private async Task<List<TEntry>> ReadCatalogEntriesAsync<TEntry>(
@@ -1603,32 +1641,58 @@ public sealed partial class ObjectExplorerSession : IServerSession
 
         var nodePath = GetQueryPath(node);
         await using var connection = await _openPooled(cancellationToken).ConfigureAwait(false);
-        await using var command = connection.CreateCommand();
-        command.CommandText = BuildDatabaseScopedSql(node.DatabaseName, connection.Database, ParametersSql);
-        command.Parameters.Add("@id", SqlDbType.Int).Value = objectId;
-        using var cancelCommand = cancellationToken.Register(() =>
-        {
-            try
-            {
-                command.Cancel();
-            }
-            catch (Exception)
-            {
-                // Best-effort server cancel when Stop or Refresh invalidates the query.
-            }
-        });
-
+        var initialDatabase = connection.Database;
         var entries = new List<ParameterCatalogEntry>();
         string? routineDefinition;
         try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            routineDefinition = await ObjectExplorerQueryLog.RunAsync(
-                _outputLog, nodePath, command, ReadAsync, cancellationToken).ConfigureAwait(false);
+            await using var command = connection.CreateCommand();
+            command.CommandText = BuildDatabaseScopedSql(node.DatabaseName, initialDatabase, ParametersSql);
+            command.Parameters.Add("@id", SqlDbType.Int).Value = objectId;
+            using var cancelCommand = cancellationToken.Register(() =>
+            {
+                try
+                {
+                    command.Cancel();
+                }
+                catch (Exception)
+                {
+                    // Best-effort server cancel when Stop or Refresh invalidates the query.
+                }
+            });
+
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                routineDefinition = await ObjectExplorerQueryLog.RunAsync(
+                    _outputLog, nodePath, command, ReadAsync, cancellationToken).ConfigureAwait(false);
+            }
+            catch (SqlException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw new OperationCanceledException(cancellationToken);
+            }
+
+            async Task<string?> ReadAsync()
+            {
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    entries.Add(ReadParameterEntry(reader));
+                }
+
+                if (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false) &&
+                    await reader.ReadAsync(cancellationToken).ConfigureAwait(false) &&
+                    !reader.IsDBNull(0))
+                {
+                    return reader.GetString(0);
+                }
+                return null;
+            }
         }
-        catch (SqlException) when (cancellationToken.IsCancellationRequested)
+        finally
         {
-            throw new OperationCanceledException(cancellationToken);
+            await RestoreDatabaseContextAsync(connection, initialDatabase).ConfigureAwait(false);
         }
 
         var parentKind = node.Parent?.FolderKind ?? ObjectExplorerFolderKind.None;
@@ -1636,24 +1700,6 @@ public sealed partial class ObjectExplorerSession : IServerSession
         {
             cancellationToken.ThrowIfCancellationRequested();
             onChild(descriptor);
-        }
-
-        async Task<string?> ReadAsync()
-        {
-            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                entries.Add(ReadParameterEntry(reader));
-            }
-
-            if (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false) &&
-                await reader.ReadAsync(cancellationToken).ConfigureAwait(false) &&
-                !reader.IsDBNull(0))
-            {
-                return reader.GetString(0);
-            }
-            return null;
         }
     }
 
