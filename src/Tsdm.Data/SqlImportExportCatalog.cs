@@ -30,29 +30,10 @@ public sealed class SqlImportExportCatalog(string database, Func<CancellationTok
     public async Task<ImportExportParseResult> ParseQueryAsync(string query, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(query);
-        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var command = connection.CreateCommand();
-        command.CommandText = "sys.sp_describe_first_result_set";
-        command.CommandType = CommandType.StoredProcedure;
-        command.CommandTimeout = ImportExportSource.ParseTimeoutSeconds;
-        command.Parameters.Add("@tsql", SqlDbType.NVarChar, -1).Value = query;
-        var columns = new List<ImportExportColumn>();
+        IReadOnlyList<ImportExportColumn> columns;
         try
         {
-            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            var hidden = reader.GetOrdinal("is_hidden");
-            var name = reader.GetOrdinal("name");
-            var type = reader.GetOrdinal("system_type_name");
-            var nullable = reader.GetOrdinal("is_nullable");
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                if (reader.GetBoolean(hidden))
-                    continue;
-                columns.Add(new ImportExportColumn(
-                    reader.IsDBNull(name) ? string.Empty : reader.GetString(name),
-                    reader.IsDBNull(type) ? string.Empty : reader.GetString(type),
-                    reader.IsDBNull(nullable) ? null : reader.GetBoolean(nullable)));
-            }
+            columns = await DescribeFirstResultSetAsync(query, cancellationToken).ConfigureAwait(false);
         }
         catch (SqlException error) when (!cancellationToken.IsCancellationRequested)
         {
@@ -61,6 +42,45 @@ public sealed class SqlImportExportCatalog(string database, Func<CancellationTok
 
         // A statement without a result set (for example UPDATE) has nothing to copy.
         return columns.Count == 0 ? ImportExportParseResult.NoResultSet : new ImportExportParseResult(columns);
+    }
+
+    public Task<IReadOnlyList<ImportExportColumn>> DescribeAsync(ImportExportSource source, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return DescribeFirstResultSetAsync(source.SelectStatement, cancellationToken);
+    }
+
+    /// <summary>Describes the first result set through <c>sys.sp_describe_first_result_set</c> (P2-010 §9 Query
+    /// parse), skipping hidden browse-mode columns.</summary>
+    private async Task<IReadOnlyList<ImportExportColumn>> DescribeFirstResultSetAsync(string statement,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "sys.sp_describe_first_result_set";
+        command.CommandType = CommandType.StoredProcedure;
+        command.CommandTimeout = ImportExportSource.ParseTimeoutSeconds;
+        command.Parameters.Add("@tsql", SqlDbType.NVarChar, -1).Value = statement;
+        var columns = new List<ImportExportColumn>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var hidden = reader.GetOrdinal("is_hidden");
+        var name = reader.GetOrdinal("name");
+        var type = reader.GetOrdinal("system_type_name");
+        var nullable = reader.GetOrdinal("is_nullable");
+        var identity = reader.GetOrdinal("is_identity_column");
+        var computed = reader.GetOrdinal("is_computed_column");
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (reader.GetBoolean(hidden))
+                continue;
+            columns.Add(new ImportExportColumn(
+                reader.IsDBNull(name) ? string.Empty : reader.GetString(name),
+                reader.IsDBNull(type) ? string.Empty : reader.GetString(type),
+                reader.IsDBNull(nullable) ? null : reader.GetBoolean(nullable),
+                !reader.IsDBNull(identity) && reader.GetBoolean(identity),
+                !reader.IsDBNull(computed) && reader.GetBoolean(computed)));
+        }
+        return columns;
     }
 
     public async Task<long> ReadAsync(ImportExportSource source, int? maxRows,

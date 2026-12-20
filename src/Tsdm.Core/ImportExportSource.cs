@@ -7,8 +7,10 @@ public sealed record ImportExportTable(string Schema, string Name, bool IsView =
     public string DisplayName => $"{ImportExportSource.Quote(Schema)}.{ImportExportSource.Quote(Name)}";
 }
 
-/// <summary>A column of a source query's first result set as described by the engine.</summary>
-public sealed record ImportExportColumn(string Name, string TypeName, bool? Nullable = null);
+/// <summary>A column of a source query's first result set, or of a destination table, as described by the engine.
+/// Identity and computed columns matter to Column Mappings (P2-010 §4).</summary>
+public sealed record ImportExportColumn(string Name, string TypeName, bool? Nullable = null, bool IsIdentity = false,
+    bool IsComputed = false);
 
 /// <summary>The outcome of Parse on Provide a Source Query (P2-010 §4).</summary>
 public sealed record ImportExportParseResult(IReadOnlyList<ImportExportColumn> Columns, string? Error = null)
@@ -69,8 +71,10 @@ public sealed record ImportExportSource
     internal static string Quote(string identifier) => "[" + identifier.Replace("]", "]]", StringComparison.Ordinal) + "]";
 }
 
-/// <summary>One row of Select Source Tables and Views: the checked state, the source and its destination.</summary>
-public sealed record ImportExportMapping(string Source, string Destination, bool Selected);
+/// <summary>One row of Select Source Tables and Views: the checked state, the source and its destination, and the
+/// Column Mappings edited for it (<c>null</c> while the defaults of P2-010 §7 rule 4 apply).</summary>
+public sealed record ImportExportMapping(string Source, string Destination, bool Selected,
+    ImportExportColumnMappings? Columns = null);
 
 /// <summary>Reads the database side of the Import and Export Wizard for one server and database.</summary>
 public interface IImportExportCatalog
@@ -81,6 +85,10 @@ public interface IImportExportCatalog
     /// <summary>Describes the query's first result set without running it (P2-010 §9 Query parse). Engine
     /// errors, such as a syntax error, come back in <see cref="ImportExportParseResult.Error"/>.</summary>
     Task<ImportExportParseResult> ParseQueryAsync(string query, CancellationToken cancellationToken);
+
+    /// <summary>The columns of a table, view or query without reading rows, for Column Mappings (P2-010 §4). An
+    /// engine error, such as a missing table, is thrown.</summary>
+    Task<IReadOnlyList<ImportExportColumn>> DescribeAsync(ImportExportSource source, CancellationToken cancellationToken);
 
     /// <summary>Streams the first result set of <paramref name="source"/>: the columns once, then every row in
     /// order, stopping after <paramref name="maxRows"/> rows when given. Returns the number of rows read.</summary>

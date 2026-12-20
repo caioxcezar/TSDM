@@ -235,8 +235,11 @@ internal static partial class ImportExportDataWizard
         private readonly List<SourceRow> _sources = [];
         private readonly TextBlock _status = Status("ImportExportTablesStatus");
         private readonly Button _preview;
+        private readonly Button _editMappings;
         private readonly CancellationTokenSource _lifetime = new();
+        private IReadOnlyList<ImportExportTable> _destinationTables = [];
         private CancellationTokenSource? _load;
+        private bool _readingColumns;
         private string? _loadedKey;
         private TablesRequest? _loadedRequest;
         private SourceRow? _current;
@@ -259,12 +262,14 @@ internal static partial class ImportExportDataWizard
             AutomationProperties.SetLabeledBy(list.Child, label);
             _preview = new Button { Name = "ImportExportPreview", Content = language["ImportExportPreview"], IsEnabled = false };
             _preview.Click += async (_, _) => await PreviewAsync();
+            _editMappings = new Button { Name = "ImportExportEditMappings", Content = language["ImportExportEditMappings"], IsEnabled = false };
+            _editMappings.Click += async (_, _) => await EditMappingsAsync();
             var buttons = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
                 HorizontalAlignment = HorizontalAlignment.Right,
                 Spacing = 8,
-                Children = { _preview }
+                Children = { _editMappings, _preview }
             };
             Children.Add(label);
             Children.Add(list);
@@ -282,7 +287,7 @@ internal static partial class ImportExportDataWizard
             ImportExportSourceSelection.IsValid(Mappings, _loadedRequest?.IsQuery == true);
 
         public IReadOnlyList<ImportExportMapping> Mappings =>
-            _sources.Select(row => new ImportExportMapping(row.Name, row.Destination, row.Selected)).ToArray();
+            _sources.Select(row => new ImportExportMapping(row.Name, row.Destination, row.Selected, row.Columns)).ToArray();
 
         private async Task LoadAsync()
         {
@@ -309,6 +314,7 @@ internal static partial class ImportExportDataWizard
                 if (token.IsCancellationRequested)
                     return;
 
+                _destinationTables = destinationTables;
                 var destinations = destinationTables.Where(table => !table.IsView).Select(table => table.DisplayName).ToArray();
                 if (request.SourceProvider == ImportExportProvider.FlatFile)
                     AddRow(new SourceRow(this, request.FilePath, null,
@@ -378,7 +384,80 @@ internal static partial class ImportExportDataWizard
             Changed?.Invoke();
         }
 
-        private void UpdatePreview() => _preview.IsEnabled = _load is null && _current?.Data is not null;
+        private void UpdatePreview()
+        {
+            _preview.IsEnabled = _load is null && _current?.Data is not null;
+            _editMappings.IsEnabled = _load is null && !_readingColumns && _current is { Selected: true } current &&
+                ImportExportSourceSelection.TryParseTwoPart(current.Destination) is not null;
+        }
+
+        private static bool SameTable(ImportExportTable left, ImportExportTable? right) =>
+            right is not null &&
+            string.Equals(left.Schema, right.Schema, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(left.Name, right.Name, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Edit Mappings... (P2-010 §4): reads the current source's columns and, for an existing destination
+        /// table, its columns, then opens Column Mappings. The result is kept for the row until its destination
+        /// changes.</summary>
+        private async Task EditMappingsAsync()
+        {
+            if (_current is not { Selected: true } row || _loadedRequest is not { } request ||
+                ImportExportSourceSelection.TryParseTwoPart(row.Destination) is not { } parsed ||
+                TopLevel.GetTopLevel(this) is not Window owner)
+                return;
+
+            var existing = _destinationTables.FirstOrDefault(table => !table.IsView && SameTable(table, parsed));
+            var destination = existing ?? parsed;
+            var mappings = row.Columns is { } kept && SameTable(kept.Destination, destination) &&
+                           kept.IsNewTable == (existing is null)
+                ? kept
+                : null;
+            _readingColumns = true;
+            UpdatePreview();
+            try
+            {
+                if (mappings is null)
+                {
+                    Show(_status, _language["ImportExportReadingColumns"]);
+                    var token = _lifetime.Token;
+                    var sourceColumns = row.Data is { } source && request.SourceCatalog is { } catalog
+                        ? await catalog.DescribeAsync(source, token)
+                        : await Task.Run(() => ImportExportColumnMappings.FlatFileColumns(FlatFileSample.Read(row.Name, token)), token);
+                    var destinationColumns = existing is null
+                        ? null
+                        : await request.DestinationCatalog.DescribeAsync(ImportExportSource.FromTable(existing), token);
+                    if (_lifetime.IsCancellationRequested)
+                        return;
+                    mappings = ImportExportColumnMappings.Create(row.Name, sourceColumns, destination, destinationColumns);
+                }
+
+                Show(_status, null);
+                var result = await new ImportExportColumnMappingsDialog(_language, mappings)
+                {
+                    RequestedThemeVariant = owner.RequestedThemeVariant
+                }.ShowDialog<ImportExportColumnMappings?>(owner);
+                // The list may have been read again, or the destination retyped, while the columns were read.
+                if (result is not null && _sources.Contains(row) &&
+                    SameTable(destination, ImportExportSourceSelection.TryParseTwoPart(row.Destination)))
+                    row.Columns = result;
+                Changed?.Invoke();
+            }
+            catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+            {
+            }
+            catch (Exception error) when (!_lifetime.IsCancellationRequested)
+            {
+                Show(_status, _language.Format("ImportExportColumnsFailed", error.Message));
+            }
+            finally
+            {
+                if (!_lifetime.IsCancellationRequested)
+                {
+                    _readingColumns = false;
+                    UpdatePreview();
+                }
+            }
+        }
 
         private async Task PreviewAsync()
         {
@@ -498,8 +577,12 @@ internal static partial class ImportExportDataWizard
                 Check.IsCheckedChanged += (_, _) => page.OnRowChanged(this, focused: true);
                 DestinationBox.PropertyChanged += (_, args) =>
                 {
-                    if (args.Property == ComboBox.TextProperty)
-                        page.OnRowChanged(this, focused: false);
+                    if (args.Property != ComboBox.TextProperty)
+                        return;
+                    // Column Mappings belong to one destination; another destination starts from its defaults.
+                    if (Columns is { } kept && !SameTable(kept.Destination, ImportExportSourceSelection.TryParseTwoPart(Destination)))
+                        Columns = null;
+                    page.OnRowChanged(this, focused: false);
                 };
                 foreach (var control in new Control[] { Check, DestinationBox })
                     control.GotFocus += (_, _) => page.OnRowChanged(this, focused: true);
@@ -512,6 +595,9 @@ internal static partial class ImportExportDataWizard
             public ComboBox DestinationBox { get; }
             public bool Selected => Check.IsChecked == true;
             public string Destination => DestinationBox.Text ?? string.Empty;
+
+            /// <summary>Column Mappings accepted for the current destination, or <c>null</c> for the defaults.</summary>
+            public ImportExportColumnMappings? Columns { get; set; }
         }
     }
 }
