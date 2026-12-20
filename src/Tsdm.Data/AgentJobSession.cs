@@ -35,11 +35,23 @@ public sealed class SqlAgentJobSession(SqlConnection connection) : IAgentJobSess
     internal const string SchedulesSql = """
         SELECT sc.schedule_id, sc.name, sc.enabled, sc.freq_type, sc.freq_interval, sc.freq_subday_type,
                sc.freq_subday_interval, sc.freq_relative_interval, sc.freq_recurrence_factor,
-               sc.active_start_date, sc.active_end_date, sc.active_start_time, sc.active_end_time
+               sc.active_start_date, sc.active_end_date, sc.active_start_time, sc.active_end_time,
+               (SELECT COUNT(*) FROM msdb.dbo.sysjobschedules AS uses WHERE uses.schedule_id = sc.schedule_id)
         FROM msdb.dbo.sysjobschedules AS js
         INNER JOIN msdb.dbo.sysschedules AS sc ON sc.schedule_id = js.schedule_id
         WHERE js.job_id = @job_id
         ORDER BY sc.schedule_id;
+        """;
+
+    /// <summary>Pick Schedule for Job lists the schedules the job owner owns (P2-013 §4).</summary>
+    internal const string OwnerSchedulesSql = """
+        SELECT sc.schedule_id, sc.name, sc.enabled, sc.freq_type, sc.freq_interval, sc.freq_subday_type,
+               sc.freq_subday_interval, sc.freq_relative_interval, sc.freq_recurrence_factor,
+               sc.active_start_date, sc.active_end_date, sc.active_start_time, sc.active_end_time,
+               (SELECT COUNT(*) FROM msdb.dbo.sysjobschedules AS uses WHERE uses.schedule_id = sc.schedule_id)
+        FROM msdb.dbo.sysschedules AS sc
+        WHERE sc.owner_sid = SUSER_SID(@owner)
+        ORDER BY sc.name, sc.schedule_id;
         """;
 
     internal const string DefaultsSql = """
@@ -144,16 +156,34 @@ public sealed class SqlAgentJobSession(SqlConnection connection) : IAgentJobSess
         {
             command.CommandText = SchedulesSql;
             command.Parameters.Add(new SqlParameter("@job_id", System.Data.SqlDbType.UniqueIdentifier) { Value = jobId });
-            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                schedules.Add(new AgentJobScheduleRecord(
-                    Int(reader, 0), reader.GetString(1), Int(reader, 2) == 1, Int(reader, 3), Int(reader, 4), Int(reader, 5),
-                    Int(reader, 6), Int(reader, 7), Int(reader, 8), Int(reader, 9), Int(reader, 10), Int(reader, 11),
-                    Int(reader, 12)));
-            }
+            await ReadSchedulesAsync(command, schedules, cancellationToken).ConfigureAwait(false);
         }
         return build(stepRows, schedules);
+    }
+
+    public async Task<IReadOnlyList<AgentJobScheduleRecord>> LoadOwnerSchedulesAsync(string owner,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        var schedules = new List<AgentJobScheduleRecord>();
+        await using var command = connection.CreateCommand();
+        command.CommandText = OwnerSchedulesSql;
+        command.Parameters.Add(new SqlParameter("@owner", System.Data.SqlDbType.NVarChar, 128) { Value = owner.Trim() });
+        await ReadSchedulesAsync(command, schedules, cancellationToken).ConfigureAwait(false);
+        return schedules;
+    }
+
+    private static async Task ReadSchedulesAsync(SqlCommand command, List<AgentJobScheduleRecord> schedules,
+        CancellationToken cancellationToken)
+    {
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            schedules.Add(new AgentJobScheduleRecord(
+                Int(reader, 0), reader.GetString(1), Int(reader, 2) == 1, Int(reader, 3), Int(reader, 4), Int(reader, 5),
+                Int(reader, 6), Int(reader, 7), Int(reader, 8), Int(reader, 9), Int(reader, 10), Int(reader, 11),
+                Int(reader, 12), Int(reader, 13)));
+        }
     }
 
     public async Task ExecuteAsync(string script, CancellationToken cancellationToken = default)

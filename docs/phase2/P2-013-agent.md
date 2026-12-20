@@ -64,7 +64,7 @@ Steps
 | Move step: [↑][↓]   Start step: [1:Backup Sales ▾]                                    |
 |                                   [ New... ] [ Insert... ] [ Edit... ] [ Delete ]    |
 Schedules
-| Schedule list:  ID | Name | Enabled | Description | Jobs in schedule                  |
+| Schedule list:  ID | Name | Enabled | Description                                     |
 |                                   [ New... ] [ Pick... ] [ Edit... ] [ Remove ]      |
 Alerts
 | Alert list:  Name | Type | Enabled                    [ Add... ] [ Edit... ] [ Remove ] |
@@ -136,6 +136,22 @@ Schedule types (documented): `Start automatically when SQL Server Agent starts`,
 the CPUs become idle`, `Recurring`, `One time`. **Pick Schedule for Job** (Pick... button) lists
 schedules owned by the job owner with Name, Enabled, Description, Jobs in schedule (link) and a
 Properties button (documented).
+- TSDM †: Occurs offers `Daily`, `Weekly` and `Monthly`. Monthly is `Day [n] of every [m] month(s)` or
+  `The [first|second|third|fourth|last] [Monday…Sunday|day|weekday|weekend day] of every [m] month(s)`.
+  Occurs every takes `hour(s)` (1–24), `minute(s)` (1–1440) or `second(s)` (10–86400).
+  The schedule type enables its sections:
+  One time enables One-time occurrence, and Recurring enables Frequency, Daily frequency and Duration.
+  A new schedule is Recurring, weekly on today's weekday, once at 00:00:00, starting today with no end date.
+  OK requires a name, at least one weekday for Weekly, an end date no earlier than the start date and an
+  ending time later than the starting time.
+- The Summary reads `Occurs every week on Monday at 02:00:00. Schedule will be used starting on <date>.` †:
+  times as 24-hour `HH:mm:ss`, dates in the UI culture's short format. Other forms are `Occurs every <n> day(s)`,
+  `every <n> week(s) on <days>`, `every month on day <d> of that month`, `on the <first> <Monday> of that month`, and
+  `every <n> hour(s) between <start> and <end>`. The duration ends `Schedule will be used between <start> and <end>.`
+  One time reads `Occurs on <date> at <time>.`, and the other two types repeat their type text with a period.
+  The Schedules page and Pick Schedule for Job show the same text in Description.
+- The Jobs in schedule `...` button of the schedule dialog is not offered yet. Pick Schedule for Job shows
+  Jobs in schedule as a count, omits schedules already in the list, and opens Properties read-only †.
 
 ### Alert Properties (could)
 Pages **General**, **Response**, **Options** (documented), plus **History**.
@@ -282,7 +298,12 @@ Described per dialog above.
    `sp_add_jobstep`, `sp_update_job @start_step_id` and `sp_add_jobserver @server_name = N'(local)'`.
    All statements run in one transaction (`SET XACT_ABORT ON`, `TRY`/`CATCH`, rollback and rethrow) †.
 4. **Schedules.** New creates and attaches a schedule; Pick attaches an existing one with the same
-   owner; Remove detaches and deletes the schedule if no other job uses it (documented).
+   owner; Remove detaches and deletes the schedule if no other job uses it (documented). OK runs the page's
+   changes in the job's transaction †: `sp_detach_schedule @delete_unused_schedule = 1` for removed
+   schedules, `sp_add_schedule` + `sp_attach_schedule` for new ones, and `sp_attach_schedule @schedule_id` for
+   picked ones. Edit... updates the schedule in place with only the changed fields (`sp_update_schedule`,
+   `@new_name` on rename), so other jobs that share it see the change. Picking a schedule removed in the same
+   dialog cancels the removal.
 5. **Step output.** Output file is available only to sysadmin (documented); Log to table writes to
    `msdb.dbo.sysjobstepslogs`, and its View button works after the step ran once (documented).
 6. **Start Job at Step...**: one step → starts immediately; several → asks for the start step
@@ -313,7 +334,7 @@ Reads: `msdb.dbo.sysjobs`, `sysjobsteps`, `sysjobschedules`, `sysschedules`, `sy
 `sys.configurations (name = 'Agent XPs')` for the node state, `msdb.dbo.sp_help_jobhistory`.
 Writes: `msdb.dbo.sp_add_job`, `sp_update_job`, `sp_delete_job`, `sp_add_jobstep`,
 `sp_update_jobstep`, `sp_delete_jobstep`, `sp_add_schedule`, `sp_update_schedule`,
-`sp_attach_schedule`, `sp_detach_schedule`, `sp_add_jobserver`, `sp_start_job`, `sp_stop_job`,
+`sp_attach_schedule`, `sp_detach_schedule` (`@delete_unused_schedule = 1`), `sp_add_jobserver`, `sp_start_job`, `sp_stop_job`,
 `sp_purge_jobhistory`, `sp_add_alert`, `sp_update_alert`, `sp_add_notification`,
 `sp_add_operator`, `sp_update_operator`, `sp_add_proxy`, `sp_grant_proxy_to_subsystem`,
 `sp_set_sqlagent_properties`, `sp_cycle_agent_errorlog`.
