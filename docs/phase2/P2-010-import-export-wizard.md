@@ -62,6 +62,9 @@ Advanced
 Preview
 | Data rows to skip: [0 ⇅]   (grid)                                        [ Refresh ]        |
 ```
+TSDM details †: when a source file is chosen, Header row delimiter and Row delimiter default to the
+file's first line ending (`{CR}{LF}`, `{LF}` or `{CR}`). Fixed-width and ragged-right column widths
+are counted in characters and edited through `InputColumnWidth` on Advanced (no visual ruler).
 
 **Flat file destination** (documented): File name + Browse, Locale, Unicode, Code page, Format
 (Delimited, Fixed width, Ragged right), Text qualifier, Column names in the first data row.
@@ -105,6 +108,9 @@ Preview shows the current row's first 200 rows in a read-only grid.
 `Source table or view` (drop-down, or `[Query]`), `Row delimiter`, `Column delimiter` (fixed lists
 `{CR}{LF}`, `{CR}`, `{LF}`, `Semicolon {;}`, `Colon {:}`, `Comma {,}`, `Tab {t}`, `Vertical bar
 {|}`; no custom values; documented), `Edit Mappings...`, `Preview...`.
+TSDM details †: Row delimiter defaults to `{LF}` (§10) and Column delimiter to `Comma {,}`.
+`Edit Mappings...` opens Column Mappings with table-creation options disabled so output columns can
+be renamed or ignored; `Preview...` shows up to 200 rows of the selected source.
 
 ### Column Mappings dialog
 ```
