@@ -84,8 +84,8 @@ the concepts below are TSDM's own.
 | `type.table` | table type | `T` over a grid |
 | `sequence` | sequence | `1 2 3` |
 | `schema` | schema | bracket pair `[ ]` with dot |
-| `user` | database user | person |
-| `user.disabled` | user without CONNECT | person + red down-arrow badge |
+| `user` | database user; Agent operator (P2-013) † | person |
+| `user.disabled` | user without CONNECT; disabled Agent operator (P2-013) † | person + red down-arrow badge |
 | `role` | database/server role | two people |
 | `role.application` | application role | two people + window badge |
 | `login` | login | person with key |

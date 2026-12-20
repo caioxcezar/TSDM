@@ -424,6 +424,7 @@ public sealed partial class MainWindow : Window
         RegisterMaintenance("DisableTrigger", "ObjectExplorerDisable", ObjectExplorerMaintenanceAction.DisableTrigger);
         RegisterAgentJobCommands(language);
         RegisterAgentAlertCommands(language);
+        RegisterAgentOperatorCommands(language);
         Explorer.PropertyChanged += ExplorerStateChanged;
         Commands.Global.Register("ClearEntraCache", ClearEntraCache);
         Commands.Global.Register("Exit", () => _ = RequestCloseAsync());

@@ -23,6 +23,13 @@ public sealed partial class ObjectExplorerSession
         FROM msdb.dbo.sysalerts;
         """;
 
+    /// <summary>Operators folder (P2-013 §9).</summary>
+    internal const string AgentOperatorsSql = """
+        SELECT name,
+               enabled
+        FROM msdb.dbo.sysoperators;
+        """;
+
     internal const string UpdateAgentAlertProcedure = "msdb.dbo.sp_update_alert";
     internal const string StartAgentJobProcedure = "msdb.dbo.sp_start_job";
     internal const string StopAgentJobProcedure = "msdb.dbo.sp_stop_job";
@@ -49,6 +56,18 @@ public sealed partial class ObjectExplorerSession
         command.Parameters.Add(new SqlParameter("@name", SqlDbType.NVarChar, 128) { Value = alertName });
         command.Parameters.Add(new SqlParameter("@enabled", SqlDbType.TinyInt) { Value = enabled ? (byte)1 : (byte)0 });
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static AgentOperatorCatalogEntry ReadAgentOperatorEntry(SqlDataReader reader) => new(
+        Name: ReadString(reader, 0),
+        IsEnabled: !reader.IsDBNull(1) && Convert.ToInt32(reader.GetValue(1), CultureInfo.InvariantCulture) == 1);
+
+    public async Task<TaskDialogSession<IAgentOperatorSession>> OpenAgentOperatorSessionAsync(
+        CancellationToken cancellationToken = default)
+    {
+        // Operators are changed by sysadmin only (sp_add_operator, sp_update_operator), like alerts.
+        var raw = await OpenTaskSessionAsync(SqlAgentAlertSession.CanAlterAsync, cancellationToken).ConfigureAwait(false);
+        return new TaskDialogSession<IAgentOperatorSession>(new SqlAgentOperatorSession(raw.Connection), raw.Facts, raw.CanAlter);
     }
 
     public async Task<TaskDialogSession<IAgentAlertSession>> OpenAgentAlertSessionAsync(

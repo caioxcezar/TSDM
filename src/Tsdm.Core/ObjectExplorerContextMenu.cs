@@ -214,6 +214,9 @@ public static partial class ObjectExplorerContextMenuBuilder
             ObjectExplorerNodeKind.AgentAlert
                 or ObjectExplorerNodeKind.DisabledAgentAlert => AgentAlertPropertiesDefaultAction,
 
+            ObjectExplorerNodeKind.AgentOperator
+                or ObjectExplorerNodeKind.DisabledAgentOperator => AgentOperatorPropertiesDefaultAction,
+
             ObjectExplorerNodeKind.PrimaryKey
                 or ObjectExplorerNodeKind.UniqueKey
                 or ObjectExplorerNodeKind.ForeignKey
