@@ -63,8 +63,11 @@ internal static partial class ImportExportDataWizard
         var transfer = new TransferPage(language);
         var query = new QueryPage(language, pickers, () => source.OpenCatalog(openCatalog));
         var tables = new TablesPage(language, () => new TablesRequest(source.Provider, transfer.Transfer, query.Query,
-            source.FilePath, source.Provider == ImportExportProvider.SqlServer ? source.OpenCatalog(openCatalog) : null,
+            source.FilePath, source.FlatFileSourceOptions,
+            source.Provider == ImportExportProvider.SqlServer ? source.OpenCatalog(openCatalog) : null,
             destination.OpenCatalog(openCatalog), source.Key, destination.Key));
+        var configureFlatFileDest = new ConfigureFlatFileDestinationPage(language, () => new FlatFileDestRequest(
+            transfer.Transfer, query.Query, destination.FilePath, source.OpenCatalog(openCatalog), source.Key));
 
         wizard = new WizardWindow(language["ImportExportTitle"],
         [
@@ -84,7 +87,10 @@ internal static partial class ImportExportDataWizard
                 BeforeNext: query.ParseBeforeNextAsync),
             new(language["ImportExportSelectTables"], tables, () => tables.IsValid,
                 Instruction: language["ImportExportTablesInstruction"], HelpUri: TablesHelp,
-                IsIncluded: () => destination.Provider == ImportExportProvider.SqlServer)
+                IsIncluded: () => destination.Provider == ImportExportProvider.SqlServer),
+            new(language["ImportExportConfigureFlatFileDest"], configureFlatFileDest, () => configureFlatFileDest.IsValid,
+                Instruction: language["ImportExportConfigureFlatFileDestInstruction"], HelpUri: ConfigureFlatFileDestHelp,
+                IsIncluded: () => destination.Provider == ImportExportProvider.FlatFile)
         ], initialStep: skipWelcome.IsChecked == true ? 1 : 0);
 
         void Refresh()
@@ -100,6 +106,7 @@ internal static partial class ImportExportDataWizard
         transfer.Changed += Refresh;
         query.Changed += () => wizard.RefreshValidation();
         tables.Changed += () => wizard.RefreshValidation();
+        configureFlatFileDest.Changed += () => wizard.RefreshValidation();
         pairStatus.IsVisible = !IsSupportedPair();
         wizard.Opened += (_, _) =>
         {
@@ -112,6 +119,7 @@ internal static partial class ImportExportDataWizard
             destination.Dispose();
             query.Dispose();
             tables.Dispose();
+            configureFlatFileDest.Dispose();
         };
         return wizard;
     }
@@ -135,7 +143,9 @@ internal static partial class ImportExportDataWizard
     private sealed class EndpointPage : StackPanel, IDisposable
     {
         private readonly ComboBox _provider;
-        private readonly FlatFilePanel _file;
+        private readonly FlatFileSourcePanel? _sourceFile;
+        private readonly FlatFilePanel? _destFile;
+        private readonly Control _fileControl;
         private readonly SqlServerPanel _server;
 
         public EndpointPage(Localizer language, bool isSource, ImportExportOrigin origin,
@@ -155,11 +165,22 @@ internal static partial class ImportExportDataWizard
                     Choice(language["ImportExportSqlServer"], ImportExportProvider.SqlServer)
                 }
             };
-            _file = new FlatFilePanel(language, isSource, prefix, pickers);
+            if (isSource)
+            {
+                _sourceFile = new FlatFileSourcePanel(language, prefix, pickers);
+                _sourceFile.Changed += () => Changed?.Invoke();
+                _fileControl = _sourceFile;
+            }
+            else
+            {
+                _destFile = new FlatFilePanel(language, isSource: false, prefix, pickers);
+                _destFile.Changed += () => Changed?.Invoke();
+                _fileControl = _destFile;
+            }
             _server = new SqlServerPanel(language, prefix, origin, listDatabases);
             AddField(this, language, isSource ? "ImportExportDataSourceLabel" : "ImportExportDestinationLabel", _provider);
             Children.Add(new Separator { Margin = new Thickness(0, 6) });
-            Children.Add(_file);
+            Children.Add(_fileControl);
             Children.Add(_server);
 
             var initial = isSource ? origin.DefaultSource : origin.DefaultDestination;
@@ -170,7 +191,6 @@ internal static partial class ImportExportDataWizard
                 _server.Activate(IsVisible);
                 Changed?.Invoke();
             };
-            _file.Changed += () => Changed?.Invoke();
             _server.Changed += () => Changed?.Invoke();
             ShowProvider();
         }
@@ -180,13 +200,20 @@ internal static partial class ImportExportDataWizard
         public ImportExportProvider Provider =>
             (_provider.SelectedItem as ComboBoxItem)?.Tag is ImportExportProvider provider ? provider : ImportExportProvider.FlatFile;
 
-        public bool IsValid => Provider == ImportExportProvider.FlatFile ? _file.IsValid : _server.IsValid;
+        public bool IsValid => Provider == ImportExportProvider.FlatFile
+            ? (_sourceFile?.IsValid ?? _destFile!.IsValid)
+            : _server.IsValid;
 
         /// <summary>The flat file named on the page.</summary>
-        public string FilePath => _file.Path;
+        public string FilePath => _sourceFile?.Path ?? _destFile!.Path;
+
+        /// <summary>Flat File Source options configured across the four source tabs, or null for destination.</summary>
+        public FlatFileSourceOptions? FlatFileSourceOptions => _sourceFile?.Options;
 
         /// <summary>Identifies the endpoint as entered, so later pages know when to read it again.</summary>
-        public string Key => Provider == ImportExportProvider.FlatFile ? "file:" + _file.Path : "sql:" + _server.Key;
+        public string Key => Provider == ImportExportProvider.FlatFile
+            ? "file:" + (_sourceFile?.Key ?? _destFile!.Path)
+            : "sql:" + _server.Key;
 
         /// <summary>Opens the catalog of the chosen server and database.</summary>
         public IImportExportCatalog OpenCatalog(ImportExportCatalogFactory factory) => _server.OpenCatalog(factory);
@@ -196,11 +223,15 @@ internal static partial class ImportExportDataWizard
 
         private void ShowProvider()
         {
-            _file.IsVisible = Provider == ImportExportProvider.FlatFile;
+            _fileControl.IsVisible = Provider == ImportExportProvider.FlatFile;
             _server.IsVisible = Provider == ImportExportProvider.SqlServer;
         }
 
-        public void Dispose() => _server.Dispose();
+        public void Dispose()
+        {
+            _sourceFile?.Dispose();
+            _server.Dispose();
+        }
     }
 
     /// <summary>Flat File Source (file name; the General/Columns/Advanced/Preview tabs follow in P-51) and
