@@ -26,6 +26,55 @@ public sealed record BackupDestination(BackupDestinationKind Kind, string Value)
     public override string ToString() => Value;
 }
 
+/// <summary>Overwrite media choices on the Media Options page (P2-011 §4).</summary>
+public enum BackupMediaMode
+{
+    /// <summary>Back up to the existing media set, Append to the existing backup set: <c>NOFORMAT, NOINIT</c>.</summary>
+    AppendToExisting,
+
+    /// <summary>Back up to the existing media set, Overwrite all existing backup sets: <c>NOFORMAT, INIT</c>.</summary>
+    OverwriteExisting,
+
+    /// <summary>Back up to a new media set, and erase all existing backup sets: <c>FORMAT, INIT</c>.</summary>
+    NewMediaSet
+}
+
+/// <summary>Set backup compression values (P2-011 §5).</summary>
+public enum BackupCompression
+{
+    ServerDefault,
+    Compress,
+    DoNotCompress
+}
+
+/// <summary>Backup set will expire: after a number of days or on a date (P2-011 §4).</summary>
+public enum BackupExpiration
+{
+    AfterDays,
+    OnDate
+}
+
+/// <summary>Encryption algorithms offered on the Backup Options page (P2-011 §5), in the documented order.</summary>
+public enum BackupEncryptionAlgorithm
+{
+    Aes128,
+    Aes192,
+    Aes256,
+    TripleDes
+}
+
+public enum BackupEncryptorKind
+{
+    Certificate,
+    AsymmetricKey
+}
+
+/// <summary>A server certificate or asymmetric key in master that can encrypt a backup (P2-011 §9).</summary>
+public sealed record BackupEncryptor(BackupEncryptorKind Kind, string Name)
+{
+    public override string ToString() => Name;
+}
+
 /// <summary>An online database that can be backed up and its recovery model (P2-011 §9, sys.databases).</summary>
 public sealed record BackupDatabaseInfo(string Name, string RecoveryModel);
 
@@ -47,6 +96,10 @@ public interface IBackupDatabaseSession : IAsyncDisposable
     Task<IReadOnlyList<BackupSetInfo>> ReadBackupSetsAsync(BackupDestination destination, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<ServerFileSystemEntry>?> ListDirectoryAsync(string path, CancellationToken cancellationToken = default);
+
+    /// <summary>Server certificates and asymmetric keys in master (Backup Options ▸ Encryption, P2-011 §9).</summary>
+    Task<IReadOnlyList<BackupEncryptor>> LoadEncryptorsAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<BackupEncryptor>>([]);
 
     /// <summary>Runs one BACKUP statement and reports the server's percent-processed messages.</summary>
     Task ExecuteBackupAsync(string statement, IProgress<int> progress, CancellationToken cancellationToken = default);
@@ -95,7 +148,30 @@ public sealed class BackupDatabaseModel : INotifyPropertyChanged
     /// <summary>Backup file filters for the Select Backup Destination picker (P2-011 §5).</summary>
     public const string BackupFilePattern = "*.bak;*.trn";
 
+    /// <summary>Largest RETAINDAYS value the engine accepts.</summary>
+    public const int MaxRetainDays = 99999;
+
     private readonly Func<BackupType, string> _typeLabel;
+    private readonly Func<string, string> _verifyNotFound;
+    private BackupMediaMode _mediaMode = BackupMediaMode.AppendToExisting;
+    private bool _checkMediaSet;
+    private string _mediaSetName = string.Empty;
+    private string _newMediaSetName = string.Empty;
+    private string _newMediaSetDescription = string.Empty;
+    private bool _verify;
+    private bool _checksum;
+    private bool _continueOnError;
+    private bool _backUpTailLog;
+    private string? _customSetName;
+    private string _description = string.Empty;
+    private BackupExpiration _expiration = BackupExpiration.AfterDays;
+    private int _retainDays;
+    private DateTime? _expireDate;
+    private BackupCompression _compression = BackupCompression.ServerDefault;
+    private bool _encrypt;
+    private BackupEncryptionAlgorithm _algorithm = BackupEncryptionAlgorithm.Aes256;
+    private BackupEncryptor? _encryptor;
+    private IReadOnlyList<BackupEncryptor> _encryptors = [];
     private IReadOnlyList<BackupDatabaseInfo> _databases = [];
     private string _databaseName = string.Empty;
     private string _recoveryModel = string.Empty;
@@ -104,9 +180,13 @@ public sealed class BackupDatabaseModel : INotifyPropertyChanged
     private string _backupDirectory = FallbackBackupDirectory;
     private BackupDestination? _defaultDestination;
 
-    public BackupDatabaseModel(Func<BackupType, string>? typeLabel = null)
+    /// <param name="typeLabel">Backup type word used in the default backup set name.</param>
+    /// <param name="verifyNotFound">Message the verification batch raises when msdb has no backup of the
+    /// database; receives the database name.</param>
+    public BackupDatabaseModel(Func<BackupType, string>? typeLabel = null, Func<string, string>? verifyNotFound = null)
     {
         _typeLabel = typeLabel ?? DefaultTypeLabel;
+        _verifyNotFound = verifyNotFound ?? (name => $"Verify failed. Backup information for database '{name}' not found.");
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -133,6 +213,7 @@ public sealed class BackupDatabaseModel : INotifyPropertyChanged
             if (!CanCopyOnly)
                 CopyOnly = false;
             OnPropertyChanged(nameof(CanCopyOnly));
+            OnPropertyChanged(nameof(CanBackUpTailLog));
             OnPropertyChanged(nameof(BackupSetName));
         }
     }
@@ -149,8 +230,160 @@ public sealed class BackupDatabaseModel : INotifyPropertyChanged
     /// <summary>Full and Differential, plus Transaction Log unless SIMPLE; master offers only Full (P2-011 §5).</summary>
     public IReadOnlyList<BackupType> AvailableTypes => GetAvailableTypes(_databaseName, _recoveryModel);
 
-    /// <summary>Default backup set name <c>&lt;db&gt;-&lt;Type&gt; Database Backup</c> (P2-011 §5).</summary>
-    public string BackupSetName => $"{_databaseName}-{_typeLabel(_backupType)} Database Backup";
+    /// <summary>Backup set Name: <c>&lt;db&gt;-&lt;Type&gt; Database Backup</c> until edited (P2-011 §5). Setting an
+    /// empty or the default text makes it follow the database and type again.</summary>
+    public string BackupSetName
+    {
+        get => _customSetName ?? DefaultBackupSetName;
+        set
+        {
+            var custom = string.IsNullOrWhiteSpace(value) || value == DefaultBackupSetName ? null : value;
+            if (_customSetName == custom)
+                return;
+            _customSetName = custom;
+            OnPropertyChanged();
+        }
+    }
+
+    public string DefaultBackupSetName => $"{_databaseName}-{_typeLabel(_backupType)} Database Backup";
+
+    /// <summary>Media Options ▸ Overwrite media (P2-011 §4).</summary>
+    public BackupMediaMode MediaMode
+    {
+        get => _mediaMode;
+        set
+        {
+            if (!Set(ref _mediaMode, value))
+                return;
+            if (!CanEncrypt)
+                Encrypt = false;
+            OnPropertyChanged(nameof(CanCheckMediaSet));
+            OnPropertyChanged(nameof(CanEncrypt));
+        }
+    }
+
+    /// <summary>Check media set name and backup set expiration applies to the existing media set.</summary>
+    public bool CanCheckMediaSet => _mediaMode != BackupMediaMode.NewMediaSet;
+
+    public bool CheckMediaSet
+    {
+        get => _checkMediaSet;
+        set => Set(ref _checkMediaSet, value);
+    }
+
+    public string MediaSetName
+    {
+        get => _mediaSetName;
+        set => Set(ref _mediaSetName, value ?? string.Empty);
+    }
+
+    public string NewMediaSetName
+    {
+        get => _newMediaSetName;
+        set => Set(ref _newMediaSetName, value ?? string.Empty);
+    }
+
+    public string NewMediaSetDescription
+    {
+        get => _newMediaSetDescription;
+        set => Set(ref _newMediaSetDescription, value ?? string.Empty);
+    }
+
+    /// <summary>Reliability ▸ Verify backup when finished: a RESTORE VERIFYONLY follows (P2-011 §7.3).</summary>
+    public bool VerifyWhenFinished
+    {
+        get => _verify;
+        set => Set(ref _verify, value);
+    }
+
+    public bool PerformChecksum
+    {
+        get => _checksum;
+        set => Set(ref _checksum, value);
+    }
+
+    public bool ContinueOnError
+    {
+        get => _continueOnError;
+        set => Set(ref _continueOnError, value);
+    }
+
+    /// <summary>Transaction log options apply to Backup type = Transaction Log (P2-011 §4).</summary>
+    public bool CanBackUpTailLog => _backupType == BackupType.TransactionLog;
+
+    /// <summary>Back up the tail of the log, and leave the database in the restoring state (<c>NORECOVERY</c>).</summary>
+    public bool BackUpTailLog
+    {
+        get => _backUpTailLog;
+        set => Set(ref _backUpTailLog, value);
+    }
+
+    /// <summary>True when OK will leave the database restoring, so the dialog asks first (P2-011 §7.4).</summary>
+    public bool LeavesDatabaseRestoring => CanBackUpTailLog && _backUpTailLog;
+
+    public string Description
+    {
+        get => _description;
+        set => Set(ref _description, value ?? string.Empty);
+    }
+
+    public BackupExpiration Expiration
+    {
+        get => _expiration;
+        set => Set(ref _expiration, value);
+    }
+
+    /// <summary>Backup set will expire After n days; 0 means the set never expires (no RETAINDAYS).</summary>
+    public int RetainDays
+    {
+        get => _retainDays;
+        set => Set(ref _retainDays, Math.Clamp(value, 0, MaxRetainDays));
+    }
+
+    public DateTime? ExpireDate
+    {
+        get => _expireDate;
+        set => Set(ref _expireDate, value?.Date);
+    }
+
+    public BackupCompression Compression
+    {
+        get => _compression;
+        set => Set(ref _compression, value);
+    }
+
+    /// <summary>Encryption requires a new media set (P2-011 §5).</summary>
+    public bool CanEncrypt => _mediaMode == BackupMediaMode.NewMediaSet;
+
+    public bool Encrypt
+    {
+        get => _encrypt;
+        set => Set(ref _encrypt, value && CanEncrypt);
+    }
+
+    public BackupEncryptionAlgorithm Algorithm
+    {
+        get => _algorithm;
+        set => Set(ref _algorithm, value);
+    }
+
+    public IReadOnlyList<BackupEncryptor> Encryptors => _encryptors;
+
+    public BackupEncryptor? Encryptor
+    {
+        get => _encryptor;
+        set => Set(ref _encryptor, value);
+    }
+
+    /// <summary>Fills the Certificate or key list; the first entry is chosen when none is.</summary>
+    public void LoadEncryptors(IReadOnlyList<BackupEncryptor> encryptors)
+    {
+        ArgumentNullException.ThrowIfNull(encryptors);
+        _encryptors = encryptors;
+        OnPropertyChanged(nameof(Encryptors));
+        if (_encryptor is null || !encryptors.Contains(_encryptor))
+            Encryptor = encryptors.FirstOrDefault();
+    }
 
     public bool CanAddDestination => Destinations.Count < MaxDestinations;
 
@@ -199,6 +432,7 @@ public sealed class BackupDatabaseModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(AvailableTypes));
         if (!AvailableTypes.Contains(_backupType))
             BackupType = BackupType.Full;
+        OnPropertyChanged(nameof(DefaultBackupSetName));
         OnPropertyChanged(nameof(BackupSetName));
 
         // The default destination follows the database while the list still holds only it.
@@ -244,6 +478,16 @@ public sealed class BackupDatabaseModel : INotifyPropertyChanged
         return null;
     }
 
+    /// <summary>Returns the resource key of the first Backup Options failure, or null.</summary>
+    public string? ValidateBackupOptions()
+    {
+        if (_expiration == BackupExpiration.OnDate && _expireDate is null)
+            return "BackupValidationExpireDate";
+        if (_encrypt && _encryptor is null)
+            return "BackupValidationEncryptor";
+        return null;
+    }
+
     /// <summary>Builds the BACKUP statement OK runs and Script shows (P2-011 §7.5, §9, §10).</summary>
     public string BuildScript()
     {
@@ -266,15 +510,94 @@ public sealed class BackupDatabaseModel : INotifyPropertyChanged
         if (_copyOnly)
             options.Add("COPY_ONLY");
         // Linux adaptation (P2-011 §10): tape options NOREWIND and NOUNLOAD are omitted.
-        options.Add("NOFORMAT");
-        options.Add("NOINIT");
+        if (_mediaMode == BackupMediaMode.NewMediaSet)
+        {
+            options.Add("FORMAT");
+            options.Add("INIT");
+            if (_newMediaSetDescription.Length > 0)
+                options.Add("MEDIADESCRIPTION = " + DeleteObjectSql.QuoteUnicodeLiteral(_newMediaSetDescription));
+            if (_newMediaSetName.Length > 0)
+                options.Add("MEDIANAME = " + DeleteObjectSql.QuoteUnicodeLiteral(_newMediaSetName));
+        }
+        else
+        {
+            options.Add("NOFORMAT");
+            options.Add(_mediaMode == BackupMediaMode.OverwriteExisting ? "INIT" : "NOINIT");
+            if (_checkMediaSet && _mediaSetName.Length > 0)
+                options.Add("MEDIANAME = " + DeleteObjectSql.QuoteUnicodeLiteral(_mediaSetName));
+        }
+
         options.Add("NAME = " + DeleteObjectSql.QuoteUnicodeLiteral(BackupSetName));
-        options.Add("SKIP");
+        if (_description.Length > 0)
+            options.Add("DESCRIPTION = " + DeleteObjectSql.QuoteUnicodeLiteral(_description));
+        if (_expiration == BackupExpiration.OnDate && _expireDate is { } date)
+            options.Add("EXPIREDATE = " + DeleteObjectSql.QuoteUnicodeLiteral(
+                date.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture)));
+        else if (_expiration == BackupExpiration.AfterDays && _retainDays > 0)
+            options.Add(string.Create(CultureInfo.InvariantCulture, $"RETAINDAYS = {_retainDays}"));
+        // Checking the media set name and expiration means NOSKIP; otherwise the engine skips the checks.
+        options.Add(CanCheckMediaSet && _checkMediaSet ? "NOSKIP" : "SKIP");
+        if (_compression == BackupCompression.Compress)
+            options.Add("COMPRESSION");
+        else if (_compression == BackupCompression.DoNotCompress)
+            options.Add("NO_COMPRESSION");
+        if (_encrypt && CanEncrypt && _encryptor is { } encryptor)
+            options.Add($"ENCRYPTION(ALGORITHM = {AlgorithmKeyword(_algorithm)}, " +
+                $"{(encryptor.Kind == BackupEncryptorKind.Certificate ? "SERVER CERTIFICATE" : "SERVER ASYMMETRIC KEY")} = " +
+                $"{DeleteObjectSql.QuoteIdentifier(encryptor.Name)})");
+        if (_checksum)
+            options.Add("CHECKSUM");
+        if (_continueOnError)
+            options.Add("CONTINUE_AFTER_ERROR");
+        if (LeavesDatabaseRestoring)
+            options.Add("NORECOVERY");
         options.Add(string.Create(CultureInfo.InvariantCulture, $"STATS = {StatsPercent}"));
         builder.AppendJoin(", ", options);
         builder.Append(';');
         return builder.ToString();
     }
+
+    /// <summary>The verification that follows the backup when Verify backup when finished is checked (P2-011
+    /// §7.3, §9): RESTORE VERIFYONLY of the newest backup set msdb records for the database; null otherwise.</summary>
+    public string? BuildVerifyScript()
+    {
+        if (!_verify)
+            return null;
+        if (string.IsNullOrEmpty(_databaseName) || Destinations.Count == 0)
+            throw new InvalidOperationException("No database or backup destination is selected.");
+
+        var database = DeleteObjectSql.QuoteUnicodeLiteral(_databaseName);
+        var builder = new StringBuilder();
+        builder.AppendLine("DECLARE @backupSetId int;");
+        builder.Append("SELECT @backupSetId = position FROM msdb.dbo.backupset WHERE database_name = ").Append(database)
+            .Append(" AND backup_set_id = (SELECT MAX(backup_set_id) FROM msdb.dbo.backupset WHERE database_name = ")
+            .Append(database).AppendLine(");");
+        builder.AppendLine("IF @backupSetId IS NULL");
+        builder.Append("    RAISERROR(")
+            .Append(DeleteObjectSql.QuoteUnicodeLiteral(_verifyNotFound(_databaseName).Replace("%", "%%", StringComparison.Ordinal)))
+            .AppendLine(", 16, 1);");
+        builder.AppendLine("ELSE");
+        builder.Append("    RESTORE VERIFYONLY FROM ");
+        builder.AppendJoin(", ", Destinations.Select(FormatDestination));
+        // Linux adaptation (P2-011 §10): NOUNLOAD and NOREWIND are omitted.
+        builder.Append(" WITH FILE = @backupSetId");
+        if (_checksum)
+            builder.Append(", CHECKSUM");
+        builder.Append(';');
+        return builder.ToString();
+    }
+
+    /// <summary>What Script shows: the BACKUP statement and, when verifying, the verification batch.</summary>
+    public string BuildFullScript() =>
+        BuildVerifyScript() is { } verify ? BuildScript() + Environment.NewLine + "GO" + Environment.NewLine + verify : BuildScript();
+
+    private static string AlgorithmKeyword(BackupEncryptionAlgorithm algorithm) => algorithm switch
+    {
+        BackupEncryptionAlgorithm.Aes128 => "AES_128",
+        BackupEncryptionAlgorithm.Aes192 => "AES_192",
+        BackupEncryptionAlgorithm.TripleDes => "TRIPLE_DES_3KEY",
+        _ => "AES_256"
+    };
 
     private static string FormatDestination(BackupDestination destination) => destination.Kind switch
     {

@@ -30,8 +30,11 @@ internal static class BackupDatabaseDialog
         string databaseName,
         Func<CancellationToken, Task<TaskDialogSession<IBackupDatabaseSession>>> openSession)
     {
-        var model = new BackupDatabaseModel(type => TypeLabel(language, type));
+        var model = new BackupDatabaseModel(type => TypeLabel(language, type),
+            name => language.Format("BackupVerifyNotFound", name));
         var generalPage = new BackupDatabaseGeneralPage(language, model, server);
+        var mediaPage = new BackupDatabaseMediaOptionsPage(language, model);
+        var optionsPage = new BackupDatabaseBackupOptionsPage(language, model);
         string? completedDatabase = null;
 
         var workflow = new TaskDialogWorkflow<IBackupDatabaseSession>(
@@ -43,6 +46,19 @@ internal static class BackupDatabaseDialog
                 progress.Report(0);
                 await session.ExecuteBackupAsync(statement, progress, cancellationToken);
                 progress.Report(100);
+                // Verify backup when finished (P2-011 §7.3): a separate step whose failure is reported on its own.
+                if (model.BuildVerifyScript() is { } verify)
+                {
+                    try
+                    {
+                        await session.ExecuteBackupAsync(verify, new Progress<int>(), cancellationToken);
+                    }
+                    catch (Exception error) when (error is not OperationCanceledException)
+                    {
+                        throw new BackupVerificationException(
+                            language.Format("BackupVerifyFailed", model.DatabaseName, error.Message), error);
+                    }
+                }
                 completedDatabase = model.DatabaseName;
             },
             // A backup is always an action: OK runs it even when no option was changed (P2-011 §7.1).
@@ -50,7 +66,7 @@ internal static class BackupDatabaseDialog
             script: (_, cancellationToken) =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                return Task.FromResult<string?>(model.BuildScript());
+                return Task.FromResult<string?>(model.BuildFullScript());
             });
 
         var pages = new TaskDialogPage<IBackupDatabaseSession>[]
@@ -69,12 +85,26 @@ internal static class BackupDatabaseDialog
                 HelpUri: GeneralHelpUri),
             new(
                 Title: language["BackupPageMediaOptions"],
-                Content: CreatePlaceholderPage(language, "BackupPageMediaOptionsPlaceholder"),
-                HelpUri: MediaOptionsHelpUri),
+                Content: mediaPage,
+                Load: (_, _) =>
+                {
+                    mediaPage.Refresh();
+                    return Task.CompletedTask;
+                },
+                HelpUri: MediaOptionsHelpUri,
+                LoadOnAccept: false),
             new(
                 Title: language["BackupPageBackupOptions"],
-                Content: CreatePlaceholderPage(language, "BackupPageBackupOptionsPlaceholder"),
-                HelpUri: BackupOptionsHelpUri)
+                Content: optionsPage,
+                Load: async (session, cancellationToken) =>
+                {
+                    model.LoadEncryptors(await session.LoadEncryptorsAsync(cancellationToken));
+                    optionsPage.Refresh();
+                },
+                Validate: () => model.ValidateBackupOptions() is { } key ? language[key] : null,
+                FocusInvalid: optionsPage.FocusInvalidControl,
+                HelpUri: BackupOptionsHelpUri,
+                LoadOnAccept: false)
         };
 
         var window = new TaskDialogWindow<IBackupDatabaseSession>(
@@ -86,6 +116,9 @@ internal static class BackupDatabaseDialog
             helpUri: GeneralHelpUri);
         window.Name = "BackupDatabaseDialog";
         generalPage.RunPageAction = window.RunPageActionAsync;
+        window.ConfirmApplyAsync = () => model.LeavesDatabaseRestoring
+            ? ConfirmTailLogAsync(window, language, model.DatabaseName)
+            : Task.FromResult(true);
         window.AfterApplyAsync = () => completedDatabase is { } name && window.IsVisible
             ? ShowSuccessAsync(window, language, name)
             : Task.CompletedTask;
@@ -122,12 +155,27 @@ internal static class BackupDatabaseDialog
         return notice.ShowDialog(owner);
     }
 
-    private static Control CreatePlaceholderPage(Localizer language, string resourceKey)
+    /// <summary>Backing up the tail of the log leaves the database restoring, so OK asks first (P2-011 §7.4).</summary>
+    private static Task<bool> ConfirmTailLogAsync(Window owner, Localizer language, string databaseName)
     {
-        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4) };
-        text.Bind(TextBlock.TextProperty, LocExtension.Bind(language, resourceKey));
-        return text;
+        var message = new TextBlock
+        {
+            Name = "BackupTailLogMessage",
+            Text = language.Format("BackupTailLogConfirm", databaseName),
+            TextWrapping = TextWrapping.Wrap
+        };
+        var dialog = LoginDialog.CreatePicker(language, "BackupTailLogTitle", message, "BackupTailLogYes",
+            "BackupTailLogNo", "BackupTailLogConfirmYes", out var yes);
+        dialog.Name = "BackupTailLogDialog";
+        dialog.RequestedThemeVariant = owner.ActualThemeVariant;
+        yes.Click += (_, _) => dialog.Close(true);
+        return dialog.ShowDialog<bool>(owner);
     }
+}
+
+/// <summary>The backup completed but Verify backup when finished failed (P2-011 §7.3).</summary>
+internal sealed class BackupVerificationException(string message, Exception inner) : Exception(message, inner)
+{
 }
 
 /// <summary>General page of the Back Up Database dialog: Source and Destination (P2-011 §4, §5).</summary>
