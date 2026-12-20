@@ -36,6 +36,9 @@ public static class BatchScriptRunner
         bool databaseUnknown = false;
         foreach (var batch in batches)
         {
+            var sqlCmd = batch.SqlCmdRun;
+            if (sqlCmd is { Stopped: true })
+                return Final(outcome, true);
             if (batch.ScriptIssues.Count > 0)
             {
                 // P2-008 §7: scripting issues come before the batch; one that stops the run keeps
@@ -45,8 +48,34 @@ public static class BatchScriptRunner
                 if (batch.ScriptIssues.Any(issue => issue.StopsRun))
                     return Final(Worse(outcome, BatchOutcome.Failed), true);
             }
+            var exitAfterBatch = false;
+            if (sqlCmd is not null && batch.SqlCmdActions.Count > 0)
+            {
+                // P2-008 §7.3: commands act when the run reaches them, before their batch is sent.
+                var action = await SqlCmdActions.RunAsync(sqlCmd, batch.SqlCmdActions, receive, cancellationToken)
+                    .ConfigureAwait(false);
+                if (action == SqlCmdActionOutcome.Failed)
+                {
+                    sqlCmd.Stopped = true;
+                    return Final(Worse(outcome, BatchOutcome.Failed), true);
+                }
+                if (action == SqlCmdActionOutcome.Exit)
+                {
+                    sqlCmd.Stopped = true;
+                    return Final(outcome, true);
+                }
+                exitAfterBatch = action == SqlCmdActionOutcome.ExitAfterBatch;
+            }
             if (string.IsNullOrWhiteSpace(batch.Text))
+            {
+                if (exitAfterBatch)
+                {
+                    sqlCmd!.Stopped = true;
+                    return Final(outcome, true);
+                }
                 continue;
+            }
+            var deliver = sqlCmd is null ? receive : SqlCmdActions.Redirecting(sqlCmd, receive);
             int repeatCount = repeatBatches ? batch.RepeatCount : 1;
             if (repeatCount > 1)
                 receive(new BatchEvent.LoopStart(repeatCount));
@@ -60,7 +89,7 @@ public static class BatchScriptRunner
                     result = await runBatch(batch.Text, item =>
                     {
                         Track(item);
-                        receive(item switch
+                        deliver(item switch
                         {
                             BatchEvent.Diagnostic { Procedure: null or "", Line: > 0 } message => message with { Line = batch.EditorLine(message.Line, firstLine) },
                             _ => item
@@ -82,6 +111,19 @@ public static class BatchScriptRunner
                     (confirmedDatabase, databaseUnknown) = (result.Database, false);
                 if (result.Outcome is BatchOutcome.Canceled or BatchOutcome.ConnectionLost || !result.CanReuseConnection)
                     return Final(outcome, result.CanReuseConnection);
+                sqlCmd?.Flush();
+                if (sqlCmd is { ExitOnError: true } && result.Outcome != BatchOutcome.Succeeded)
+                {
+                    // P2-008 §7.3: `:on error exit` stops at the first failing batch.
+                    sqlCmd.Stopped = true;
+                    receive(new BatchEvent.SqlCmdNotice(SqlCmdNoticeKind.StoppedOnError, string.Empty));
+                    return Final(outcome, true);
+                }
+            }
+            if (exitAfterBatch)
+            {
+                sqlCmd!.Stopped = true;
+                return Final(outcome, true);
             }
             if (repeatCount > 1)
                 receive(new BatchEvent.LoopEnd(repeatCount));

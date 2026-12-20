@@ -14998,4 +14998,57 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>The restore of database '{0}' stopped before backup set '{1}' (position {2}). The database is left in the Restoring state.</value>
     <comment>Notice after declining the prompt between backup sets (P2-012 §7.3) †.</comment>
   </data>
+  <data name="SqlCmdIncludeFailedMessage" xml:space="preserve">
+    <value>Cannot read the :r file {0}.</value>
+    <comment>SQLCMD mode error (P2-008 §7.3) †. {0} is the path and the reason. The run stops.</comment>
+  </data>
+  <data name="SqlCmdIncludeTooDeepMessage" xml:space="preserve">
+    <value>The :r file {0} is nested more than {1} levels deep.</value>
+    <comment>SQLCMD mode error (P2-008 §7.3) †. {0} file, {1} the limit. The run stops.</comment>
+  </data>
+  <data name="SqlCmdShellUsedMessage" xml:space="preserve">
+    <value>!! commands run with {0}.</value>
+    <comment>SQLCMD mode notice on the first !! of a run (P2-008 §10). {0} is the shell.</comment>
+  </data>
+  <data name="SqlCmdShellSkippedMessage" xml:space="preserve">
+    <value>Skipped the !! command: {0}</value>
+    <comment>SQLCMD mode warning when !! commands were not allowed (P2-008 §10) †.</comment>
+  </data>
+  <data name="SqlCmdShellFailedMessage" xml:space="preserve">
+    <value>The !! command could not start: {0}</value>
+    <comment>SQLCMD mode error (P2-008 §7.3) †. The run stops.</comment>
+  </data>
+  <data name="SqlCmdRedirectFailedMessage" xml:space="preserve">
+    <value>Cannot open the output file {0}.</value>
+    <comment>SQLCMD mode error for :out or :error (P2-008 §7.3) †. The run stops.</comment>
+  </data>
+  <data name="SqlCmdStoppedOnErrorMessage" xml:space="preserve">
+    <value>The script stopped because of :on error exit.</value>
+    <comment>SQLCMD mode notice (P2-008 §7.3) †.</comment>
+  </data>
+  <data name="SqlCmdConnectedMessage" xml:space="preserve">
+    <value>Connected to {0}.</value>
+    <comment>SQLCMD mode notice after :connect (P2-008 §7.6) †. {0} is the server.</comment>
+  </data>
+  <data name="SqlCmdConnectFailedMessage" xml:space="preserve">
+    <value>Cannot connect to {0}: {1}</value>
+    <comment>SQLCMD mode error for :connect (P2-008 §7.3) †. The run stops.</comment>
+  </data>
+  <data name="SqlCmdShellConfirmTitle" xml:space="preserve">
+    <value>Run !! commands</value>
+    <comment>Title of the !! confirmation (P2-008 §10).</comment>
+  </data>
+  <data name="SqlCmdShellConfirmMessage" xml:space="preserve">
+    <value>This script runs commands on this computer, starting with: {0}
+Run !! commands in this editor?</value>
+    <comment>!! confirmation, asked once per editor (P2-008 §10) †.</comment>
+  </data>
+  <data name="SqlCmdShellConfirmRun" xml:space="preserve">
+    <value>Run</value>
+    <comment>!! confirmation: allow the commands.</comment>
+  </data>
+  <data name="SqlCmdShellConfirmSkip" xml:space="preserve">
+    <value>Skip</value>
+    <comment>!! confirmation: skip the commands for this run.</comment>
+  </data>
 </root>

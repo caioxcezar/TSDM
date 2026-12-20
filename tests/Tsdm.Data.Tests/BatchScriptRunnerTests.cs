@@ -5,7 +5,7 @@ using static Tsdm.Data.BatchEvent;
 
 namespace Tsdm.Data.Tests;
 
-public class BatchScriptRunnerTests
+public partial class BatchScriptRunnerTests
 {
     [Fact]
     public async Task QE003_04_EachBatchIsSentSeparatelyWithoutTheSeparator()
