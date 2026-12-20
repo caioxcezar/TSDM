@@ -174,4 +174,72 @@ public class ActivityMonitorIntegrationTests
             await waiter.ExecuteAsync($"IF OBJECT_ID(N'tempdb..{table}') IS NOT NULL DROP TABLE [{table}];", _ => { }, token);
         }
     }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task P2002_WaitsDataFileIoAndExpensiveQueriesReadFromSqlServer(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port, "sa", Password());
+        await using var monitor = await explorer.OpenActivityMonitorSessionAsync(token);
+        var now = DateTimeOffset.UtcNow;
+
+        // 1. Resource Waits
+        var waitsTracker = new ActivityMonitorWaitsTracker();
+        var waitRows1 = waitsTracker.Add(now, await monitor.ReadResourceWaitsAsync(token));
+        Assert.NotEmpty(waitRows1);
+        Assert.All(waitRows1, row => Assert.True(row.CumulativeWaitTimeSec >= 0));
+        var waitRows2 = waitsTracker.Add(now.AddSeconds(10), await monitor.ReadResourceWaitsAsync(token));
+        Assert.NotEmpty(waitRows2);
+
+        // 2. Data File I/O
+        var ioTracker = new ActivityMonitorDataFileIoTracker();
+        var ioRows1 = ioTracker.Add(now, await monitor.ReadDataFileIoAsync(token));
+        Assert.Contains(ioRows1, row => row.Database.Equals("master", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(row.FileName));
+        Assert.Contains(ioRows1, row => row.Database.Equals("tempdb", StringComparison.OrdinalIgnoreCase));
+        var ioRows2 = ioTracker.Add(now.AddSeconds(10), await monitor.ReadDataFileIoAsync(token));
+        Assert.Equal(ioRows1.Count, ioRows2.Count);
+
+        // 3. Recent Expensive Queries (excludes monitor's own queries and fetches Showplan XML)
+        var marker = $"tsdm_p10_{Guid.NewGuid():N}";
+        await using (var query = await explorer.OpenQuerySessionAsync(token))
+        {
+            await query.ExecuteAsync($"SELECT /* {marker} */ COUNT(*) FROM sys.all_objects AS a CROSS JOIN sys.all_objects AS b WHERE a.object_id = b.object_id;", _ => { }, token);
+        }
+        var recent = await monitor.ReadRecentExpensiveQueriesAsync(token);
+        Assert.NotEmpty(recent);
+        Assert.DoesNotContain(recent, row => ActivityMonitorExpensiveQueries.IsMonitorQuery(row.QueryText));
+        var withPlan = recent.FirstOrDefault(row => row.PlanHandle is { Length: > 0 });
+        Assert.NotNull(withPlan);
+        var planXml = await monitor.ReadQueryPlanXmlAsync(withPlan!.PlanHandle!, token);
+        Assert.False(string.IsNullOrWhiteSpace(planXml));
+        var parsedPlan = ExecutionPlan.Parse(planXml!);
+        Assert.NotEmpty(parsedPlan.Statements);
+
+        // 4. Active Expensive Queries (shows running user query and excludes monitor's own query)
+        await using var runner = await explorer.OpenQuerySessionAsync(token);
+        var activeMarker = $"tsdm_p10_active_{Guid.NewGuid():N}";
+        var running = Task.Run(() => runner.ExecuteAsync($"WAITFOR DELAY '00:00:05'; /* {activeMarker} */", _ => { }, token), token);
+        try
+        {
+            IReadOnlyList<ActivityMonitorExpensiveQuery> active = [];
+            for (var attempt = 0; attempt < 40; attempt++)
+            {
+                active = await monitor.ReadActiveExpensiveQueriesAsync(token);
+                if (active.Any(row => row.SessionId == runner.Spid))
+                    break;
+                await Task.Delay(100, token);
+            }
+            var found = Assert.Single(active, row => row.SessionId == runner.Spid);
+            Assert.Contains(activeMarker, found.QueryText, StringComparison.Ordinal);
+            Assert.True(found.ElapsedTimeMs >= 0);
+            Assert.DoesNotContain(active, row => ActivityMonitorExpensiveQueries.IsMonitorQuery(row.QueryText));
+        }
+        finally
+        {
+            await running.WaitAsync(TimeSpan.FromSeconds(15), token);
+        }
+    }
 }

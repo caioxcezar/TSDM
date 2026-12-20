@@ -2973,6 +2973,13 @@ public sealed partial class MainWindow : Window
                 return true;
             }
 
+            if (!KeyEngine.IsWaitingForChord &&
+                source?.FindAncestorOfType<ActivityMonitorView>(includeSelf: true) is { } monitorView &&
+                monitorView.TryHandleShortcut(e))
+            {
+                return true;
+            }
+
             if (!KeyEngine.IsWaitingForChord && databaseSelector.TryToggleDropDown(e))
                 return true;
 
@@ -4744,6 +4751,20 @@ public sealed partial class MainWindow : Window
             var channel = OutputLog.RegisterChannel("activityMonitor", "ActivityMonitorOutputChannel",
                 ActivityMonitorLayout.OutputChannel);
             view.Logged += line => OutputLog.WriteLine(channel.Id, line, OutputLogLevelOption.Error);
+            view.EditQueryTextRequested += (sql, database) => _ = OpenActivityMonitorQueryAsync(session, sql, database);
+            view.ExecutionPlanRequested += plan =>
+            {
+                var planView = new ExecutionPlanView(language);
+                planView.ShowPlan(plan);
+                planView.PropertiesRequested += (_, _) => Commands["PropertiesWindow"].Execute(null);
+                var planTab = new Document
+                {
+                    Id = FormattableString.Invariant($"activity-monitor-plan-{++activityMonitorNumber}"),
+                    Title = language.Format("ActivityMonitorExecutionPlanTabTitle", serverName),
+                    Content = planView
+                };
+                InsertNewDocument(planTab);
+            };
             var tab = new Document
             {
                 Id = FormattableString.Invariant($"activity-monitor-{++activityMonitorNumber}"),
@@ -4777,6 +4798,23 @@ public sealed partial class MainWindow : Window
                 factory.DockableClosed -= OnTabClosed;
                 Closed -= OnWindowClosed;
                 _ = view.CloseAsync().AsTask();
+            }
+
+            async Task OpenActivityMonitorQueryAsync(IServerSession targetSession, string sql, string database)
+            {
+                IQuerySession? querySession = null;
+                try
+                {
+                    querySession = !string.IsNullOrWhiteSpace(database)
+                        ? await targetSession.OpenQuerySessionAsync(database, CancellationToken.None)
+                        : await targetSession.OpenQuerySessionAsync(CancellationToken.None);
+                }
+                catch (Exception error) when (error is DbException or InvalidOperationException or NotSupportedException
+                    or CertificateValidationException or IOException)
+                {
+                    // Fall back to a disconnected query tab so the SQL text is still editable.
+                }
+                OpenQuery(querySession, initialText: sql);
             }
         }
 

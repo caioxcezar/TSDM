@@ -4,9 +4,11 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Tsdm.Core;
 using Tsdm.Data;
 
@@ -21,6 +23,9 @@ internal sealed class ActivityMonitorView : DockPanel
     private readonly TimeProvider _time;
     private readonly Dictionary<ActivityMonitorGraph, (ActivityMonitorChart Chart, TextBlock Value)> _graphs = [];
     private readonly List<MenuItem> _intervalItems = [];
+    private readonly ActivityMonitorWaitsTracker _waitsTracker = new();
+    private readonly ActivityMonitorDataFileIoTracker _dataFileIoTracker = new();
+    private readonly ScrollViewer _scrollViewer;
     private IActivityMonitorSession? _session;
     private int _ownSessionId;
     private bool _closed;
@@ -29,6 +34,7 @@ internal sealed class ActivityMonitorView : DockPanel
     {
         _language = language;
         _time = time ?? TimeProvider.System;
+        Focusable = true;
         ServerRoot = serverRoot;
         Overview = new ActivityMonitorOverview();
         Poller = new ActivityMonitorPoller(PollAsync, _time, action => Dispatcher.UIThread.Post(action));
@@ -78,27 +84,95 @@ internal sealed class ActivityMonitorView : DockPanel
         Processes.DetailsRequested += row => _ = ShowDetailsAsync(row);
         Processes.KillRequested += row => _ = KillAsync(row);
         ProcessesPane.Content = Processes;
-        // Expanding a pane fetches it at once; collapsed panes stop their queries (P2-002 §5).
-        foreach (var expander in new[] { OverviewPane, ProcessesPane })
+
+        ResourceWaits = new ActivityMonitorGridPane<ActivityMonitorWaitRow>(
+            language,
+            "ActivityMonitorResourceWaits",
+            "ActivityMonitorResourceWaitRows",
+            "ActivityMonitorWaitHeader",
+            "ActivityMonitorPaneResourceWaits",
+            new ActivityMonitorGridState<ActivityMonitorWaitRow>(
+                ActivityMonitorWaits.Columns,
+                ActivityMonitorWaits.DefaultSort,
+                defaultSortDescending: true,
+                tieBreaker: row => row.WaitCategory),
+            rowKey: row => row.WaitCategory);
+        ResourceWaitsPane.Content = ResourceWaits;
+
+        DataFileIo = new ActivityMonitorGridPane<ActivityMonitorDataFileIoRow>(
+            language,
+            "ActivityMonitorDataFileIo",
+            "ActivityMonitorDataFileIoRows",
+            "ActivityMonitorIoHeader",
+            "ActivityMonitorPaneDataFileIo",
+            new ActivityMonitorGridState<ActivityMonitorDataFileIoRow>(
+                ActivityMonitorDataFileIo.Columns,
+                ActivityMonitorDataFileIo.DefaultSort,
+                defaultSortDescending: false,
+                tieBreaker: row => row.FileName),
+            rowKey: row => (row.DatabaseId, row.FileId));
+        DataFileIoPane.Content = DataFileIo;
+
+        RecentExpensiveQueries = new ActivityMonitorExpensiveQueriesPane(
+            language,
+            "ActivityMonitorRecentExpensiveQueries",
+            "ActivityMonitorRecentExpensiveQueryRows",
+            "ActivityMonitorRecentQueryHeader",
+            "ActivityMonitorPaneRecentExpensiveQueries",
+            ActivityMonitorExpensiveQueries.RecentColumns,
+            ActivityMonitorExpensiveQueries.DefaultRecentSort);
+        RecentExpensiveQueries.EditQueryTextRequested += OnEditQueryTextRequested;
+        RecentExpensiveQueries.ShowExecutionPlanRequested += row => _ = ShowExecutionPlanAsync(row);
+        RecentExpensiveQueriesPane.Content = RecentExpensiveQueries;
+
+        ActiveExpensiveQueries = new ActivityMonitorExpensiveQueriesPane(
+            language,
+            "ActivityMonitorActiveExpensiveQueries",
+            "ActivityMonitorActiveExpensiveQueryRows",
+            "ActivityMonitorActiveQueryHeader",
+            "ActivityMonitorPaneActiveExpensiveQueries",
+            ActivityMonitorExpensiveQueries.ActiveColumns,
+            ActivityMonitorExpensiveQueries.DefaultActiveSort);
+        ActiveExpensiveQueries.EditQueryTextRequested += OnEditQueryTextRequested;
+        ActiveExpensiveQueries.ShowExecutionPlanRequested += row => _ = ShowExecutionPlanAsync(row);
+        ActiveExpensiveQueriesPane.Content = ActiveExpensiveQueries;
+
+        // Expanding any pane fetches it at once; collapsed panes stop their queries (P2-002 §5).
+        foreach (var expander in Panes)
         {
             expander.PropertyChanged += (_, args) =>
             {
-                if (args.Property == Expander.IsExpandedProperty && expander.IsExpanded && !Poller.IsPaused)
+                if (args.Property != Expander.IsExpandedProperty)
+                    return;
+                if (!expander.IsExpanded)
+                {
+                    if (expander == OverviewPane)
+                        Overview.ResetBaseline();
+                    else if (expander == ResourceWaitsPane)
+                        _waitsTracker.ResetBaseline();
+                    else if (expander == DataFileIoPane)
+                        _dataFileIoTracker.ResetBaseline();
+                }
+                else if (!Poller.IsPaused)
+                {
                     _ = Poller.RefreshAsync();
+                }
             };
         }
-        KeyDown += OnKeyDown;
+        AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
+
+        _scrollViewer = new ScrollViewer
+        {
+            Content = panes,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+        };
 
         SetDock(PausedBanner, Avalonia.Controls.Dock.Top);
         SetDock(Message, Avalonia.Controls.Dock.Top);
         Children.Add(PausedBanner);
         Children.Add(Message);
-        Children.Add(new ScrollViewer
-        {
-            Content = panes,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
-        });
+        Children.Add(_scrollViewer);
         UpdateState();
     }
 
@@ -108,8 +182,26 @@ internal sealed class ActivityMonitorView : DockPanel
     internal List<Expander> Panes { get; } = [];
     internal Expander OverviewPane => Panes[0];
     internal Expander ProcessesPane => Panes[1];
+    internal Expander ResourceWaitsPane => Panes[2];
+    internal Expander DataFileIoPane => Panes[3];
+    internal Expander RecentExpensiveQueriesPane => Panes[4];
+    internal Expander ActiveExpensiveQueriesPane => Panes[5];
     internal ActivityMonitorProcessesPane Processes { get; }
+    internal ActivityMonitorGridPane<ActivityMonitorWaitRow> ResourceWaits { get; }
+    internal ActivityMonitorGridPane<ActivityMonitorDataFileIoRow> DataFileIo { get; }
+    internal ActivityMonitorExpensiveQueriesPane RecentExpensiveQueries { get; }
+    internal ActivityMonitorExpensiveQueriesPane ActiveExpensiveQueries { get; }
     internal int ProcessReads { get; private set; }
+    internal int ResourceWaitReads { get; private set; }
+    internal int DataFileIoReads { get; private set; }
+    internal int RecentExpensiveQueryReads { get; private set; }
+    internal int ActiveExpensiveQueryReads { get; private set; }
+
+    /// <summary>Raised when Edit Query Text is chosen on an expensive-query row (P2-002 §6).</summary>
+    internal event Action<string, string>? EditQueryTextRequested;
+
+    /// <summary>Raised when Show Execution Plan succeeds on an expensive-query row (P2-002 §6).</summary>
+    internal event Action<ExecutionPlan>? ExecutionPlanRequested;
 
     /// <summary>Asks before a kill (P2-002 §6); replaceable in tests.</summary>
     internal Func<int, Task<bool>>? ConfirmKill { get; set; }
@@ -216,6 +308,7 @@ internal sealed class ActivityMonitorView : DockPanel
     {
         if (_session is not { } session)
             return;
+        var now = _time.GetUtcNow();
         if (OverviewPane.IsExpanded)
             await PollOverviewAsync(session, cancellationToken);
         if (ProcessesPane.IsExpanded && !cancellationToken.IsCancellationRequested)
@@ -225,6 +318,38 @@ internal sealed class ActivityMonitorView : DockPanel
                 return;
             ProcessReads++;
             Processes.SetRows(rows);
+        }
+        if (ResourceWaitsPane.IsExpanded && !cancellationToken.IsCancellationRequested)
+        {
+            var samples = await session.ReadResourceWaitsAsync(cancellationToken);
+            if (cancellationToken.IsCancellationRequested)
+                return;
+            ResourceWaitReads++;
+            ResourceWaits.SetRows(_waitsTracker.Add(now, samples));
+        }
+        if (DataFileIoPane.IsExpanded && !cancellationToken.IsCancellationRequested)
+        {
+            var samples = await session.ReadDataFileIoAsync(cancellationToken);
+            if (cancellationToken.IsCancellationRequested)
+                return;
+            DataFileIoReads++;
+            DataFileIo.SetRows(_dataFileIoTracker.Add(now, samples));
+        }
+        if (RecentExpensiveQueriesPane.IsExpanded && !cancellationToken.IsCancellationRequested)
+        {
+            var rows = await session.ReadRecentExpensiveQueriesAsync(cancellationToken);
+            if (cancellationToken.IsCancellationRequested)
+                return;
+            RecentExpensiveQueryReads++;
+            RecentExpensiveQueries.SetRows(rows);
+        }
+        if (ActiveExpensiveQueriesPane.IsExpanded && !cancellationToken.IsCancellationRequested)
+        {
+            var rows = await session.ReadActiveExpensiveQueriesAsync(cancellationToken);
+            if (cancellationToken.IsCancellationRequested)
+                return;
+            ActiveExpensiveQueryReads++;
+            ActiveExpensiveQueries.SetRows(rows);
         }
     }
 
@@ -328,7 +453,11 @@ internal sealed class ActivityMonitorView : DockPanel
         var active = !Poller.IsDisposed && _session != null;
         PausedBanner.IsVisible = active && Poller.IsPaused;
         if (Poller.IsPaused)
+        {
             Overview.ResetBaseline();
+            _waitsTracker.ResetBaseline();
+            _dataFileIoTracker.ResetBaseline();
+        }
         foreach (var item in _intervalItems)
             item.IsChecked = item.Tag is TimeSpan interval && interval == Poller.Interval;
         if (OverviewMenu == null)
@@ -340,6 +469,43 @@ internal sealed class ActivityMonitorView : DockPanel
         MenuItem Find(string name) => OverviewMenu.Items.OfType<MenuItem>().Single(item => item.Name == name);
     }
 
+    private void OnEditQueryTextRequested(ActivityMonitorExpensiveQuery row)
+    {
+        if (!string.IsNullOrWhiteSpace(row.QueryText))
+            EditQueryTextRequested?.Invoke(row.QueryText, row.Database);
+    }
+
+    /// <summary>Fetches and opens the cached Showplan XML for an expensive query row (P2-002 §6).</summary>
+    internal async Task ShowExecutionPlanAsync(ActivityMonitorExpensiveQuery row)
+    {
+        if (_session is not { } session || Poller.IsDisposed || row.PlanHandle is not { Length: > 0 } handle)
+            return;
+        string? xml;
+        try
+        {
+            xml = await session.ReadQueryPlanXmlAsync(handle);
+        }
+        catch (Exception error) when (IsConnectionError(error))
+        {
+            await ShowErrorDialogAsync("ActivityMonitorShowExecutionPlan", error.Message);
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(xml))
+        {
+            await ShowErrorDialogAsync("ActivityMonitorShowExecutionPlan", _language["ActivityMonitorExecutionPlanUnavailable"]);
+            return;
+        }
+        try
+        {
+            var plan = ExecutionPlan.Parse(xml);
+            ExecutionPlanRequested?.Invoke(plan);
+        }
+        catch (Exception error)
+        {
+            await ShowErrorDialogAsync("ActivityMonitorShowExecutionPlan", error.Message);
+        }
+    }
+
     private void ShowMessage(string text)
     {
         Message.Text = text;
@@ -348,11 +514,116 @@ internal sealed class ActivityMonitorView : DockPanel
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
+        if (!e.Handled && TryHandleShortcut(e))
+            e.Handled = true;
+    }
+
+    /// <summary>Handles Activity Monitor shortcuts (P2-002 §8) before global shell bindings intercept
+    /// keys like Ctrl+- (NavigateBackward) or Ctrl+Shift+F.</summary>
+    internal bool TryHandleShortcut(KeyEventArgs e)
+    {
         if (e.Key == Key.F5 && e.KeyModifiers == KeyModifiers.None && !Poller.IsDisposed)
         {
             _ = Poller.RefreshAsync();
-            e.Handled = true;
+            return true;
         }
+        if (e.Key == Key.F6 && (e.KeyModifiers == KeyModifiers.None || e.KeyModifiers == KeyModifiers.Shift))
+        {
+            var focusedIndex = FocusedPaneIndex();
+            var step = e.KeyModifiers == KeyModifiers.Shift ? -1 : 1;
+            var next = focusedIndex < 0 ? 0 : (focusedIndex + step + Panes.Count) % Panes.Count;
+            FocusPane(Panes[next]);
+            return true;
+        }
+        if (e.Key is Key.OemPlus or Key.Add)
+        {
+            if (e.KeyModifiers == KeyModifiers.Control)
+            {
+                var focused = FocusedPaneIndex();
+                if (focused >= 0)
+                    Panes[focused].IsExpanded = true;
+                return true;
+            }
+            if (e.KeyModifiers == KeyModifiers.None && e.Source is not TextBox)
+            {
+                foreach (var pane in Panes)
+                    pane.IsExpanded = true;
+                return true;
+            }
+        }
+        if (e.Key is Key.OemMinus or Key.Subtract)
+        {
+            if (e.KeyModifiers == KeyModifiers.Control)
+            {
+                var focused = FocusedPaneIndex();
+                if (focused >= 0)
+                    Panes[focused].IsExpanded = false;
+                return true;
+            }
+            if (e.KeyModifiers == KeyModifiers.None && e.Source is not TextBox)
+            {
+                foreach (var pane in Panes)
+                    pane.IsExpanded = false;
+                return true;
+            }
+        }
+        if (e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Alt) && e.Key is Key.Up or Key.Down)
+        {
+            var delta = e.Key == Key.Down ? 48 : -48;
+            var nextY = Math.Max(0, _scrollViewer.Offset.Y + delta);
+            _scrollViewer.Offset = new Vector(_scrollViewer.Offset.X, nextY);
+            return true;
+        }
+        if (e.Key == Key.F && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift))
+            return OpenFocusedPaneFilter();
+        return false;
+    }
+
+    internal static bool FocusPane(Expander pane)
+    {
+        var header = pane.GetVisualDescendants().OfType<ToggleButton>().FirstOrDefault(button => button.Focusable);
+        return header?.Focus() ?? pane.Focus();
+    }
+
+    private int FocusedPaneIndex()
+    {
+        for (var index = 0; index < Panes.Count; index++)
+        {
+            if (Panes[index].IsKeyboardFocusWithin)
+                return index;
+        }
+        return -1;
+    }
+
+    private bool OpenFocusedPaneFilter()
+    {
+        var index = FocusedPaneIndex();
+        if (index == 1 && ProcessesPane.IsExpanded)
+        {
+            Processes.Grid.OpenFilterMenu();
+            return true;
+        }
+        if (index == 2 && ResourceWaitsPane.IsExpanded)
+        {
+            ResourceWaits.OpenFilterMenu();
+            return true;
+        }
+        if (index == 3 && DataFileIoPane.IsExpanded)
+        {
+            DataFileIo.OpenFilterMenu();
+            return true;
+        }
+        if (index == 4 && RecentExpensiveQueriesPane.IsExpanded)
+        {
+            RecentExpensiveQueries.Grid.OpenFilterMenu();
+            return true;
+        }
+        if (index == 5 && ActiveExpensiveQueriesPane.IsExpanded)
+        {
+            ActiveExpensiveQueries.Grid.OpenFilterMenu();
+            return true;
+        }
+        return false;
     }
 
     private Control BuildGraphs()
