@@ -15690,4 +15690,176 @@ Last executed: {3}</value>
     <value>Scheduled:</value>
     <comment>Filter dialog field.</comment>
   </data>
+  <data name="JobHistoryTabTitle" xml:space="preserve">
+    <value>Log File Viewer - {0}</value>
+    <comment>Log File Viewer tab title (P2-013 §4). {0} server.</comment>
+  </data>
+  <data name="JobHistorySelectLogs" xml:space="preserve">
+    <value>Select logs</value>
+    <comment>Log File Viewer left pane title (P2-013 §4).</comment>
+  </data>
+  <data name="JobHistoryLogGroup" xml:space="preserve">
+    <value>Job History</value>
+    <comment>Log File Viewer log group (P2-013 §4).</comment>
+  </data>
+  <data name="JobHistoryGridName" xml:space="preserve">
+    <value>Job history</value>
+    <comment>Accessible name of the Log File Viewer grid.</comment>
+  </data>
+  <data name="JobHistoryRefresh" xml:space="preserve">
+    <value>Refresh</value>
+    <comment>Log File Viewer toolbar (P2-013 §4).</comment>
+  </data>
+  <data name="JobHistoryFilter" xml:space="preserve">
+    <value>Filter...</value>
+    <comment>Log File Viewer toolbar (P2-013 §4).</comment>
+  </data>
+  <data name="JobHistoryStop" xml:space="preserve">
+    <value>Stop</value>
+    <comment>Log File Viewer toolbar; stops the running read †.</comment>
+  </data>
+  <data name="JobHistorySelectedRowDetails" xml:space="preserve">
+    <value>Selected row details</value>
+    <comment>Log File Viewer details pane (P2-013 §4).</comment>
+  </data>
+  <data name="JobHistoryColumnDate" xml:space="preserve">
+    <value>Date</value>
+    <comment>Log File Viewer column †.</comment>
+  </data>
+  <data name="JobHistoryColumnStepId" xml:space="preserve">
+    <value>Step ID</value>
+    <comment>Log File Viewer column †.</comment>
+  </data>
+  <data name="JobHistoryColumnServer" xml:space="preserve">
+    <value>Server</value>
+    <comment>Log File Viewer column †.</comment>
+  </data>
+  <data name="JobHistoryColumnJobName" xml:space="preserve">
+    <value>Job Name</value>
+    <comment>Log File Viewer column †.</comment>
+  </data>
+  <data name="JobHistoryColumnStepName" xml:space="preserve">
+    <value>Step Name</value>
+    <comment>Log File Viewer column †.</comment>
+  </data>
+  <data name="JobHistoryColumnNotifications" xml:space="preserve">
+    <value>Notifications</value>
+    <comment>Log File Viewer column †.</comment>
+  </data>
+  <data name="JobHistoryColumnMessage" xml:space="preserve">
+    <value>Message</value>
+    <comment>Log File Viewer column †.</comment>
+  </data>
+  <data name="JobHistoryColumnDuration" xml:space="preserve">
+    <value>Duration</value>
+    <comment>Log File Viewer column †.</comment>
+  </data>
+  <data name="JobHistoryColumnSqlSeverity" xml:space="preserve">
+    <value>Sql Severity</value>
+    <comment>Log File Viewer column †.</comment>
+  </data>
+  <data name="JobHistoryColumnSqlMessageId" xml:space="preserve">
+    <value>Sql Message ID</value>
+    <comment>Log File Viewer column †.</comment>
+  </data>
+  <data name="JobHistoryColumnOperatorEmailed" xml:space="preserve">
+    <value>Operator Emailed</value>
+    <comment>Log File Viewer column †.</comment>
+  </data>
+  <data name="JobHistoryColumnRetriesAttempted" xml:space="preserve">
+    <value>Retries Attempted</value>
+    <comment>Log File Viewer column †.</comment>
+  </data>
+  <data name="JobHistoryJobOutcome" xml:space="preserve">
+    <value>(Job outcome)</value>
+    <comment>Step name of a run's job outcome row †.</comment>
+  </data>
+  <data name="JobHistoryNotified" xml:space="preserve">
+    <value>Notified: {0}</value>
+    <comment>Notifications cell. {0} operator names †.</comment>
+  </data>
+  <data name="JobHistoryOutcomeFailed" xml:space="preserve">
+    <value>Failed</value>
+    <comment>Job history run status †.</comment>
+  </data>
+  <data name="JobHistoryOutcomeSucceeded" xml:space="preserve">
+    <value>Succeeded</value>
+    <comment>Job history run status †.</comment>
+  </data>
+  <data name="JobHistoryOutcomeRetry" xml:space="preserve">
+    <value>Retry</value>
+    <comment>Job history run status †.</comment>
+  </data>
+  <data name="JobHistoryOutcomeCanceled" xml:space="preserve">
+    <value>Canceled</value>
+    <comment>Job history run status †.</comment>
+  </data>
+  <data name="JobHistoryOutcomeInProgress" xml:space="preserve">
+    <value>In progress</value>
+    <comment>Job history run status †.</comment>
+  </data>
+  <data name="JobHistoryExpand" xml:space="preserve">
+    <value>Expand run</value>
+    <comment>Accessible name of the run expander.</comment>
+  </data>
+  <data name="JobHistoryCollapse" xml:space="preserve">
+    <value>Collapse run</value>
+    <comment>Accessible name of the run expander.</comment>
+  </data>
+  <data name="JobHistoryNoFilter" xml:space="preserve">
+    <value>No filter applied</value>
+    <comment>Log File Viewer filter summary †.</comment>
+  </data>
+  <data name="JobHistoryFilterApplied" xml:space="preserve">
+    <value>Filter applied</value>
+    <comment>Log File Viewer filter summary †.</comment>
+  </data>
+  <data name="JobHistorySummary" xml:space="preserve">
+    <value>{0}. {1} runs.</value>
+    <comment>Log File Viewer summary. {0} filter state, {1} run count †.</comment>
+  </data>
+  <data name="JobHistoryLoading" xml:space="preserve">
+    <value>Loading job history...</value>
+    <comment>Log File Viewer status.</comment>
+  </data>
+  <data name="JobHistoryStopped" xml:space="preserve">
+    <value>Stopped by the user.</value>
+    <comment>Log File Viewer status after Stop †.</comment>
+  </data>
+  <data name="JobHistoryLoadFailed" xml:space="preserve">
+    <value>The job history could not be read: {0}</value>
+    <comment>Log File Viewer status. {0} error.</comment>
+  </data>
+  <data name="JobHistoryFilterTitle" xml:space="preserve">
+    <value>Filter Settings</value>
+    <comment>Log File Viewer filter dialog title (P2-013 §7.7).</comment>
+  </data>
+  <data name="JobHistoryFilterAll" xml:space="preserve">
+    <value>(All)</value>
+    <comment>Filter choice that matches every outcome.</comment>
+  </data>
+  <data name="JobHistoryFilterClear" xml:space="preserve">
+    <value>Clear Filter</value>
+    <comment>Filter dialog button †.</comment>
+  </data>
+  <data name="JobHistoryFilterFromLabel" xml:space="preserve">
+    <value>Start date:</value>
+    <comment>Filter dialog field (P2-013 §7.7).</comment>
+  </data>
+  <data name="JobHistoryFilterToLabel" xml:space="preserve">
+    <value>End date:</value>
+    <comment>Filter dialog field (P2-013 §7.7).</comment>
+  </data>
+  <data name="JobHistoryFilterServerLabel" xml:space="preserve">
+    <value>Computer:</value>
+    <comment>Filter dialog field (P2-013 §7.7).</comment>
+  </data>
+  <data name="JobHistoryFilterMessageLabel" xml:space="preserve">
+    <value>Message contains:</value>
+    <comment>Filter dialog field (P2-013 §7.7).</comment>
+  </data>
+  <data name="JobHistoryFilterOutcomeLabel" xml:space="preserve">
+    <value>Outcome:</value>
+    <comment>Filter dialog field †.</comment>
+  </data>
 </root>
