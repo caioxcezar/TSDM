@@ -348,7 +348,7 @@ internal sealed class ExecutionPlanView : ScrollViewer
             {
                 Name = "ExecutionPlanArrowHitTarget",
                 Points = new Points(ExecutionPlanArrows.Path(edge)),
-                Stroke = Brushes.Transparent,
+                [!Shape.StrokeProperty] = new DynamicResourceExtension("HitTestTransparentBrush"),
                 StrokeThickness = Math.Max(10, edge.Thickness + 6),
                 StrokeJoin = PenLineJoin.Miter,
                 Tag = edge
