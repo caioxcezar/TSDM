@@ -42,8 +42,8 @@ public sealed record AgentJobStepRecord(
     AgentJobStepFlags Flags,
     int CmdExecSuccessCode = 0);
 
-/// <summary>A schedule attached to a job (<c>msdb.dbo.sysschedules</c>). Scripted by Script Job as; edited
-/// by the Schedules page.</summary>
+/// <summary>A schedule (<c>msdb.dbo.sysschedules</c>; P2-013 §4). <paramref name="JobCount"/> is how many jobs
+/// use it (Pick Schedule for Job ▸ Jobs in schedule).</summary>
 public sealed record AgentJobScheduleRecord(
     int Id,
     string Name,
@@ -57,7 +57,8 @@ public sealed record AgentJobScheduleRecord(
     int ActiveStartDate,
     int ActiveEndDate,
     int ActiveStartTime,
-    int ActiveEndTime);
+    int ActiveEndTime,
+    int JobCount = 0);
 
 /// <summary>A job as read from msdb for Job Properties and Script Job as (P2-013 §4, §9).</summary>
 public sealed record AgentJobRecord(
@@ -167,6 +168,7 @@ public sealed class AgentJobModel
     public const int MaximumNameLength = 128;
 
     private readonly Dictionary<AgentJobStepDefinition, (int Id, AgentJobStepDefinition Snapshot)> _original = [];
+    private readonly List<AgentJobScheduleEntry> _removedSchedules = [];
     private AgentJobRecord? _record;
 
     public bool IsNew => _record is null;
@@ -181,7 +183,8 @@ public sealed class AgentJobModel
     public bool Enabled { get; set; } = true;
     public List<AgentJobStepDefinition> Steps { get; } = [];
     public AgentJobStepDefinition? StartStep { get; set; }
-    public IReadOnlyList<AgentJobScheduleRecord> Schedules { get; private set; } = [];
+    /// <summary>The Schedules page list: attached, picked and new schedules (P2-013 §7.4).</summary>
+    public List<AgentJobScheduleEntry> Schedules { get; } = [];
     public IReadOnlyList<string> Categories { get; private set; } = [DefaultCategory];
     public IReadOnlyList<string> Databases { get; private set; } = ["master"];
     public IReadOnlyList<string> CmdExecProxies { get; private set; } = [];
@@ -196,6 +199,8 @@ public sealed class AgentJobModel
         CmdExecProxies = defaults.CmdExecProxies;
         Steps.Clear();
         _original.Clear();
+        Schedules.Clear();
+        _removedSchedules.Clear();
         if (record is null)
         {
             Name = "";
@@ -204,7 +209,6 @@ public sealed class AgentJobModel
             Description = "";
             Enabled = true;
             StartStep = null;
-            Schedules = [];
             return;
         }
 
@@ -213,7 +217,7 @@ public sealed class AgentJobModel
         Category = string.IsNullOrEmpty(record.Category) ? DefaultCategory : record.Category;
         Description = record.Description;
         Enabled = record.Enabled;
-        Schedules = record.Schedules;
+        Schedules.AddRange(record.Schedules.Select(schedule => new AgentJobScheduleEntry(schedule, schedule, attached: true)));
         var ordered = record.Steps.OrderBy(step => step.Id).ToList();
         var byId = new Dictionary<int, AgentJobStepDefinition>();
         foreach (var step in ordered)
@@ -309,6 +313,46 @@ public sealed class AgentJobModel
         return target;
     }
 
+    /// <summary>New... on the Schedules page: the schedule is created and attached on OK.</summary>
+    public AgentJobScheduleEntry AddSchedule(AgentJobScheduleRecord schedule)
+    {
+        ArgumentNullException.ThrowIfNull(schedule);
+        var entry = new AgentJobScheduleEntry(schedule with { Id = 0, JobCount = 0 }, null, attached: false);
+        Schedules.Add(entry);
+        return entry;
+    }
+
+    /// <summary>Pick...: attaches an existing schedule on OK. Picking a schedule removed earlier in the dialog
+    /// keeps it attached instead; one already listed is returned as it is.</summary>
+    public AgentJobScheduleEntry PickSchedule(AgentJobScheduleRecord schedule)
+    {
+        ArgumentNullException.ThrowIfNull(schedule);
+        if (Schedules.FirstOrDefault(entry => !entry.IsNew && entry.Schedule.Id == schedule.Id) is { } listed)
+            return listed;
+        var removed = _removedSchedules.FirstOrDefault(entry => entry.Schedule.Id == schedule.Id);
+        if (removed is not null)
+            _removedSchedules.Remove(removed);
+        var entry = removed ?? new AgentJobScheduleEntry(schedule, schedule, attached: false);
+        Schedules.Add(entry);
+        return entry;
+    }
+
+    /// <summary>Edit...: keeps the schedule's id; OK updates only the fields that changed.</summary>
+    public void EditSchedule(AgentJobScheduleEntry entry, AgentJobScheduleRecord schedule)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(schedule);
+        entry.Schedule = schedule with { Id = entry.Schedule.Id, JobCount = entry.Schedule.JobCount };
+    }
+
+    /// <summary>Remove: on OK an attached schedule is detached, and deleted when no other job uses it (P2-013 #5).</summary>
+    public void RemoveSchedule(AgentJobScheduleEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (Schedules.Remove(entry) && entry.IsAttached)
+            _removedSchedules.Add(entry);
+    }
+
     /// <summary>True when <paramref name="name"/> is free among the other steps (case-insensitive, as msdb compares).</summary>
     public bool IsStepNameAvailable(string name, AgentJobStepDefinition? except) =>
         !Steps.Any(step => step != except && string.Equals(step.Name.Trim(), name.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -329,11 +373,13 @@ public sealed class AgentJobModel
     public bool HasChanges => IsNew || !string.IsNullOrEmpty(BuildAlterBody());
 
     /// <summary>The script OK runs (and Script shows) for the current state.</summary>
-    public string BuildScript() => IsNew ? BuildCreateScript() : Wrap(BuildAlterBody());
+    public string BuildScript() => IsNew ? BuildCreateScript(copySchedules: false) : Wrap(BuildAlterBody());
 
     /// <summary>The CREATE script for the current state: <c>sp_add_job</c>, its steps, the start step, the
-    /// schedules (<c>sp_add_schedule</c> + <c>sp_attach_schedule</c>) and <c>sp_add_jobserver</c> (P2-013 #10).</summary>
-    public string BuildCreateScript()
+    /// schedules and <c>sp_add_jobserver</c> (P2-013 #10). Script Job as writes a fresh copy of every schedule
+    /// (<c>sp_add_schedule</c> + <c>sp_attach_schedule</c>); New Job's OK (<paramref name="copySchedules"/> false)
+    /// attaches picked schedules by id instead.</summary>
+    public string BuildCreateScript(bool copySchedules = true)
     {
         var record = _record;
         var body = new StringBuilder();
@@ -355,28 +401,83 @@ public sealed class AgentJobModel
             AddStepStatement(body, step, StepId(step), withTargets: true);
         if (StartStep is { } start && StepId(start) != 1)
             Exec(body, "sp_update_job", ("job_id", "@jobId"), ("start_step_id", Number(StepId(start))));
-        if (Schedules.Count > 0)
-            body.AppendLine("DECLARE @scheduleId int;");
-        foreach (var schedule in Schedules)
-        {
-            Exec(body, "sp_add_schedule",
-                ("schedule_name", Text(schedule.Name)),
-                ("enabled", Bit(schedule.Enabled)),
-                ("freq_type", Number(schedule.FreqType)),
-                ("freq_interval", Number(schedule.FreqInterval)),
-                ("freq_subday_type", Number(schedule.FreqSubdayType)),
-                ("freq_subday_interval", Number(schedule.FreqSubdayInterval)),
-                ("freq_relative_interval", Number(schedule.FreqRelativeInterval)),
-                ("freq_recurrence_factor", Number(schedule.FreqRecurrenceFactor)),
-                ("active_start_date", Number(schedule.ActiveStartDate)),
-                ("active_end_date", Number(schedule.ActiveEndDate)),
-                ("active_start_time", Number(schedule.ActiveStartTime)),
-                ("active_end_time", Number(schedule.ActiveEndTime)),
-                ("schedule_id", "@scheduleId OUTPUT"));
-            Exec(body, "sp_attach_schedule", ("job_id", "@jobId"), ("schedule_id", "@scheduleId"));
-        }
+        AddScheduleStatements(body, "@jobId", copySchedules);
         Exec(body, "sp_add_jobserver", ("job_id", "@jobId"), ("server_name", "N'(local)'"));
         return Wrap(body.ToString());
+    }
+
+    /// <summary>The Schedules page's changes (P2-013 §7.4): removed schedules are detached with
+    /// <c>@delete_unused_schedule = 1</c>, so msdb deletes one only when no other job uses it; new schedules
+    /// (and, with <paramref name="copy"/>, every schedule) are added and attached; picked schedules are attached;
+    /// edited ones are updated with the fields that changed.</summary>
+    private void AddScheduleStatements(StringBuilder body, string job, bool copy)
+    {
+        foreach (var removed in _removedSchedules)
+        {
+            Exec(body, "sp_detach_schedule", ("job_id", job), ("schedule_id", Number(removed.Schedule.Id)),
+                ("delete_unused_schedule", "1"));
+        }
+        if (Schedules.Any(entry => copy || entry.IsNew))
+            body.AppendLine("DECLARE @scheduleId int;");
+        foreach (var entry in Schedules)
+        {
+            var schedule = entry.Schedule;
+            if (copy || entry.IsNew)
+            {
+                Exec(body, "sp_add_schedule",
+                    ("schedule_name", Text(schedule.Name)),
+                    ("enabled", Bit(schedule.Enabled)),
+                    ("freq_type", Number(schedule.FreqType)),
+                    ("freq_interval", Number(schedule.FreqInterval)),
+                    ("freq_subday_type", Number(schedule.FreqSubdayType)),
+                    ("freq_subday_interval", Number(schedule.FreqSubdayInterval)),
+                    ("freq_relative_interval", Number(schedule.FreqRelativeInterval)),
+                    ("freq_recurrence_factor", Number(schedule.FreqRecurrenceFactor)),
+                    ("active_start_date", Number(schedule.ActiveStartDate)),
+                    ("active_end_date", Number(schedule.ActiveEndDate)),
+                    ("active_start_time", Number(schedule.ActiveStartTime)),
+                    ("active_end_time", Number(schedule.ActiveEndTime)),
+                    ("schedule_id", "@scheduleId OUTPUT"));
+                Exec(body, "sp_attach_schedule", ("job_id", job), ("schedule_id", "@scheduleId"));
+                continue;
+            }
+            var changes = ChangedScheduleFields(entry.Original!, schedule);
+            if (changes.Count > 0)
+                Exec(body, "sp_update_schedule", [("schedule_id", Number(schedule.Id)), .. changes]);
+            if (!entry.IsAttached)
+                Exec(body, "sp_attach_schedule", ("job_id", job), ("schedule_id", Number(schedule.Id)));
+        }
+    }
+
+    /// <summary>The fields Edit... changed. The stored row is compared as the dialog would write it, so fields
+    /// a schedule type ignores (and msdb kept) are not rewritten when they were not edited.</summary>
+    private static List<(string, string?)> ChangedScheduleFields(AgentJobScheduleRecord stored, AgentJobScheduleRecord edited)
+    {
+        var changes = new List<(string, string?)>();
+        if (edited with { JobCount = stored.JobCount } == stored)
+            return changes;
+        var before = AgentScheduleDefinition.FromRecord(stored, DateOnly.FromDateTime(DateTime.Today)).ToRecord(stored.Id);
+        if (!string.Equals(stored.Name, edited.Name, StringComparison.Ordinal))
+            changes.Add(("new_name", Text(edited.Name)));
+        if (stored.Enabled != edited.Enabled)
+            changes.Add(("enabled", Bit(edited.Enabled)));
+        Compare("freq_type", before.FreqType, edited.FreqType);
+        Compare("freq_interval", before.FreqInterval, edited.FreqInterval);
+        Compare("freq_subday_type", before.FreqSubdayType, edited.FreqSubdayType);
+        Compare("freq_subday_interval", before.FreqSubdayInterval, edited.FreqSubdayInterval);
+        Compare("freq_relative_interval", before.FreqRelativeInterval, edited.FreqRelativeInterval);
+        Compare("freq_recurrence_factor", before.FreqRecurrenceFactor, edited.FreqRecurrenceFactor);
+        Compare("active_start_date", before.ActiveStartDate, edited.ActiveStartDate);
+        Compare("active_end_date", before.ActiveEndDate, edited.ActiveEndDate);
+        Compare("active_start_time", before.ActiveStartTime, edited.ActiveStartTime);
+        Compare("active_end_time", before.ActiveEndTime, edited.ActiveEndTime);
+        return changes;
+
+        void Compare(string parameter, int old, int value)
+        {
+            if (old != value)
+                changes.Add((parameter, Number(value)));
+        }
     }
 
     /// <summary>Script Job as ▸ DROP To.</summary>
@@ -451,6 +552,7 @@ public sealed class AgentJobModel
         var startId = StartStep is { } start ? StepId(start) : 1;
         if (Steps.Count > 0 && (structureChanged || startId != record.StartStepId))
             Exec(body, "sp_update_job", ("job_id", job), ("start_step_id", Number(startId)));
+        AddScheduleStatements(body, job, copy: false);
         return body.ToString();
 
         bool NeedsTarget(AgentJobStepAction action, AgentJobStepDefinition? target, AgentJobStepAction? oldAction,
@@ -585,6 +687,10 @@ public interface IAgentJobSession : IAsyncDisposable
 
     /// <summary>Reads a job with its steps and schedules, or null when it no longer exists.</summary>
     Task<AgentJobRecord?> LoadJobAsync(string jobName, CancellationToken cancellationToken = default);
+
+    /// <summary>Pick Schedule for Job: the schedules owned by <paramref name="owner"/>, with how many jobs use
+    /// each (P2-013 §4).</summary>
+    Task<IReadOnlyList<AgentJobScheduleRecord>> LoadOwnerSchedulesAsync(string owner, CancellationToken cancellationToken = default);
 
     /// <summary>Runs the script OK built.</summary>
     Task ExecuteAsync(string script, CancellationToken cancellationToken = default);

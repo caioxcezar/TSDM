@@ -11,8 +11,8 @@ using Tsdm.Core;
 
 namespace Tsdm.App;
 
-/// <summary>New Job / Job Properties (P2-013 §4, §7.3): General and Steps pages with the step dialog.
-/// Schedules, Alerts and Notifications are listed and filled by later work.</summary>
+/// <summary>New Job / Job Properties (P2-013 §4, §7.3, §7.4): General, Steps (with the step dialog) and Schedules
+/// (with the schedule dialogs). Alerts and Notifications are listed and filled by later work.</summary>
 internal static class AgentJobPropertiesDialog
 {
     private static readonly Uri GeneralHelpUri = new("https://learn.microsoft.com/ssms/agent/job-properties-new-job-general-page");
@@ -34,6 +34,7 @@ internal static class AgentJobPropertiesDialog
         var model = new AgentJobModel();
         var general = new AgentJobGeneralPage(language, model);
         var steps = new AgentJobStepsPage(language, model);
+        var schedules = new AgentJobSchedulesPage(language, model);
 
         var workflow = new TaskDialogWorkflow<IAgentJobSession>(
             open: openSession,
@@ -70,14 +71,14 @@ internal static class AgentJobPropertiesDialog
                     model.Load(defaults, record);
                     general.Refresh();
                     steps.Refresh();
+                    schedules.Refresh();
                 },
                 Validate: () => model.Validate() is { } key ? language[key] : null,
                 FocusInvalid: general.FocusName,
                 HelpUri: GeneralHelpUri,
                 LoadOnAccept: true),
             new(Title: language["AgentJobPageSteps"], Content: steps, HelpUri: StepsHelpUri),
-            new(Title: language["AgentJobPageSchedules"], Content: Placeholder(language, "AgentJobSchedulesPlaceholder"),
-                HelpUri: SchedulesHelpUri),
+            new(Title: language["AgentJobPageSchedules"], Content: schedules, HelpUri: SchedulesHelpUri),
             new(Title: language["AgentJobPageAlerts"], Content: Placeholder(language, "AgentJobAlertsPlaceholder"),
                 HelpUri: AlertsHelpUri),
             new(Title: language["AgentJobPageNotifications"], Content: Placeholder(language, "AgentJobNotificationsPlaceholder"),
@@ -101,6 +102,14 @@ internal static class AgentJobPropertiesDialog
             return result;
         };
         steps.Changed = window.RefreshActionState;
+        schedules.Owner = () => window;
+        schedules.Changed = window.RefreshActionState;
+        schedules.LoadOwnerSchedules = async owner =>
+        {
+            IReadOnlyList<AgentJobScheduleRecord>? result = null;
+            await window.RunPageActionAsync(async (session, token) => result = await session.LoadOwnerSchedulesAsync(owner, token));
+            return result;
+        };
         general.Changed = window.RefreshActionState;
         return window;
     }

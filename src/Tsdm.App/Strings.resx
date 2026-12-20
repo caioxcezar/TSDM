@@ -15415,10 +15415,6 @@ Run !! commands in this editor?</value>
     <value>Notifications</value>
     <comment>Job dialog page (P2-013 §4).</comment>
   </data>
-  <data name="AgentJobSchedulesPlaceholder" xml:space="preserve">
-    <value>Schedules are not edited here yet. Existing schedules stay attached to the job, and Script Job as includes them.</value>
-    <comment>Placeholder for the Schedules page †.</comment>
-  </data>
   <data name="AgentJobAlertsPlaceholder" xml:space="preserve">
     <value>Alerts are not edited here yet. Alerts that run this job are kept.</value>
     <comment>Placeholder for the Alerts page †.</comment>
@@ -16673,5 +16669,261 @@ Last executed: {3}</value>
   <data name="AgentProxyDescriptionCannotBeCleared" xml:space="preserve">
     <value>SQL Server Agent cannot clear a proxy description. Enter a new description instead.</value>
     <comment>P2-013 Proxy validation.</comment>
+  </data>
+  <data name="AgentJobScheduleListLabel" xml:space="preserve">
+    <value>Schedule list:</value>
+    <comment>Job Properties ▸ Schedules list label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobScheduleColumnId" xml:space="preserve">
+    <value>ID</value>
+    <comment>Schedule list column (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobScheduleColumnName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Schedule list column (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobScheduleColumnEnabled" xml:space="preserve">
+    <value>Enabled</value>
+    <comment>Schedule list column (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobScheduleColumnDescription" xml:space="preserve">
+    <value>Description</value>
+    <comment>Schedule list column (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobScheduleYes" xml:space="preserve">
+    <value>Yes</value>
+    <comment>Schedule list Enabled cell (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobScheduleNo" xml:space="preserve">
+    <value>No</value>
+    <comment>Schedule list Enabled cell (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobScheduleNew" xml:space="preserve">
+    <value>New...</value>
+    <comment>Schedules page button (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobSchedulePick" xml:space="preserve">
+    <value>Pick...</value>
+    <comment>Schedules page button (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobScheduleEdit" xml:space="preserve">
+    <value>Edit...</value>
+    <comment>Schedules page button (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobScheduleRemove" xml:space="preserve">
+    <value>Remove</value>
+    <comment>Schedules page button (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPickScheduleNone" xml:space="preserve">
+    <value>No other schedules are owned by {0}.</value>
+    <comment>Schedules page status when Pick finds nothing. {0} = job owner (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleNewTitle" xml:space="preserve">
+    <value>New Job Schedule</value>
+    <comment>Schedule dialog title (P2-013 §4).</comment>
+  </data>
+  <data name="AgentSchedulePropertiesTitle" xml:space="preserve">
+    <value>Job Schedule Properties - {0}</value>
+    <comment>Schedule dialog title. {0} = schedule name (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleNameLabel" xml:space="preserve">
+    <value>Name:</value>
+    <comment>Schedule dialog label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleTypeLabel" xml:space="preserve">
+    <value>Schedule type:</value>
+    <comment>Schedule dialog label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleEnabled" xml:space="preserve">
+    <value>Enabled</value>
+    <comment>Schedule dialog check box (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleTypeAgentStart" xml:space="preserve">
+    <value>Start automatically when SQL Server Agent starts</value>
+    <comment>Schedule type (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleTypeIdle" xml:space="preserve">
+    <value>Start whenever the CPUs become idle</value>
+    <comment>Schedule type (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleTypeRecurring" xml:space="preserve">
+    <value>Recurring</value>
+    <comment>Schedule type (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleTypeOneTime" xml:space="preserve">
+    <value>One time</value>
+    <comment>Schedule type (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleOneTimeSection" xml:space="preserve">
+    <value>One-time occurrence</value>
+    <comment>Schedule dialog section (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleDateLabel" xml:space="preserve">
+    <value>Date:</value>
+    <comment>Schedule dialog one-time label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleTimeLabel" xml:space="preserve">
+    <value>Time:</value>
+    <comment>Schedule dialog one-time label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleOneTimeDateName" xml:space="preserve">
+    <value>One-time occurrence date</value>
+    <comment>Accessible name of the one-time date (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleOneTimeTimeName" xml:space="preserve">
+    <value>One-time occurrence time</value>
+    <comment>Accessible name of the one-time time (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleFrequencySection" xml:space="preserve">
+    <value>Frequency</value>
+    <comment>Schedule dialog section (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleOccursLabel" xml:space="preserve">
+    <value>Occurs:</value>
+    <comment>Schedule dialog frequency label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleFrequencyDaily" xml:space="preserve">
+    <value>Daily</value>
+    <comment>Schedule frequency (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleFrequencyWeekly" xml:space="preserve">
+    <value>Weekly</value>
+    <comment>Schedule frequency (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleFrequencyMonthly" xml:space="preserve">
+    <value>Monthly</value>
+    <comment>Schedule frequency (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleRecursEveryLabel" xml:space="preserve">
+    <value>Recurs every:</value>
+    <comment>Schedule dialog label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleDaysUnit" xml:space="preserve">
+    <value>day(s)</value>
+    <comment>Schedule dialog unit after Recurs every (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleWeeksOnUnit" xml:space="preserve">
+    <value>week(s) on</value>
+    <comment>Schedule dialog unit after Recurs every, followed by weekdays (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleMonthlyDay" xml:space="preserve">
+    <value>Day</value>
+    <comment>Monthly schedule choice: Day n of every m month(s) (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleMonthlyThe" xml:space="preserve">
+    <value>The</value>
+    <comment>Monthly schedule choice: The first Monday of every m month(s) (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleOfEvery" xml:space="preserve">
+    <value>of every</value>
+    <comment>Monthly schedule text between the day and the month interval (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleMonthsUnit" xml:space="preserve">
+    <value>month(s)</value>
+    <comment>Monthly schedule unit (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleDailyIntervalName" xml:space="preserve">
+    <value>Days between runs</value>
+    <comment>Accessible name of the daily interval (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleWeeklyIntervalName" xml:space="preserve">
+    <value>Weeks between runs</value>
+    <comment>Accessible name of the weekly interval (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleMonthDayName" xml:space="preserve">
+    <value>Day of the month</value>
+    <comment>Accessible name of the monthly day (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleMonthIntervalName" xml:space="preserve">
+    <value>Months between runs</value>
+    <comment>Accessible name of the monthly interval (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleRelativeOrdinalName" xml:space="preserve">
+    <value>Occurrence in the month</value>
+    <comment>Accessible name of first…last (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleRelativeDayName" xml:space="preserve">
+    <value>Day of the week</value>
+    <comment>Accessible name of the relative monthly day (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleDailySection" xml:space="preserve">
+    <value>Daily frequency</value>
+    <comment>Schedule dialog section (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleOccursOnceAt" xml:space="preserve">
+    <value>Occurs once at:</value>
+    <comment>Schedule dialog daily frequency choice (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleOccursEvery" xml:space="preserve">
+    <value>Occurs every:</value>
+    <comment>Schedule dialog daily frequency choice (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSubdayIntervalName" xml:space="preserve">
+    <value>Interval within the day</value>
+    <comment>Accessible name of the daily-frequency interval (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSubdayUnitName" xml:space="preserve">
+    <value>Interval unit</value>
+    <comment>Accessible name of the daily-frequency unit (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleUnitHours" xml:space="preserve">
+    <value>hour(s)</value>
+    <comment>Daily frequency unit (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleUnitMinutes" xml:space="preserve">
+    <value>minute(s)</value>
+    <comment>Daily frequency unit (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleUnitSeconds" xml:space="preserve">
+    <value>second(s)</value>
+    <comment>Daily frequency unit (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleStartingAt" xml:space="preserve">
+    <value>Starting at:</value>
+    <comment>Schedule dialog daily frequency label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleEndingAt" xml:space="preserve">
+    <value>Ending at:</value>
+    <comment>Schedule dialog daily frequency label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleDurationSection" xml:space="preserve">
+    <value>Duration</value>
+    <comment>Schedule dialog section (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleStartDateLabel" xml:space="preserve">
+    <value>Start date:</value>
+    <comment>Schedule dialog duration label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleEndDate" xml:space="preserve">
+    <value>End date:</value>
+    <comment>Schedule dialog duration choice (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleNoEndDate" xml:space="preserve">
+    <value>No end date</value>
+    <comment>Schedule dialog duration choice (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummarySection" xml:space="preserve">
+    <value>Summary</value>
+    <comment>Schedule dialog section (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleDescriptionLabel" xml:space="preserve">
+    <value>Description:</value>
+    <comment>Schedule dialog summary label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPickScheduleTitle" xml:space="preserve">
+    <value>Pick Schedule for Job</value>
+    <comment>Pick dialog title (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPickScheduleHeading" xml:space="preserve">
+    <value>Available schedules:</value>
+    <comment>Pick dialog list label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPickScheduleColumnJobs" xml:space="preserve">
+    <value>Jobs in schedule</value>
+    <comment>Pick dialog column: number of jobs using the schedule (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPickScheduleProperties" xml:space="preserve">
+    <value>Properties</value>
+    <comment>Pick dialog button: shows the selected schedule read-only (P2-013 §4).</comment>
   </data>
 </root>

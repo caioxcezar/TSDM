@@ -1359,4 +1359,160 @@
     <value>Performance - Top Queries by Total IO</value>
     <comment>P2-016 server standard report text †.</comment>
   </data>
+  <data name="AgentScheduleNameRequired" xml:space="preserve">
+    <value>Enter a name for the schedule.</value>
+    <comment>Job Schedule Properties validation (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleNameTooLong" xml:space="preserve">
+    <value>The schedule name can have at most 128 characters.</value>
+    <comment>Job Schedule Properties validation (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleWeekDayRequired" xml:space="preserve">
+    <value>Select at least one day of the week.</value>
+    <comment>Job Schedule Properties validation for a weekly schedule (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleEndBeforeStart" xml:space="preserve">
+    <value>The end date must not be earlier than the start date.</value>
+    <comment>Job Schedule Properties validation (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleEndTimeBeforeStart" xml:space="preserve">
+    <value>The ending time must be later than the starting time.</value>
+    <comment>Job Schedule Properties validation (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryAgentStart" xml:space="preserve">
+    <value>Start automatically when SQL Server Agent starts.</value>
+    <comment>Schedule summary (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryIdle" xml:space="preserve">
+    <value>Start whenever the CPUs become idle.</value>
+    <comment>Schedule summary (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryOneTime" xml:space="preserve">
+    <value>Occurs on {0} at {1}.</value>
+    <comment>Schedule summary for a one-time schedule. {0} = date, {1} = time (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryRecurring" xml:space="preserve">
+    <value>Occurs {0} {1}. {2}</value>
+    <comment>Schedule summary for a recurring schedule. {0} = recurrence (e.g. every week on Monday), {1} = daily frequency (e.g. at 02:00:00), {2} = duration sentence (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryDaily" xml:space="preserve">
+    <value>every day</value>
+    <comment>Schedule summary recurrence fragment (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryEveryDays" xml:space="preserve">
+    <value>every {0} day(s)</value>
+    <comment>Schedule summary recurrence fragment. {0} = number of days (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryWeekly" xml:space="preserve">
+    <value>every week on {1}</value>
+    <comment>Schedule summary recurrence fragment. {1} = list of weekdays (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryEveryWeeks" xml:space="preserve">
+    <value>every {0} week(s) on {1}</value>
+    <comment>Schedule summary recurrence fragment. {0} = number of weeks, {1} = list of weekdays (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryMonthly" xml:space="preserve">
+    <value>every month on day {1} of that month</value>
+    <comment>Schedule summary recurrence fragment. {1} = day of the month (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryEveryMonths" xml:space="preserve">
+    <value>every {0} month(s) on day {1} of that month</value>
+    <comment>Schedule summary recurrence fragment. {0} = number of months, {1} = day of the month (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryMonthlyRelative" xml:space="preserve">
+    <value>every month on the {1} {2} of that month</value>
+    <comment>Schedule summary recurrence fragment. {1} = ordinal (first…last), {2} = day (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryEveryMonthsRelative" xml:space="preserve">
+    <value>every {0} month(s) on the {1} {2} of that month</value>
+    <comment>Schedule summary recurrence fragment. {0} = number of months, {1} = ordinal (first…last), {2} = day (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryAt" xml:space="preserve">
+    <value>at {0}</value>
+    <comment>Schedule summary daily-frequency fragment. {0} = time (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryEveryHours" xml:space="preserve">
+    <value>every {0} hour(s) between {1} and {2}</value>
+    <comment>Schedule summary daily-frequency fragment. {0} = interval, {1} = starting time, {2} = ending time (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryEveryMinutes" xml:space="preserve">
+    <value>every {0} minute(s) between {1} and {2}</value>
+    <comment>Schedule summary daily-frequency fragment. {0} = interval, {1} = starting time, {2} = ending time (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryEverySeconds" xml:space="preserve">
+    <value>every {0} second(s) between {1} and {2}</value>
+    <comment>Schedule summary daily-frequency fragment. {0} = interval, {1} = starting time, {2} = ending time (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryStarting" xml:space="preserve">
+    <value>Schedule will be used starting on {0}.</value>
+    <comment>Schedule summary duration sentence. {0} = start date (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryBetween" xml:space="preserve">
+    <value>Schedule will be used between {0} and {1}.</value>
+    <comment>Schedule summary duration sentence. {0} = start date, {1} = end date (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryDaySeparator" xml:space="preserve">
+    <value>, </value>
+    <comment>Separator between weekday names in the schedule summary (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleDayMonday" xml:space="preserve">
+    <value>Monday</value>
+    <comment>Weekday name in schedules (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleDayTuesday" xml:space="preserve">
+    <value>Tuesday</value>
+    <comment>Weekday name in schedules (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleDayWednesday" xml:space="preserve">
+    <value>Wednesday</value>
+    <comment>Weekday name in schedules (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleDayThursday" xml:space="preserve">
+    <value>Thursday</value>
+    <comment>Weekday name in schedules (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleDayFriday" xml:space="preserve">
+    <value>Friday</value>
+    <comment>Weekday name in schedules (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleDaySaturday" xml:space="preserve">
+    <value>Saturday</value>
+    <comment>Weekday name in schedules (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleDaySunday" xml:space="preserve">
+    <value>Sunday</value>
+    <comment>Weekday name in schedules (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleRelativeDay" xml:space="preserve">
+    <value>day</value>
+    <comment>Monthly schedule day choice: any day (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleRelativeWeekday" xml:space="preserve">
+    <value>weekday</value>
+    <comment>Monthly schedule day choice (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleRelativeWeekendDay" xml:space="preserve">
+    <value>weekend day</value>
+    <comment>Monthly schedule day choice (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleOrdinalFirst" xml:space="preserve">
+    <value>first</value>
+    <comment>Monthly schedule occurrence (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleOrdinalSecond" xml:space="preserve">
+    <value>second</value>
+    <comment>Monthly schedule occurrence (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleOrdinalThird" xml:space="preserve">
+    <value>third</value>
+    <comment>Monthly schedule occurrence (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleOrdinalFourth" xml:space="preserve">
+    <value>fourth</value>
+    <comment>Monthly schedule occurrence (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleOrdinalLast" xml:space="preserve">
+    <value>last</value>
+    <comment>Monthly schedule occurrence (P2-013 §4).</comment>
+  </data>
 </root>

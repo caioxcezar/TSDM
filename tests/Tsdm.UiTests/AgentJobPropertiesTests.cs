@@ -256,6 +256,14 @@ public partial class AgentJobTests
     {
         public List<string> Scripts { get; } = [];
         public List<string> Parsed { get; } = [];
+        public List<AgentJobScheduleRecord> OwnerSchedules { get; } = [];
+        public List<string> OwnerQueries { get; } = [];
+
+        public Task<IReadOnlyList<AgentJobScheduleRecord>> LoadOwnerSchedulesAsync(string owner, CancellationToken cancellationToken = default)
+        {
+            OwnerQueries.Add(owner);
+            return Task.FromResult<IReadOnlyList<AgentJobScheduleRecord>>(OwnerSchedules.ToList());
+        }
 
         public Task<AgentJobDefaults> LoadDefaultsAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(new AgentJobDefaults("sa", ["[Uncategorized (Local)]", "Database Maintenance"], ["master", "Sales"], ["shell_proxy"]));
