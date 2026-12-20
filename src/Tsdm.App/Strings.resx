@@ -14742,6 +14742,138 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>The preview could not be read: {0}</value>
     <comment>Status when Preview fails. {0} is the error message.</comment>
   </data>
+  <data name="ImportExportEditMappings" xml:space="preserve">
+    <value>Edit Mappings...</value>
+    <comment>Button on Select Source Tables and Views that opens Column Mappings for the current source.</comment>
+  </data>
+  <data name="ImportExportReadingColumns" xml:space="preserve">
+    <value>Reading columns...</value>
+    <comment>Status while Edit Mappings reads the source and destination columns.</comment>
+  </data>
+  <data name="ImportExportColumnsFailed" xml:space="preserve">
+    <value>The columns could not be read: {0}</value>
+    <comment>Status when Edit Mappings cannot read the columns. {0} is the error message.</comment>
+  </data>
+  <data name="ImportExportColumnMappingsTitle" xml:space="preserve">
+    <value>Column Mappings</value>
+    <comment>Title of the Column Mappings dialog.</comment>
+  </data>
+  <data name="ImportExportMappingSource" xml:space="preserve">
+    <value>Source:</value>
+    <comment>Label before the source name in Column Mappings.</comment>
+  </data>
+  <data name="ImportExportMappingDestination" xml:space="preserve">
+    <value>Destination:</value>
+    <comment>Label before the destination table name in Column Mappings.</comment>
+  </data>
+  <data name="ImportExportCreateTable" xml:space="preserve">
+    <value>Create destination table</value>
+    <comment>Column Mappings option for a new destination table.</comment>
+  </data>
+  <data name="ImportExportEditSql" xml:space="preserve">
+    <value>Edit SQL...</value>
+    <comment>Column Mappings button that opens Create Table SQL Statement.</comment>
+  </data>
+  <data name="ImportExportDeleteRows" xml:space="preserve">
+    <value>Delete rows in destination table</value>
+    <comment>Column Mappings option that clears an existing table before loading.</comment>
+  </data>
+  <data name="ImportExportAppendRows" xml:space="preserve">
+    <value>Append rows to the destination table</value>
+    <comment>Column Mappings option that adds rows to an existing table.</comment>
+  </data>
+  <data name="ImportExportDropRecreate" xml:space="preserve">
+    <value>Drop and re-create destination table</value>
+    <comment>Column Mappings option; unavailable because TSDM does not save packages to run again.</comment>
+  </data>
+  <data name="ImportExportIdentityInsert" xml:space="preserve">
+    <value>Enable identity insert</value>
+    <comment>Column Mappings option that keeps source values in a destination identity column.</comment>
+  </data>
+  <data name="ImportExportMappingsLabel" xml:space="preserve">
+    <value>Mappings:</value>
+    <comment>Label above the column mappings grid.</comment>
+  </data>
+  <data name="ImportExportMapType" xml:space="preserve">
+    <value>Type</value>
+    <comment>Column header in Column Mappings.</comment>
+  </data>
+  <data name="ImportExportMapNullable" xml:space="preserve">
+    <value>Nullable</value>
+    <comment>Column header in Column Mappings.</comment>
+  </data>
+  <data name="ImportExportMapSize" xml:space="preserve">
+    <value>Size</value>
+    <comment>Column header in Column Mappings: number of characters.</comment>
+  </data>
+  <data name="ImportExportMapPrecision" xml:space="preserve">
+    <value>Precision</value>
+    <comment>Column header in Column Mappings: digits of a numeric type.</comment>
+  </data>
+  <data name="ImportExportMapScale" xml:space="preserve">
+    <value>Scale</value>
+    <comment>Column header in Column Mappings: decimal places.</comment>
+  </data>
+  <data name="ImportExportIgnore" xml:space="preserve">
+    <value>&lt;ignore&gt;</value>
+    <comment>Destination choice in Column Mappings that leaves a source column out of the copy.</comment>
+  </data>
+  <data name="ImportExportMapDestinationField" xml:space="preserve">
+    <value>Destination column for {0}</value>
+    <comment>Accessible name of a destination drop-down in Column Mappings. {0} is the source column.</comment>
+  </data>
+  <data name="ImportExportMapTypeField" xml:space="preserve">
+    <value>Type of {0}</value>
+    <comment>Accessible name of a type drop-down in Column Mappings. {0} is the source column.</comment>
+  </data>
+  <data name="ImportExportMapNullableField" xml:space="preserve">
+    <value>{0} allows nulls</value>
+    <comment>Accessible name of a Nullable check box in Column Mappings. {0} is the source column.</comment>
+  </data>
+  <data name="ImportExportMapSizeField" xml:space="preserve">
+    <value>Size of {0}</value>
+    <comment>Accessible name of a Size box in Column Mappings. {0} is the source column.</comment>
+  </data>
+  <data name="ImportExportMapPrecisionField" xml:space="preserve">
+    <value>Precision of {0}</value>
+    <comment>Accessible name of a Precision box in Column Mappings. {0} is the source column.</comment>
+  </data>
+  <data name="ImportExportMapScaleField" xml:space="preserve">
+    <value>Scale of {0}</value>
+    <comment>Accessible name of a Scale box in Column Mappings. {0} is the source column.</comment>
+  </data>
+  <data name="ImportExportMappingNothing" xml:space="preserve">
+    <value>Map at least one column. To skip this source, clear it on Select Source Tables and Views.</value>
+    <comment>Column Mappings status when every column is set to ignore.</comment>
+  </data>
+  <data name="ImportExportMappingDuplicate" xml:space="preserve">
+    <value>More than one source column is mapped to destination column {0}.</value>
+    <comment>Column Mappings status. {0} is the destination column name.</comment>
+  </data>
+  <data name="ImportExportMappingInvalidName" xml:space="preserve">
+    <value>Enter a destination column name of 1 to 128 characters.</value>
+    <comment>Column Mappings status when a new column name is empty or too long.</comment>
+  </data>
+  <data name="ImportExportMappingUnknownColumn" xml:space="preserve">
+    <value>The destination table has no column {0}.</value>
+    <comment>Column Mappings status. {0} is the column name.</comment>
+  </data>
+  <data name="ImportExportMappingInvalidType" xml:space="preserve">
+    <value>The type of destination column {0} is not valid.</value>
+    <comment>Column Mappings status. {0} is the destination column name.</comment>
+  </data>
+  <data name="ImportExportMappingInvalidArgument" xml:space="preserve">
+    <value>The size, precision or scale of {0} is not valid for its type.</value>
+    <comment>Column Mappings status. {0} is the source column name.</comment>
+  </data>
+  <data name="ImportExportCreateTableSqlTitle" xml:space="preserve">
+    <value>Create Table SQL Statement</value>
+    <comment>Title of the dialog opened by Edit SQL in Column Mappings.</comment>
+  </data>
+  <data name="ImportExportAutoGenerate" xml:space="preserve">
+    <value>Auto Generate</value>
+    <comment>Button that restores the generated CREATE TABLE statement.</comment>
+  </data>
   <data name="BackupMediaOverwriteHeader" xml:space="preserve">
     <value>Overwrite media</value>
     <comment>P2-011 §4 Media Options section header.</comment>

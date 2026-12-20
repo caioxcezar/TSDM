@@ -198,9 +198,19 @@ public partial class ObjectExplorerDatabaseAvailabilityTests
         return value!;
     }
 
-    private sealed class FakeImportExportCatalog(IReadOnlyList<ImportExportTable> tables) : IImportExportCatalog
+    private sealed class FakeImportExportCatalog(IReadOnlyList<ImportExportTable> tables,
+        IReadOnlyDictionary<string, IReadOnlyList<ImportExportColumn>>? columns = null) : IImportExportCatalog
     {
         public List<string> Parsed { get; } = [];
+        public List<ImportExportSource> Described { get; } = [];
+
+        public async Task<IReadOnlyList<ImportExportColumn>> DescribeAsync(ImportExportSource source,
+            CancellationToken cancellationToken)
+        {
+            Described.Add(source);
+            await Task.Yield();
+            return columns?[source.SelectStatement] ?? [new("Name", "nvarchar(50)", true), new("Total", "int", true)];
+        }
         public List<(ImportExportSource Source, int? MaxRows)> Reads { get; } = [];
 
         public Task<IReadOnlyList<ImportExportTable>> ListTablesAndViewsAsync(CancellationToken cancellationToken) =>
