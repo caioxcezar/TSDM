@@ -64,6 +64,11 @@ public sealed partial class ObjectExplorerModel
     public Task RefreshAndSelectOperatorAsync(ObjectExplorerNode serverRoot, string operatorName) =>
         RefreshAndSelectAgentObjectAsync(serverRoot, ObjectExplorerFolderKind.AgentOperators, "Operator", operatorName);
 
+    /// <summary>After New Proxy / Proxy Properties OK: reloads SQL Server Agent ▸ Proxies, then expands the first
+    /// subsystem folder (or Unassigned Proxies) holding <paramref name="proxyName"/> and selects it (P2-013 §4).</summary>
+    public Task RefreshAndSelectProxyAsync(ObjectExplorerNode serverRoot, string proxyName) =>
+        RefreshAndSelectAgentObjectAsync(serverRoot, ObjectExplorerFolderKind.AgentProxies, "Proxy", proxyName);
+
     private async Task RefreshAndSelectAgentObjectAsync(ObjectExplorerNode serverRoot, ObjectExplorerFolderKind folderKind,
         string keyPrefix, string alertName)
     {
@@ -89,12 +94,20 @@ public sealed partial class ObjectExplorerModel
         };
         SelectedNode = alerts;
         await StartFolderLoadAsync(alerts, isRefresh: true, restore: restore).ConfigureAwait(false);
+
+        bool IsMatch(ObjectExplorerNode child) =>
+            child.FolderKind == ObjectExplorerFolderKind.None &&
+            string.Equals(child.ObjectName, alertName, StringComparison.OrdinalIgnoreCase);
+
         RunOnModelThread(() =>
         {
-            var match = alerts.Children.FirstOrDefault(child =>
-                string.Equals(child.ObjectName, alertName, StringComparison.OrdinalIgnoreCase));
-            if (match != null)
-                SelectedNode = match;
+            // Proxies hold their items one level down, in subsystem folders (P2-013 §4).
+            var match = alerts.Children.FirstOrDefault(IsMatch)
+                ?? alerts.Children.Where(AgentProxies.IsProxyGroup).SelectMany(group => group.Children).FirstOrDefault(IsMatch);
+            if (match == null)
+                return;
+            match.Parent?.SetExpandedSilently(true);
+            SelectedNode = match;
         });
     }
 

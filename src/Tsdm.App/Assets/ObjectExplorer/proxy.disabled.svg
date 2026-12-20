@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+  <clipPath id="badge-knockout"><path d="M0 0H16V7H7V16H0Z"/></clipPath>
+  <g clip-path="url(#badge-knockout)">
+    <circle cx="4.5" cy="4.5" r="2" fill="#cdecef" stroke="#12707a" stroke-width="1" stroke-linecap="butt"/>
+    <path d="M1.5 11.5V10.5C1.5 8.5 2.5 8 4.5 8C6.5 8 7.5 8.5 7.5 10.5V11.5Z" fill="#cdecef" stroke="#12707a" stroke-width="1" stroke-linecap="butt"/>
+    <path d="M8.5 4.5H13.5 M11.5 2.5L13.5 4.5L11.5 6.5" fill="none" stroke="#3d4659" stroke-width="1"/>
+  </g>
+  <rect x="8.5" y="8.5" width="7" height="7" rx="1.5" fill="#c0272f" stroke="#c0272f" stroke-width="1" stroke-linecap="butt"/>
+  <path d="M12 10V13.5 M10.5 12.5L12 14L13.5 12.5" fill="none" stroke="#ffffff" stroke-width="1"/>
+</svg>

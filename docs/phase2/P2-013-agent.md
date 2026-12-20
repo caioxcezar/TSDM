@@ -30,6 +30,20 @@ screenshots).
 └─ 📁 Error Logs           └─ 📄 Current / Archive #n
 ```
 
+Proxies holds one folder per Agent subsystem in `msdb.dbo.syssubsystems` (`sysproxysubsystem` ⨝
+`syssubsystems`), in `subsystem_id` order, then `Unassigned Proxies`.
+- `TSQL` gets no folder, because T-SQL job steps cannot run as a proxy.
+- Each folder lists the proxies active in that subsystem A–Z. A proxy active in several subsystems
+  appears under each one; a proxy active in none appears under `Unassigned Proxies`.
+- Folder text TSDM †: `ActiveX Script`, `Operating system (CmdExec)`, `Replication Snapshot`,
+  `Replication Transaction-Log Reader`, `Replication Distributor`, `Replication Merge`,
+  `Replication Queue Reader`, `SQL Server Analysis Services Query`, `SQL Server Analysis Services
+  Command`, `SQL Server Integration Services Package`, `PowerShell`. Any other subsystem shows its
+  catalog name. On the 2022 Linux fixture the list is CmdExec, the five replication subsystems,
+  the two Analysis Services subsystems and PowerShell.
+- One query fills Proxies and all its folders. Refresh on a subsystem folder or `Unassigned Proxies`
+  reloads Proxies.
+
 ### Job Properties (task dialog, DLG-002)
 Title `New Job` or `Job Properties - <name>`. Pages (documented): **General**, **Steps**,
 **Schedules**, **Alerts**, **Notifications**, **Targets** (hidden; multiserver).
@@ -163,6 +177,19 @@ boxes. The reference's Net send address and net send notifications are omitted.
 Pages **General**, **Principals**, **References** (documented). General: Proxy name, Credential
 name + `...` (Select Credential), Description, `Active to the following subsystems` check list
 (TSDM: `Operating system (CmdExec)` only, see Linux adaptation), `Reassign job steps to`.
+- TSDM †: Credential name is a list of `sys.credentials` (no `...` picker); `Reassign job steps to` is
+  not offered yet. Principals lists SQL Server logins (sysadmin members excluded, they can always use
+  every proxy), fixed server roles and msdb roles as check boxes; References lists the job steps that
+  run as the proxy, read-only. OK and Script use `sp_add_proxy` or `sp_update_proxy` (`@new_name` on
+  rename), then `sp_grant_proxy_to_subsystem` / `sp_revoke_proxy_from_subsystem` and
+  `sp_grant_login_to_proxy` / `sp_revoke_login_from_proxy` for what changed, in one transaction.
+  `sp_update_proxy` cannot clear a description, so emptying one is refused with a message. A Linux
+  engine without Active Directory rejects every proxy credential (error 14529, "not a valid Windows
+  user"); TSDM shows the server error and nothing is saved. Proxies list A–Z in their subsystem
+  folders (§4) with an original proxy icon (disabled badge when disabled). After OK, TSDM reloads
+  Proxies and selects the proxy in the first folder that holds it. The item menu is New Proxy... ·
+  Script Proxy as ▸ · Rename · Delete · Refresh · Properties, with Script, Rename and Delete
+  disabled until their items land.
 
 ### Job Activity Monitor
 Document tab `Job Activity Monitor - <server>` with a grid (documented columns): Name, Enabled
@@ -233,8 +260,8 @@ Described per dialog above.
 - Job: `New Job...` · `Start Job at Step...` · `Stop Job` · `Script Job as ▸` · `View History` ·
   `---` · `Enable` / `Disable` · `---` · `Rename` · `Delete` · `---` · `Refresh` · `Properties`.
 - Alerts / Operators / Proxies folders: `New Alert...` / `New Operator...` / `New Proxy...`,
-  `Refresh`; item: `Enable`/`Disable` (alerts), `Rename`, `Delete`, `Script ... as ▸`,
-  `Properties`.
+  `Refresh` (Proxies' subsystem folders and `Unassigned Proxies` too); item: `Enable`/`Disable`
+  (alerts), `Rename`, `Delete`, `Script ... as ▸`, `Properties`.
 - Error Logs folder: `Configure`, `Recycle`, `Refresh`; log entry: `View Agent Log`.
 - Script As target `Agent Job ...` (OE-006) and task dialog `Script Action to Job` (DLG-002) open
   New Job pre-filled with one T-SQL step containing the script.

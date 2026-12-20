@@ -425,6 +425,7 @@ public sealed partial class MainWindow : Window
         RegisterAgentJobCommands(language);
         RegisterAgentAlertCommands(language);
         RegisterAgentOperatorCommands(language);
+        RegisterAgentProxyCommands(language);
         Explorer.PropertyChanged += ExplorerStateChanged;
         Commands.Global.Register("ClearEntraCache", ClearEntraCache);
         Commands.Global.Register("Exit", () => _ = RequestCloseAsync());

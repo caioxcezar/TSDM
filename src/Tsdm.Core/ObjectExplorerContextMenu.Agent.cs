@@ -19,6 +19,15 @@ public static partial class ObjectExplorerContextMenuBuilder
     public const string DisableAgentAlertCommandName = "DisableAgentAlert";
     public const string NewAgentOperatorCommandName = "AgentNewOperator";
     public const string AgentOperatorPropertiesCommandName = "AgentOperatorProperties";
+    public const string NewAgentProxyCommandName = "AgentNewProxy";
+    public const string AgentProxyPropertiesCommandName = "AgentProxyProperties";
+
+    private static readonly ObjectExplorerDefaultAction AgentProxyPropertiesDefaultAction = new(
+        ObjectExplorerDefaultActionKind.Properties,
+        Name: "ObjectExplorerProperties",
+        LabelKey: "ObjectExplorerProperties",
+        DefaultLabel: "Properties",
+        CommandName: AgentProxyPropertiesCommandName);
 
     private static readonly ObjectExplorerDefaultAction AgentOperatorPropertiesDefaultAction = new(
         ObjectExplorerDefaultActionKind.Properties,
@@ -58,10 +67,13 @@ public static partial class ObjectExplorerContextMenuBuilder
                 or ObjectExplorerFolderKind.AgentAlerts
                 or ObjectExplorerFolderKind.AgentOperators
                 or ObjectExplorerFolderKind.AgentProxies
+                or ObjectExplorerFolderKind.AgentProxySubsystem
+                or ObjectExplorerFolderKind.AgentUnassignedProxies
                 or ObjectExplorerFolderKind.AgentErrorLogs
             || ObjectExplorerAgent.IsJob(node)
             || AgentAlerts.IsAlert(node)
-            || AgentOperators.IsOperator(node);
+            || AgentOperators.IsOperator(node)
+            || AgentProxies.IsProxy(node);
     }
 
     private static List<ObjectExplorerContextMenuItem> BuildAgentMenu(ObjectExplorerNode node) => node.FolderKind switch
@@ -76,7 +88,9 @@ public static partial class ObjectExplorerContextMenuBuilder
         ],
         ObjectExplorerFolderKind.AgentAlerts => BuildAgentObjectFolderMenu("ObjectExplorerNewAlert", "New Alert...", NewAgentAlertCommandName),
         ObjectExplorerFolderKind.AgentOperators => BuildAgentObjectFolderMenu("ObjectExplorerNewOperator", "New Operator...", NewAgentOperatorCommandName),
-        ObjectExplorerFolderKind.AgentProxies => BuildAgentObjectFolderMenu("ObjectExplorerNewProxy", "New Proxy...", "AgentNewProxy"),
+        ObjectExplorerFolderKind.AgentProxies
+            or ObjectExplorerFolderKind.AgentProxySubsystem
+            or ObjectExplorerFolderKind.AgentUnassignedProxies => BuildAgentObjectFolderMenu("ObjectExplorerNewProxy", "New Proxy...", NewAgentProxyCommandName),
         ObjectExplorerFolderKind.AgentErrorLogs =>
         [
             Item("ObjectExplorerConfigureAgentErrorLogs", "Configure", "ConfigureAgentErrorLogs"),
@@ -86,6 +100,7 @@ public static partial class ObjectExplorerContextMenuBuilder
         ],
         _ when AgentAlerts.IsAlert(node) => BuildAgentAlertMenu(node),
         _ when AgentOperators.IsOperator(node) => BuildAgentOperatorMenu(),
+        _ when AgentProxies.IsProxy(node) => BuildAgentProxyMenu(),
         _ => BuildAgentJobMenu(node)
     };
 
@@ -197,6 +212,27 @@ public static partial class ObjectExplorerContextMenuBuilder
         ObjectExplorerContextMenuItem.Separator(),
         RefreshItem(),
         DefaultActionItem(AgentOperatorPropertiesDefaultAction)
+    ];
+
+    // P2-013 §6: proxy item — New Proxy... · --- · Script Proxy as ▸ · --- · Rename · Delete · --- · Refresh ·
+    // Properties. Script, Rename and Delete stay disabled until their backlog items land.
+    private static List<ObjectExplorerContextMenuItem> BuildAgentProxyMenu() =>
+    [
+        Item("ObjectExplorerNewProxy", "New Proxy...", NewAgentProxyCommandName),
+        ObjectExplorerContextMenuItem.Separator(),
+        ObjectExplorerContextMenuItem.Submenu("ObjectExplorerScriptProxyAs", "ObjectExplorerScriptProxyAs", "Script Proxy as",
+        [
+            ObjectExplorerContextMenuItem.Action("ScriptAsCreateTo", "ScriptAsCreateTo", "CREATE To", "ScriptAgentProxyCreate"),
+            ObjectExplorerContextMenuItem.Action("ScriptAsDropTo", "ScriptAsDropTo", "DROP To", "ScriptAgentProxyDrop"),
+            ObjectExplorerContextMenuItem.Action("ScriptAsDropAndCreateTo", "ScriptAsDropAndCreateTo", "DROP And CREATE To",
+                "ScriptAgentProxyDropAndCreate")
+        ]),
+        ObjectExplorerContextMenuItem.Separator(),
+        Item("ObjectExplorerRename", "Rename", "RenameAgentProxy"),
+        Item("ObjectExplorerDelete", "Delete", "DeleteAgentProxy"),
+        ObjectExplorerContextMenuItem.Separator(),
+        RefreshItem(),
+        DefaultActionItem(AgentProxyPropertiesDefaultAction)
     ];
 
     private static List<ObjectExplorerContextMenuItem> BuildAgentObjectFolderMenu(string labelKey, string label, string commandName) =>
