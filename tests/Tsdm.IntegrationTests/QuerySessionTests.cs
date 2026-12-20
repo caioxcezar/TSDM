@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Tsdm.IntegrationTests;
 
-[Collection(nameof(DatabaseAccessScanCollection))]
+[DatabaseAccessScan]
 public class QuerySessionTests
 {
     private static async Task<QuerySession> Open(int port)

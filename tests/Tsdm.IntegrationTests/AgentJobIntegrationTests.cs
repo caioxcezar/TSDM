@@ -8,6 +8,7 @@ namespace Tsdm.IntegrationTests;
 
 /// <summary>P2-013 Agent node and job start/stop against the f01 fixtures: sql2022 runs with
 /// <c>MSSQL_AGENT_ENABLED=true</c>, sql2017 has Agent XPs off.</summary>
+[Collection(nameof(SqlAgentCollection))]
 public class AgentJobIntegrationTests
 {
     private const int AgentPort = 15422;

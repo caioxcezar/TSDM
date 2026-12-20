@@ -11,11 +11,19 @@ namespace Tsdm.Data;
 public sealed class SqlAgentProxySession(SqlConnection connection) : IAgentProxySession
 {
     /// <summary>Credentials, then the principals a proxy can be granted to: logins outside sysadmin (which always
-    /// has access), fixed server roles and msdb roles.</summary>
+    /// has access), fixed server roles and msdb roles.
+    /// <para>No statement reads logins (<c>sys.sysxlgns</c>) and role membership (<c>sys.sysmultiobjrefs</c>)
+    /// together: login and role DDL lock them in the opposite order, so a read holding one while it waits on the other
+    /// was chosen as a deadlock victim (#653). Sysadmin members are collected first, then logins are read alone.</para></summary>
     internal const string CatalogSql = """
+        SET NOCOUNT ON;
         SELECT name FROM sys.credentials ORDER BY name;
-        SELECT name, 0 FROM sys.server_principals
-        WHERE type IN ('S', 'U', 'G') AND name NOT LIKE N'##%' AND ISNULL(IS_SRVROLEMEMBER(N'sysadmin', name), 0) = 0
+        DECLARE @sysadmin int = (SELECT principal_id FROM sys.server_principals WHERE name = N'sysadmin' AND type = 'R');
+        DECLARE @sysadmins TABLE (principal_id int PRIMARY KEY);
+        INSERT INTO @sysadmins SELECT member_principal_id FROM sys.server_role_members WHERE role_principal_id = @sysadmin;
+        SELECT p.name, 0 FROM sys.server_principals AS p
+        WHERE p.type IN ('S', 'U', 'G') AND p.name NOT LIKE N'##%'
+          AND p.principal_id NOT IN (SELECT principal_id FROM @sysadmins)
         UNION ALL
         SELECT name, 1 FROM sys.server_principals
         WHERE type = 'R' AND is_fixed_role = 1 AND name <> N'sysadmin'
@@ -50,9 +58,34 @@ public sealed class SqlAgentProxySession(SqlConnection connection) : IAgentProxy
         ORDER BY j.name, s.step_id;
         """;
 
+    /// <summary>How many times <see cref="LoadCatalogAsync"/> reads the catalog before a deadlock (error 1205) reaches
+    /// the caller.</summary>
+    internal const int CatalogAttempts = 3;
+
     private readonly SqlConnection _connection = connection ?? throw new ArgumentNullException(nameof(connection));
 
+    /// <summary>Reads the catalog, again up to <see cref="CatalogAttempts"/> times in all when SQL Server picks the
+    /// read as a deadlock victim against login DDL elsewhere on the server. The read runs outside any transaction,
+    /// so a retry repeats it from a clean state.</summary>
     public async Task<AgentProxyCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await ReadCatalogAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (SqlException error) when (attempt < CatalogAttempts && IsDeadlockVictim(error))
+            {
+                await Task.Delay(100 * attempt, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    internal static bool IsDeadlockVictim(SqlException error) =>
+        error.Number == 1205 || error.Errors.Cast<SqlError>().Any(entry => entry.Number == 1205);
+
+    private async Task<AgentProxyCatalog> ReadCatalogAsync(CancellationToken cancellationToken)
     {
         await using var command = _connection.CreateCommand();
         command.CommandText = CatalogSql;

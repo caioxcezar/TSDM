@@ -6,6 +6,7 @@ using Xunit;
 namespace Tsdm.IntegrationTests;
 
 /// <summary>P2-013 job history for the Log File Viewer against sql2022 (SQL Agent enabled; issue #186).</summary>
+[Collection(nameof(SqlAgentCollection))]
 public class AgentJobHistoryIntegrationTests
 {
     private const int AgentPort = 15422;

@@ -12,7 +12,7 @@ namespace Tsdm.IntegrationTests;
 
 /// <summary>D-36: Generate Scripts runs SMO generation in dependency order and the script for the
 /// entire database replays on an empty server (DLG-009 §7 rules 4–5, §11 #9).</summary>
-[Collection(nameof(SmoScriptingCollection))]
+[SmoScripting]
 public partial class GenerateScriptsReplayTests
 {
     [Theory]

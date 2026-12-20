@@ -7,7 +7,7 @@ namespace Tsdm.IntegrationTests;
 
 /// <summary>OE-008 §9: the Object Explorer Details optional column queries run on every supported version
 /// and return the values shown in the list.</summary>
-[Collection(nameof(DatabaseAccessScanCollection))]
+[DatabaseAccessScan]
 public class ObjectExplorerDetailsIntegrationTests
 {
     private static async Task<ObjectExplorerSession> Open(int port)

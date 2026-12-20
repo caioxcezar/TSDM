@@ -6,6 +6,7 @@ namespace Tsdm.IntegrationTests;
 
 /// <summary>P2-013 Alert Properties on a real msdb: the saved script round-trips through <c>sysalerts</c> and
 /// <c>sysnotifications</c>, and the Alerts folder and Enable / Disable follow it.</summary>
+[Collection(nameof(SqlAgentCollection))]
 public class AgentAlertIntegrationTests
 {
     [Fact]

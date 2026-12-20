@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.tsdm.TSDM</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <name>TSDM</name>
+  <summary>Manage databases and run SQL queries</summary>
+  <developer id="io.github.caioxcezar">
+    <name>TSDM contributors</name>
+  </developer>
+  <description>
+    <p>
+      TSDM (Transactional SQL Database Management) is a desktop tool for administering SQL Server
+      databases and writing T-SQL queries.
+    </p>
+    <ul>
+      <li>Connect to SQL Server and browse objects in Object Explorer</li>
+      <li>Write and run T-SQL in a query editor with results grids and messages</li>
+      <li>Open and save .sql scripts and .sqlplan execution plans</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">org.tsdm.TSDM.desktop</launchable>
+  <url type="homepage">https://github.com/caioxcezar/TSDM</url>
+  <url type="bugtracker">https://github.com/caioxcezar/TSDM/issues</url>
+  <categories>
+    <category>Development</category>
+    <category>Database</category>
+  </categories>
+  <provides>
+    <binary>Tsdm.App</binary>
+    <mediatype>application/sql</mediatype>
+    <mediatype>text/x-sql</mediatype>
+    <mediatype>application/x-sqlplan</mediatype>
+  </provides>
+  <content_rating type="oars-1.1"/>
+</component>
