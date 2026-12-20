@@ -51,7 +51,9 @@ public class ActivityMonitorIntegrationTests
         Assert.True(first.DatabaseIoBytes > 0);
         Assert.True(first.BatchRequests > 0);
         Assert.True(second.BatchRequests > first.BatchRequests);
-        Assert.True(second.DatabaseIoBytes >= first.DatabaseIoBytes);
+        // DatabaseIoBytes sums every database file, so it drops when a parallel test drops a database;
+        // the Overview plots such a drop as 0 (ActivityMonitorOverview.Add).
+        Assert.True(second.DatabaseIoBytes > 0);
     }
 
     [Theory]
@@ -113,6 +115,7 @@ public class ActivityMonitorIntegrationTests
         await using var waiter = await explorer.OpenQuerySessionAsync(token);
         await holder.ExecuteAsync($"CREATE TABLE [{table}] (id int); INSERT [{table}] VALUES (1);", _ => { }, token);
         await holder.ExecuteAsync($"BEGIN TRAN; UPDATE [{table}] SET id = 2;", _ => { }, token);
+        var killed = false;
         var blocked = Task.Run(() => waiter.ExecuteAsync($"SELECT id FROM [{table}];", _ => { }, token), token);
         try
         {
@@ -138,7 +141,7 @@ public class ActivityMonitorIntegrationTests
             var head = Assert.Single(rows, row => row.SessionId == holder.Spid);
             Assert.True(head.IsHeadBlocker);
             Assert.Null(head.BlockedBy);
-            Assert.Equal([holder.Spid, waiter.Spid], ActivityMonitorProcesses.BlockingChain(rows, waiter.Spid).Select(row => row.SessionId).Order());
+            Assert.Equal(new[] { holder.Spid, waiter.Spid }.Order(), ActivityMonitorProcesses.BlockingChain(rows, waiter.Spid).Select(row => row.SessionId).Order());
 
             // P2-002 §7.1: Details and Kill share the monitor connection with the background refresh. Started while
             // a refresh is running, they wait for it instead of failing with "connection busy".
@@ -152,15 +155,21 @@ public class ActivityMonitorIntegrationTests
             var kill = monitor.KillAsync(holder.Spid, token);
             await refreshing;
             await kill;
+            killed = true;
+            // The waiter has no lock timeout, so it finishes only once the kill rolled back the holder's lock.
+            // The holder's session id is not checked afterwards: a parallel test's connection can reuse it.
             await blocked.WaitAsync(TimeSpan.FromSeconds(30), token);
             var after = await monitor.ReadProcessesAsync(token);
-            Assert.DoesNotContain(after, row => row.SessionId == holder.Spid);
-            Assert.DoesNotContain(after, row => row.BlockedBy == holder.Spid);
+            Assert.DoesNotContain(after, row => row.SessionId == waiter.Spid && row.BlockedBy == holder.Spid);
         }
         finally
         {
-            // Release the lock even when an assertion failed, so disposing the waiter cannot hang.
-            try { await monitor.KillAsync(holder.Spid, token); } catch (SqlException) { }
+            // Release the lock even when an assertion failed, so disposing the waiter cannot hang. Once the
+            // holder is killed its session id can belong to a parallel test, so it is never killed twice.
+            if (!killed)
+            {
+                try { await monitor.KillAsync(holder.Spid, token); } catch (SqlException) { }
+            }
             await blocked.WaitAsync(TimeSpan.FromSeconds(30), token);
             await waiter.ExecuteAsync($"IF OBJECT_ID(N'tempdb..{table}') IS NOT NULL DROP TABLE [{table}];", _ => { }, token);
         }

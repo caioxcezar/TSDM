@@ -32,7 +32,9 @@ public class AgentAlertIntegrationTests
                 UseErrorNumber = false,
                 Severity = 17,
                 DatabaseName = "master",
-                MessageText = "space",
+                // msdb allows one alert per severity, database and message text, so the text is unique per run
+                // and an alert left by an interrupted run cannot block the next one.
+                MessageText = $"space {suffix}",
                 NotificationMessage = "Check the log",
                 IncludeTextInEmail = true,
                 DelayMinutes = 2,
