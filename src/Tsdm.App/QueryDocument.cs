@@ -435,6 +435,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _pane.QuoteCsvOnSave = _queryOptions.Grid.QuoteCsvStrings;
         _pane.ScrollTextAsReceived = _queryOptions.Text.ScrollAsReceived;
         _pane.GridSelectionChanged += (_, _) => _refreshCommands();
+        _pane.PlanSelectionChanged += (_, _) => PropertiesChanged?.Invoke(this, EventArgs.Empty);
+        _pane.ExecutionPlan.PropertiesRequested += (_, _) => registry["PropertiesWindow"].Execute(null);
         commands.Register("CancelQuery", CancelExecution,
             () => _execution != null && !_userCancellationRequested && !IsClosed);
         _gridRefresh.Tick += (_, _) =>
@@ -457,6 +459,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             }
             view.ResultsVisible = show;
             _refreshCommands();
+            PropertiesChanged?.Invoke(this, EventArgs.Empty);
         }
 
         bool CanCyclePane() => !IsClosed && (view.IsSplit || _hasRun && view.ResultsVisible);
@@ -1375,6 +1378,18 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     {
         view.UpdateStatusMetrics(Session != null, _elapsed.Elapsed, _returnedRows, _lastCompletedAt);
         PropertiesChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Properties window entries for the active query document (SH-008 §7, P2-001 §5):
+    /// the selected execution plan operator while the Execution plan tab is visible and active,
+    /// otherwise the current query connection properties.</summary>
+    internal IReadOnlyList<PropertyGridEntry> GetProperties(Func<string, string> localize, CultureInfo culture)
+    {
+        if (IsClosed)
+            return [];
+        if (view.ResultsVisible && _pane.SelectedPlanOperator is { } selectedOperator)
+            return ExecutionPlanOperatorProperties.Build(selectedOperator, localize, culture);
+        return QueryConnectionProperties.Build(GetPropertiesSnapshot(), localize, culture);
     }
 
     /// <summary>Connection and last-run state for the Properties window (SH-008 §4, §7), or null when the

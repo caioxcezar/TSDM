@@ -93,8 +93,8 @@ public class ExecutionPlanViewTests
         try
         {
             var items = view.ContextMenu!.Items.OfType<MenuItem>().ToDictionary(item => item.Name!);
-            Assert.Equal(["ExecutionPlanZoomIn", "ExecutionPlanZoomOut", "ExecutionPlanZoomToFit"], items.Keys);
-            Assert.Equal(["Zoom In", "Zoom Out", "Zoom to Fit"], items.Values.Select(item => (string)item.Header!));
+            Assert.Equal(["ExecutionPlanZoomIn", "ExecutionPlanZoomOut", "ExecutionPlanZoomToFit", "ExecutionPlanProperties"], items.Keys);
+            Assert.Equal(["Zoom In", "Zoom Out", "Zoom to Fit", "Properties"], items.Values.Select(item => (string)item.Header!));
 
             var size = ((Control)view.Content!).DesiredSize;
             items["ExecutionPlanZoomIn"].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
@@ -137,6 +137,136 @@ public class ExecutionPlanViewTests
             Assert.True(view.Zoom < 1);
             Assert.True(view.Extent.Width <= view.Viewport.Width + 1 && view.Extent.Height <= view.Viewport.Height + 1);
             Assert.Equal(default, view.Offset);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void P2001_3_OperatorAndArrowTooltipsWarningBadgeAndKeyboardSelection()
+    {
+        const string richPlan = """
+            <ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan" Version="1.5">
+              <BatchSequence><Batch><Statements>
+                <StmtSimple StatementText="SELECT * FROM dbo.Customers c JOIN dbo.Orders o ON o.CustomerId = c.Id WHERE o.Total > 10" StatementSubTreeCost="0.5">
+                  <QueryPlan>
+                    <RelOp NodeId="0" PhysicalOp="Hash Match" LogicalOp="Inner Join" EstimateRows="250" EstimateIO="0.01" EstimateCPU="0.045" AvgRowSize="64" EstimatedTotalSubtreeCost="0.5">
+                      <Warnings NoJoinPredicate="true" />
+                      <Hash>
+                        <RelOp NodeId="1" PhysicalOp="Clustered Index Scan" LogicalOp="Clustered Index Scan" EstimateRows="100" EstimateIO="0.02" EstimateCPU="0.005" AvgRowSize="48" EstimatedTotalSubtreeCost="0.1">
+                          <OutputList>
+                            <ColumnReference Database="[Sales]" Schema="[dbo]" Table="[Customers]" Column="[Id]" />
+                          </OutputList>
+                          <IndexScan>
+                            <Object Database="[Sales]" Schema="[dbo]" Table="[Customers]" Index="[PK_Customers]" />
+                          </IndexScan>
+                        </RelOp>
+                        <RelOp NodeId="2" PhysicalOp="Index Seek" LogicalOp="Index Seek" EstimateRows="500" EstimateIO="0.003125" EstimateCPU="0.000707" AvgRowSize="32" EstimatedTotalSubtreeCost="0.2">
+                          <IndexScan Ordered="true" ScanDirection="FORWARD">
+                            <Object Database="[Sales]" Schema="[dbo]" Table="[Orders]" Index="[IX_Orders_Customer]" />
+                            <Predicate>
+                              <ScalarOperator ScalarString="[Orders].[Total]&gt;(10)" />
+                            </Predicate>
+                          </IndexScan>
+                        </RelOp>
+                      </Hash>
+                    </RelOp>
+                  </QueryPlan>
+                </StmtSimple>
+              </Statements></Batch></BatchSequence>
+            </ShowPlanXML>
+            """;
+
+        var language = ((DesktopApp)Application.Current!).Language;
+        var view = new ExecutionPlanView(language);
+        var window = new Window { Width = 900, Height = 520, Content = view };
+        window.Show();
+        try
+        {
+            view.ShowPlan(ExecutionPlan.Parse(richPlan));
+            Update(window);
+
+            var nodes = view.GetLogicalDescendants().OfType<Border>()
+                .Where(b => b.Tag is ExecutionPlanOperator)
+                .ToDictionary(b => ((ExecutionPlanOperator)b.Tag!).NodeId);
+            Assert.Equal(3, nodes.Count);
+
+            // Warning badge appears only on the operator with warnings.
+            Assert.Single(nodes[0].GetLogicalDescendants().OfType<Canvas>(), c => c.Name == "ExecutionPlanWarningBadge");
+            Assert.DoesNotContain(nodes[1].GetLogicalDescendants().OfType<Canvas>(), c => c.Name == "ExecutionPlanWarningBadge");
+
+            // Operator tooltip shows estimated rows, I/O & CPU costs, operator & subtree costs, warnings, and predicates.
+            var rootTip = Assert.IsType<StackPanel>(ToolTip.GetTip(nodes[0]));
+            Assert.Equal("ExecutionPlanOperatorTooltip", rootTip.Name);
+            var rootTipTexts = rootTip.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text).ToArray();
+            Assert.Contains("Hash Match", rootTipTexts);
+            Assert.Contains("Inner Join", rootTipTexts);
+            Assert.Contains("Estimated Number of Rows", rootTipTexts);
+            Assert.Contains("250", rootTipTexts);
+            Assert.Contains("Estimated I/O Cost", rootTipTexts);
+            Assert.Contains("0.01", rootTipTexts);
+            Assert.Contains("Estimated CPU Cost", rootTipTexts);
+            Assert.Contains("0.045", rootTipTexts);
+            Assert.Contains("Estimated Subtree Cost", rootTipTexts);
+            Assert.Contains("0.5", rootTipTexts);
+            Assert.Contains("No Join Predicate", rootTipTexts);
+
+            var seekTip = Assert.IsType<StackPanel>(ToolTip.GetTip(nodes[2]));
+            var seekTipTexts = seekTip.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text).ToArray();
+            Assert.Contains("[Sales].[dbo].[Orders].[IX_Orders_Customer]", seekTipTexts);
+            Assert.Contains("[Orders].[Total]>(10)", seekTipTexts);
+
+            // Arrow hit targets carry arrow tooltips with rows, row size, and data size.
+            var arrows = view.GetLogicalDescendants().OfType<Avalonia.Controls.Shapes.Polyline>()
+                .Where(p => p.Name == "ExecutionPlanArrowHitTarget")
+                .ToDictionary(p => ((ExecutionPlanEdgeLayout)p.Tag!).Child.Operator.NodeId);
+            Assert.Equal(2, arrows.Count);
+            var arrowTip = Assert.IsType<StackPanel>(ToolTip.GetTip(arrows[2]));
+            Assert.Equal("ExecutionPlanArrowTooltip", arrowTip.Name);
+            var arrowTipTexts = arrowTip.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text).ToArray();
+            Assert.Contains("Estimated Number of Rows", arrowTipTexts);
+            Assert.Contains("500", arrowTipTexts);
+            Assert.Contains("Estimated Row Size", arrowTipTexts);
+            Assert.Contains("32 B", arrowTipTexts);
+            Assert.Contains("Estimated Data Size", arrowTipTexts);
+            Assert.Contains("15.6 KB", arrowTipTexts);
+
+            // Clicking an operator selects it and highlights its border; arrow keys navigate across the tree.
+            var propertiesRequested = 0;
+            view.PropertiesRequested += (_, _) => propertiesRequested++;
+
+            var rootCenter = nodes[0].TranslatePoint(new Point(nodes[0].Bounds.Width / 2, nodes[0].Bounds.Height / 2), window)!.Value;
+            window.MouseDown(rootCenter, MouseButton.Left);
+            window.MouseUp(rootCenter, MouseButton.Left);
+            Update(window);
+            Assert.Equal(0, view.SelectedOperator?.NodeId);
+            Assert.Contains("selected", nodes[0].Classes);
+            Assert.DoesNotContain("selected", nodes[1].Classes);
+
+            window.KeyPress(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
+            Update(window);
+            Assert.Equal(1, view.SelectedOperator?.NodeId);
+            Assert.Contains("selected", nodes[1].Classes);
+
+            window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+            Update(window);
+            Assert.Equal(2, view.SelectedOperator?.NodeId);
+
+            window.KeyPress(Key.Left, RawInputModifiers.None, PhysicalKey.ArrowLeft, null);
+            Update(window);
+            Assert.Equal(0, view.SelectedOperator?.NodeId);
+
+            // Context menu Properties item triggers PropertiesRequested.
+            var propsItem = view.ContextMenu!.Items.OfType<MenuItem>().Single(i => i.Name == "ExecutionPlanProperties");
+            propsItem.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+            Assert.Equal(1, propertiesRequested);
+
+            // Clicking empty space without dragging clears selection.
+            var empty = view.TranslatePoint(new Point(view.Bounds.Width - 20, view.Bounds.Height - 20), window)!.Value;
+            window.MouseDown(empty, MouseButton.Left);
+            window.MouseUp(empty, MouseButton.Left);
+            Update(window);
+            Assert.Null(view.SelectedOperator);
+            Assert.DoesNotContain("selected", nodes[0].Classes);
         }
         finally { window.Close(); }
     }

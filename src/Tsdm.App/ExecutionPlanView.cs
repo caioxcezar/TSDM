@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
@@ -13,6 +14,7 @@ namespace Tsdm.App;
 
 /// <summary>Content of the results pane's Execution plan tab (P2-001 §4): one section per statement, headed by its
 /// relative batch cost and statement text, then its operators drawn right to left and joined by data-flow arrows.
+/// Supports operator/arrow tooltips, warning badges, click and arrow-key selection, Properties window integration,
 /// Zoom In / Zoom Out / Zoom to Fit, Ctrl+wheel, Ctrl+plus/minus and dragging an empty area to pan (P2-001 §5–§8).</summary>
 internal sealed class ExecutionPlanView : ScrollViewer
 {
@@ -21,10 +23,14 @@ internal sealed class ExecutionPlanView : ScrollViewer
 
     private readonly Localizer _language;
     private readonly LayoutTransformControl _zoomHost;
+    private readonly Dictionary<ExecutionPlanOperator, Border> _nodeBoxes = new(ReferenceEqualityComparer.Instance);
+    private readonly List<ExecutionPlanLayout> _layouts = [];
     private ExecutionPlan? _plan;
+    private ExecutionPlanOperator? _selectedOperator;
     private double _zoom = 1;
     private Point? _dragStart;
     private Vector _dragOffset;
+    private bool _panMoved;
 
     public ExecutionPlanView(Localizer language)
     {
@@ -45,7 +51,9 @@ internal sealed class ExecutionPlanView : ScrollViewer
             {
                 MenuItem("ExecutionPlanZoomIn", ZoomIn, "Ctrl++"),
                 MenuItem("ExecutionPlanZoomOut", ZoomOut, "Ctrl+-"),
-                MenuItem("ExecutionPlanZoomToFit", ZoomToFit, null)
+                MenuItem("ExecutionPlanZoomToFit", ZoomToFit, null),
+                new Separator(),
+                MenuItem("ExecutionPlanProperties", () => PropertiesRequested?.Invoke(this, EventArgs.Empty), "F4")
             }
         };
     }
@@ -53,6 +61,15 @@ internal sealed class ExecutionPlanView : ScrollViewer
     protected override Type StyleKeyOverride => typeof(ScrollViewer);
 
     public ExecutionPlan? Plan => _plan;
+
+    /// <summary>The currently selected plan operator, or null when none is selected (P2-001 §5).</summary>
+    public ExecutionPlanOperator? SelectedOperator => _selectedOperator;
+
+    /// <summary>Raised when <see cref="SelectedOperator"/> changes.</summary>
+    public event EventHandler? SelectedOperatorChanged;
+
+    /// <summary>Raised when the user invokes the Properties item from the plan context menu (P2-001 §6).</summary>
+    public event EventHandler? PropertiesRequested;
 
     /// <summary>The current scale, 1 = 100 %.</summary>
     internal double Zoom => _zoom;
@@ -65,13 +82,19 @@ internal sealed class ExecutionPlanView : ScrollViewer
     public void ShowPlan(ExecutionPlan? plan)
     {
         _plan = plan;
+        var hadSelection = _selectedOperator is not null;
+        _selectedOperator = null;
         Refresh();
         SetZoom(1);
         Offset = default;
+        if (hadSelection)
+            SelectedOperatorChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public void Refresh()
     {
+        _nodeBoxes.Clear();
+        _layouts.Clear();
         if (_plan is not { } plan)
         {
             _zoomHost.Child = null;
@@ -84,6 +107,29 @@ internal sealed class ExecutionPlanView : ScrollViewer
             sections.Children.Add(Section(i + 1, plan.Statements[i]));
         _zoomHost.Child = sections;
         Content = _zoomHost;
+        if (_selectedOperator is { } selected && _nodeBoxes.TryGetValue(selected, out var box))
+            ApplySelectionStyle(box, selected: true);
+    }
+
+    /// <summary>Selects <paramref name="op"/> (or clears selection when null) and updates the visual highlight.</summary>
+    internal void SelectOperator(ExecutionPlanOperator? op, bool bringIntoView = false)
+    {
+        if (ReferenceEquals(_selectedOperator, op))
+        {
+            if (bringIntoView && op is not null && _nodeBoxes.TryGetValue(op, out var existing))
+                existing.BringIntoView();
+            return;
+        }
+        if (_selectedOperator is { } previous && _nodeBoxes.TryGetValue(previous, out var previousBox))
+            ApplySelectionStyle(previousBox, selected: false);
+        _selectedOperator = op;
+        if (op is not null && _nodeBoxes.TryGetValue(op, out var nextBox))
+        {
+            ApplySelectionStyle(nextBox, selected: true);
+            if (bringIntoView)
+                nextBox.BringIntoView();
+        }
+        SelectedOperatorChanged?.Invoke(this, EventArgs.Empty);
     }
 
     internal void ZoomIn() => SetZoom(ExecutionPlanZoom.In(_zoom));
@@ -123,29 +169,65 @@ internal sealed class ExecutionPlanView : ScrollViewer
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        if (e.KeyModifiers == KeyModifiers.Control && _plan is not null)
+        if (_plan is not null)
         {
-            if (e.Key is Key.OemPlus or Key.Add)
+            if (e.KeyModifiers == KeyModifiers.Control)
             {
-                ZoomIn();
-                e.Handled = true;
-                return;
+                if (e.Key is Key.OemPlus or Key.Add)
+                {
+                    ZoomIn();
+                    e.Handled = true;
+                    return;
+                }
+                if (e.Key is Key.OemMinus or Key.Subtract)
+                {
+                    ZoomOut();
+                    e.Handled = true;
+                    return;
+                }
             }
-            if (e.Key is Key.OemMinus or Key.Subtract)
+            else if (e.KeyModifiers == KeyModifiers.None)
             {
-                ZoomOut();
-                e.Handled = true;
-                return;
+                ExecutionPlanNavigationDirection? direction = e.Key switch
+                {
+                    Key.Left => ExecutionPlanNavigationDirection.Left,
+                    Key.Right => ExecutionPlanNavigationDirection.Right,
+                    Key.Up => ExecutionPlanNavigationDirection.Up,
+                    Key.Down => ExecutionPlanNavigationDirection.Down,
+                    _ => null
+                };
+                if (direction is { } dir)
+                {
+                    var next = ExecutionPlanLayout.Navigate(_layouts, _selectedOperator, dir);
+                    if (next is not null)
+                        SelectOperator(next, bringIntoView: true);
+                    e.Handled = true;
+                    return;
+                }
             }
         }
         base.OnKeyDown(e);
     }
 
-    // P2-001 §7.4: dragging an empty area of the plan pans it.
+    // P2-001 §5, §7.4: clicking an operator selects it; dragging an empty area pans the plan.
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (_plan is null || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || IsOnNode(e.Source))
+        if (_plan is null)
+            return;
+        var point = e.GetCurrentPoint(this);
+        if (FindOperator(e.Source) is { } op)
+        {
+            if (point.Properties.IsLeftButtonPressed || point.Properties.IsRightButtonPressed)
+            {
+                SelectOperator(op);
+                Focus();
+                if (point.Properties.IsLeftButtonPressed)
+                    e.Handled = true;
+            }
+            return;
+        }
+        if (!point.Properties.IsLeftButtonPressed)
             return;
         StartPan(e.GetPosition(this));
         e.Pointer.Capture(this);
@@ -164,8 +246,11 @@ internal sealed class ExecutionPlanView : ScrollViewer
         base.OnPointerReleased(e);
         if (_dragStart is null)
             return;
+        var moved = _panMoved;
         EndPan();
         e.Pointer.Capture(null);
+        if (!moved)
+            SelectOperator(null);
     }
 
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
@@ -178,6 +263,7 @@ internal sealed class ExecutionPlanView : ScrollViewer
     {
         _dragStart = at;
         _dragOffset = Offset;
+        _panMoved = false;
         Cursor = new Cursor(StandardCursorType.SizeAll);
     }
 
@@ -185,7 +271,10 @@ internal sealed class ExecutionPlanView : ScrollViewer
     {
         if (_dragStart is not { } start)
             return;
-        var moved = _dragOffset - (at - start);
+        var delta = at - start;
+        if (Math.Abs(delta.X) >= 4 || Math.Abs(delta.Y) >= 4)
+            _panMoved = true;
+        var moved = _dragOffset - delta;
         Offset = new Vector(
             Math.Clamp(moved.X, 0, Math.Max(0, Extent.Width - Viewport.Width)),
             Math.Clamp(moved.Y, 0, Math.Max(0, Extent.Height - Viewport.Height)));
@@ -194,17 +283,25 @@ internal sealed class ExecutionPlanView : ScrollViewer
     internal void EndPan()
     {
         _dragStart = null;
+        _panMoved = false;
         Cursor = null;
     }
 
-    private static bool IsOnNode(object? source)
+    private static ExecutionPlanOperator? FindOperator(object? source)
     {
         for (var element = source as StyledElement; element != null; element = element.Parent)
         {
-            if (element is Border { Tag: ExecutionPlanOperator })
-                return true;
+            if (element is Border { Tag: ExecutionPlanOperator op })
+                return op;
         }
-        return false;
+        return null;
+    }
+
+    private static void ApplySelectionStyle(Border box, bool selected)
+    {
+        box.Classes.Set("selected", selected);
+        box.BorderThickness = new Thickness(selected ? 2 : 1);
+        box.Bind(Border.BorderBrushProperty, box.GetResourceObservable(selected ? "LinkCellBrush" : "QuickInfoBorderBrush"));
     }
 
     private MenuItem MenuItem(string key, Action run, string? gesture)
@@ -227,6 +324,7 @@ internal sealed class ExecutionPlanView : ScrollViewer
             Classes = { "executionPlanStatement" }
         });
         var layout = ExecutionPlanLayout.Compute(statement.Root);
+        _layouts.Add(layout);
         if (layout.Nodes.Count > 0)
             section.Children.Add(Diagram(layout));
         AutomationProperties.SetName(section, heading);
@@ -244,12 +342,27 @@ internal sealed class ExecutionPlanView : ScrollViewer
             Tag = layout
         };
         canvas.Children.Add(new ExecutionPlanArrows(layout) { Width = layout.Width, Height = layout.Height });
+        foreach (var edge in layout.Edges)
+        {
+            var hitTarget = new Polyline
+            {
+                Name = "ExecutionPlanArrowHitTarget",
+                Points = new Points(ExecutionPlanArrows.Path(edge)),
+                Stroke = Brushes.Transparent,
+                StrokeThickness = Math.Max(10, edge.Thickness + 6),
+                StrokeJoin = PenLineJoin.Miter,
+                Tag = edge
+            };
+            ToolTip.SetTip(hitTarget, BuildArrowTooltipControl(edge));
+            canvas.Children.Add(hitTarget);
+        }
         foreach (var node in layout.Nodes)
         {
             var box = Node(node.Operator);
             Canvas.SetLeft(box, node.X);
             Canvas.SetTop(box, node.Y);
             canvas.Children.Add(box);
+            _nodeBoxes[node.Operator] = box;
         }
         return canvas;
     }
@@ -270,6 +383,15 @@ internal sealed class ExecutionPlanView : ScrollViewer
                 actual.ToString("N0", CultureInfo.CurrentCulture), Rows(node.EstimatedRows)), FontWeight.Normal));
         }
 
+        Control content = lines;
+        if (node.HasWarnings)
+        {
+            var overlay = new Grid();
+            overlay.Children.Add(lines);
+            overlay.Children.Add(WarningBadge());
+            content = overlay;
+        }
+
         var description = Description(node);
         var box = new Border
         {
@@ -281,13 +403,135 @@ internal sealed class ExecutionPlanView : ScrollViewer
             BorderThickness = new Thickness(1),
             Classes = { "executionPlanOperator" },
             Tag = node,
-            Child = lines
+            Child = content
         };
         box.Bind(Border.BackgroundProperty, box.GetResourceObservable("QuickInfoBackgroundBrush"));
         box.Bind(Border.BorderBrushProperty, box.GetResourceObservable("QuickInfoBorderBrush"));
         AutomationProperties.SetName(box, description);
-        ToolTip.SetTip(box, description);
+        ToolTip.SetTip(box, BuildOperatorTooltipControl(node));
         return box;
+    }
+
+    private Control WarningBadge()
+    {
+        var canvas = new Canvas
+        {
+            Name = "ExecutionPlanWarningBadge",
+            Width = 16,
+            Height = 14,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            IsHitTestVisible = false
+        };
+        var triangle = new Avalonia.Controls.Shapes.Path
+        {
+            Data = Geometry.Parse("M 8,1 L 15,13 L 1,13 Z"),
+            StrokeThickness = 1.2,
+            StrokeJoin = PenLineJoin.Round
+        };
+        triangle.Bind(Shape.FillProperty, new DynamicResourceExtension("WarningBannerIconBrush"));
+        triangle.Bind(Shape.StrokeProperty, new DynamicResourceExtension("QuickInfoBorderBrush"));
+        var mark = new Avalonia.Controls.Shapes.Path
+        {
+            Data = Geometry.Parse("M 8,5 L 8,9 M 8,10.8 L 8,11.6"),
+            StrokeThickness = 1.5,
+            StrokeLineCap = PenLineCap.Round
+        };
+        mark.Bind(Shape.StrokeProperty, new DynamicResourceExtension("PlanOperatorTileForegroundBrush"));
+        canvas.Children.Add(triangle);
+        canvas.Children.Add(mark);
+        canvas.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "ExecutionPlanWarningBadge"));
+        return canvas;
+    }
+
+    internal Control BuildOperatorTooltipControl(ExecutionPlanOperator node)
+    {
+        var model = ExecutionPlanOperatorProperties.BuildTooltip(node, key => _language[key], _language.Culture);
+        var root = new StackPanel { Name = "ExecutionPlanOperatorTooltip", Spacing = 4, MaxWidth = 440 };
+
+        var header = new StackPanel { Spacing = 1 };
+        header.Children.Add(new TextBlock { Text = model.Title, FontWeight = FontWeight.Bold, TextWrapping = TextWrapping.Wrap });
+        if (!string.IsNullOrEmpty(model.Subtitle))
+            header.Children.Add(new TextBlock { Text = model.Subtitle, FontStyle = FontStyle.Italic, TextWrapping = TextWrapping.Wrap });
+        root.Children.Add(header);
+
+        root.Children.Add(TooltipDivider());
+        root.Children.Add(MetricsGrid(model.Metrics));
+
+        if (model.Details.Count > 0)
+        {
+            root.Children.Add(TooltipDivider());
+            foreach (var detail in model.Details)
+            {
+                var block = new StackPanel { Spacing = 1 };
+                block.Children.Add(new TextBlock { Text = detail.Label, FontWeight = FontWeight.SemiBold });
+                block.Children.Add(new TextBlock { Text = detail.Value, TextWrapping = TextWrapping.Wrap });
+                root.Children.Add(block);
+            }
+        }
+
+        if (model.Warnings.Count > 0)
+        {
+            root.Children.Add(TooltipDivider());
+            var warningHeader = new TextBlock
+            {
+                Text = _language["ExecutionPlanPropertyWarnings"],
+                FontWeight = FontWeight.SemiBold
+            };
+            warningHeader[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("WarningBannerIconBrush");
+            root.Children.Add(warningHeader);
+            foreach (var warning in model.Warnings)
+                root.Children.Add(new TextBlock { Text = warning, TextWrapping = TextWrapping.Wrap });
+        }
+
+        return root;
+    }
+
+    internal Control BuildArrowTooltipControl(ExecutionPlanEdgeLayout edge)
+    {
+        var model = ExecutionPlanOperatorProperties.BuildArrowTooltip(edge, key => _language[key], _language.Culture);
+        var root = new StackPanel { Name = "ExecutionPlanArrowTooltip", Spacing = 4, MaxWidth = 360 };
+        root.Children.Add(MetricsGrid(model.Metrics));
+        return root;
+    }
+
+    private static Grid MetricsGrid(IReadOnlyList<ExecutionPlanTooltipRow> rows)
+    {
+        var grid = new Grid
+        {
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(16, GridUnitType.Pixel),
+                new ColumnDefinition(GridLength.Star)
+            }
+        };
+        for (var i = 0; i < rows.Count; i++)
+        {
+            grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            var label = new TextBlock { Text = rows[i].Label, Margin = new Thickness(0, 1) };
+            var value = new TextBlock
+            {
+                Text = rows[i].Value,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                TextAlignment = TextAlignment.Right,
+                Margin = new Thickness(0, 1)
+            };
+            Grid.SetRow(label, i);
+            Grid.SetColumn(label, 0);
+            Grid.SetRow(value, i);
+            Grid.SetColumn(value, 2);
+            grid.Children.Add(label);
+            grid.Children.Add(value);
+        }
+        return grid;
+    }
+
+    private static Border TooltipDivider()
+    {
+        var divider = new Border { Height = 1, Margin = new Thickness(0, 2) };
+        divider[!Border.BackgroundProperty] = new DynamicResourceExtension("QuickInfoBorderBrush");
+        return divider;
     }
 
     /// <summary>The operator as one line: name (logical), object, cost and row counts.</summary>
@@ -363,13 +607,28 @@ internal sealed class ExecutionPlanArrows : Control
 {
     private const double HeadLength = 7;
 
+    internal static readonly StyledProperty<IBrush?> ArrowBrushProperty =
+        AvaloniaProperty.Register<ExecutionPlanArrows, IBrush?>(nameof(ArrowBrush));
+
+    static ExecutionPlanArrows()
+    {
+        AffectsRender<ExecutionPlanArrows>(ArrowBrushProperty);
+    }
+
     internal ExecutionPlanArrows(ExecutionPlanLayout layout)
     {
         Layout = layout;
         IsHitTestVisible = false;
+        this[!ArrowBrushProperty] = new DynamicResourceExtension("SqlLineNumberBrush");
     }
 
     internal ExecutionPlanLayout Layout { get; }
+
+    internal IBrush? ArrowBrush
+    {
+        get => GetValue(ArrowBrushProperty);
+        set => SetValue(ArrowBrushProperty, value);
+    }
 
     /// <summary>The polyline of <paramref name="edge"/>, from the child to the tip of the head.</summary>
     internal static IReadOnlyList<Point> Path(ExecutionPlanEdgeLayout edge)
@@ -384,7 +643,7 @@ internal sealed class ExecutionPlanArrows : Control
 
     public override void Render(DrawingContext context)
     {
-        if (this.FindResource("SqlLineNumberBrush") is not IBrush brush)
+        if (ArrowBrush is not { } brush)
             return;
         foreach (var edge in Layout.Edges)
         {

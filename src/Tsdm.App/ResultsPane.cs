@@ -151,7 +151,12 @@ internal sealed class ResultsPane : DockPanel
             Classes = { "resultTabs" },
             Items = { ResultsTab, MessagesTab, ExecutionPlanTab, ClientStatisticsTab }
         };
-        Tabs.SelectionChanged += (_, _) => UpdateGridZoomBarVisibility();
+        Tabs.SelectionChanged += (_, _) =>
+        {
+            UpdateGridZoomBarVisibility();
+            PlanSelectionChanged?.Invoke(this, EventArgs.Empty);
+        };
+        _plan.SelectedOperatorChanged += (_, _) => PlanSelectionChanged?.Invoke(this, EventArgs.Empty);
         Children.Add(_gridZoomBar);
         Children.Add(Tabs);
         language.PropertyChanged += (_, args) =>
@@ -173,6 +178,14 @@ internal sealed class ResultsPane : DockPanel
     /// <summary>The Execution plan tab after Messages (P2-001 §4); shown while the pane holds a plan.</summary>
     public TabItem ExecutionPlanTab { get; }
     public ExecutionPlanView ExecutionPlan => _plan;
+
+    /// <summary>The selected execution plan operator when the Execution plan tab is active and visible,
+    /// or null otherwise (P2-001 §5, SH-008 §7).</summary>
+    public ExecutionPlanOperator? SelectedPlanOperator =>
+        ExecutionPlanTab.IsVisible && Tabs.SelectedItem == ExecutionPlanTab ? _plan.SelectedOperator : null;
+
+    /// <summary>Raised when the active execution plan operator selection changes or the user switches tabs.</summary>
+    public event EventHandler? PlanSelectionChanged;
     public MessageEditor Messages { get; }
     public TextEditor TextView { get; }
     public Border GridZoomBar => _gridZoomBar;
