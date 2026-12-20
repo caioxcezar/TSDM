@@ -360,6 +360,15 @@ public partial class ActivityMonitorTests
         public int ProcessReads { get; private set; }
         public List<int> Killed { get; } = [];
         public Exception? KillFailure { get; set; }
+        public List<ActivityMonitorWaitSample> Waits { get; } = [];
+        public int WaitReads { get; private set; }
+        public List<ActivityMonitorDataFileIoSample> DataFileIo { get; } = [];
+        public int DataFileIoReads { get; private set; }
+        public List<ActivityMonitorExpensiveQuery> RecentExpensiveQueries { get; } = [];
+        public int RecentExpensiveQueryReads { get; private set; }
+        public List<ActivityMonitorExpensiveQuery> ActiveExpensiveQueries { get; } = [];
+        public int ActiveExpensiveQueryReads { get; private set; }
+        public Dictionary<string, string> PlansByHexHandle { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         public Task<int> ReadOwnSessionIdAsync(CancellationToken cancellationToken = default) => Task.FromResult(OwnSessionId);
 
@@ -379,6 +388,36 @@ public partial class ActivityMonitorTests
             Killed.Add(sessionId);
             Processes.RemoveAll(row => row.SessionId == sessionId);
             return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyList<ActivityMonitorWaitSample>> ReadResourceWaitsAsync(CancellationToken cancellationToken = default)
+        {
+            WaitReads++;
+            return Task.FromResult<IReadOnlyList<ActivityMonitorWaitSample>>([.. Waits]);
+        }
+
+        public Task<IReadOnlyList<ActivityMonitorDataFileIoSample>> ReadDataFileIoAsync(CancellationToken cancellationToken = default)
+        {
+            DataFileIoReads++;
+            return Task.FromResult<IReadOnlyList<ActivityMonitorDataFileIoSample>>([.. DataFileIo]);
+        }
+
+        public Task<IReadOnlyList<ActivityMonitorExpensiveQuery>> ReadRecentExpensiveQueriesAsync(CancellationToken cancellationToken = default)
+        {
+            RecentExpensiveQueryReads++;
+            return Task.FromResult<IReadOnlyList<ActivityMonitorExpensiveQuery>>([.. RecentExpensiveQueries]);
+        }
+
+        public Task<IReadOnlyList<ActivityMonitorExpensiveQuery>> ReadActiveExpensiveQueriesAsync(CancellationToken cancellationToken = default)
+        {
+            ActiveExpensiveQueryReads++;
+            return Task.FromResult<IReadOnlyList<ActivityMonitorExpensiveQuery>>([.. ActiveExpensiveQueries]);
+        }
+
+        public Task<string?> ReadQueryPlanXmlAsync(byte[] planHandle, CancellationToken cancellationToken = default)
+        {
+            var hex = Convert.ToHexString(planHandle);
+            return Task.FromResult(PlansByHexHandle.TryGetValue(hex, out var xml) ? xml : null);
         }
 
         public ValueTask DisposeAsync()

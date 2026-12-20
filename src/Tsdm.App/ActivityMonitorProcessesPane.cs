@@ -1,59 +1,47 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
-using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Layout;
-using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
-using Avalonia.VisualTree;
 using Tsdm.Core;
 
 namespace Tsdm.App;
 
-/// <summary>The Processes pane grid (P2-002 §4–§6): OQ-030 columns, click-to-sort headers and the row
-/// menu with Details, Kill Process and Show Blocking Sessions †.</summary>
+/// <summary>The Processes pane grid (P2-002 §4–§6): OQ-030 columns, click-to-sort, drag-to-reorder and
+/// filterable headers plus the row menu with Details, Kill Process and Show Blocking Sessions †.</summary>
 internal sealed class ActivityMonitorProcessesPane : DockPanel
 {
     private readonly Localizer _language;
-    private readonly Grid _header;
-    private IReadOnlyList<ActivityMonitorProcess> _rows = [];
-    private ActivityMonitorProcessColumn _sort = ActivityMonitorProcesses.DefaultSort;
-    private bool _descending;
+    private readonly Dictionary<string, ActivityMonitorProcessColumn> _processColumns =
+        ActivityMonitorProcesses.Columns.ToDictionary(column => column.Name, StringComparer.Ordinal);
 
     internal ActivityMonitorProcessesPane(Localizer language)
     {
         _language = language;
         Name = "ActivityMonitorProcesses";
-        Height = 280;
 
-        _header = Columns();
-        foreach (var (column, index) in ActivityMonitorProcesses.Columns.Select((column, index) => (column, index)))
-        {
-            var button = new Button
-            {
-                Name = "ActivityMonitorProcessHeader" + column.Name,
-                Content = Cell(language[column.TitleKey], column, FontWeight.SemiBold),
-                Padding = new Thickness(0),
-                [!Button.BackgroundProperty] = new DynamicResourceExtension("HitTestTransparentBrush"),
-                BorderThickness = new Thickness(0),
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Stretch
-            };
-            AutomationProperties.SetName(button, language[column.TitleKey]);
-            button.Click += (_, _) => SortBy(column);
-            Grid.SetColumn(button, index);
-            _header.Children.Add(button);
-        }
+        var gridColumns = ActivityMonitorProcesses.Columns
+            .Select(column => new ActivityMonitorColumn<ActivityMonitorProcess>(
+                column.Name, column.TitleKey, column.Width, column.Value, column.IsNumeric, column.Text))
+            .ToList();
+        var state = new ActivityMonitorGridState<ActivityMonitorProcess>(
+            gridColumns,
+            gridColumns[0],
+            defaultSortDescending: false,
+            tieBreaker: row => row.SessionId);
 
-        List = new ListBox
-        {
-            Name = "ActivityMonitorProcessRows",
-            SelectionMode = SelectionMode.Single,
-            ItemTemplate = new FuncDataTemplate<ActivityMonitorProcess>((row, _) => row == null ? null : Row(row))
-        };
-        List.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ActivityMonitorPaneProcesses"));
+        Grid = new ActivityMonitorGridPane<ActivityMonitorProcess>(
+            language,
+            "ActivityMonitorProcessesGrid",
+            "ActivityMonitorProcessRows",
+            "ActivityMonitorProcessHeader",
+            "ActivityMonitorPaneProcesses",
+            state,
+            rowKey: row => row.SessionId,
+            preFilter: ApplyBlockingChain,
+            height: 280);
+
         Menu = BuildMenu();
         List.ContextMenu = Menu;
         List.ContextRequested += (_, _) => UpdateMenu();
@@ -74,23 +62,15 @@ internal sealed class ActivityMonitorProcessesPane : DockPanel
             Margin = new Thickness(4, 2),
             FontStyle = FontStyle.Italic
         };
-        var table = new DockPanel();
-        SetDock(_header, Avalonia.Controls.Dock.Top);
-        table.Children.Add(_header);
-        table.Children.Add(List);
         SetDock(Filter, Avalonia.Controls.Dock.Top);
         Children.Add(Filter);
-        Children.Add(new ScrollViewer
-        {
-            Content = table,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
-        });
-        UpdateHeaders();
+        Children.Add(Grid);
         UpdateMenu();
     }
 
-    internal ListBox List { get; }
+    internal ActivityMonitorGridPane<ActivityMonitorProcess> Grid { get; }
+
+    internal ListBox List => Grid.List;
 
     internal ContextMenu Menu { get; }
 
@@ -99,38 +79,32 @@ internal sealed class ActivityMonitorProcessesPane : DockPanel
     /// <summary>The session Show Blocking Sessions filters on, or null to show every session.</summary>
     internal int? BlockingChainOf { get; private set; }
 
-    internal ActivityMonitorProcessColumn SortColumn => _sort;
+    internal ActivityMonitorProcessColumn SortColumn => _processColumns[Grid.State.SortColumn.Name];
 
-    internal bool SortDescending => _descending;
+    internal bool SortDescending => Grid.State.SortDescending;
 
-    internal ActivityMonitorProcess? Selected => List.SelectedItem as ActivityMonitorProcess;
+    internal ActivityMonitorProcess? Selected => Grid.Selected;
 
-    internal IReadOnlyList<ActivityMonitorProcess> Shown => List.ItemsSource as IReadOnlyList<ActivityMonitorProcess> ?? [];
+    internal IReadOnlyList<ActivityMonitorProcess> Shown => Grid.Shown;
 
     internal event Action<ActivityMonitorProcess>? DetailsRequested;
 
     internal event Action<ActivityMonitorProcess>? KillRequested;
 
-    /// <summary>Replaces the rows after a poll, keeping the sort, the filter and the selected session.</summary>
-    internal void SetRows(IReadOnlyList<ActivityMonitorProcess> rows)
-    {
-        _rows = rows ?? [];
-        UpdateRows();
-    }
+    /// <summary>Replaces the rows after a poll, keeping the sort, column order, filters and selected session.</summary>
+    internal void SetRows(IReadOnlyList<ActivityMonitorProcess> rows) => Grid.SetRows(rows);
 
     internal void SortBy(ActivityMonitorProcessColumn column)
     {
-        _descending = column == _sort && !_descending;
-        _sort = column;
-        UpdateHeaders();
-        UpdateRows();
+        var match = Grid.State.Columns.Single(candidate => candidate.Name == column.Name);
+        Grid.SortBy(match);
     }
 
     /// <summary>Show Blocking Sessions † toggles the filter to the selected session's blocking chain.</summary>
     internal void ToggleBlockingChain()
     {
         BlockingChainOf = BlockingChainOf is null && Selected is { } row ? row.SessionId : null;
-        UpdateRows();
+        Grid.RefreshView();
         UpdateMenu();
     }
 
@@ -141,32 +115,21 @@ internal sealed class ActivityMonitorProcessesPane : DockPanel
         return row != null;
     }
 
-    private void UpdateRows()
+    private IReadOnlyList<ActivityMonitorProcess> ApplyBlockingChain(IReadOnlyList<ActivityMonitorProcess> rows)
     {
-        var selected = Selected?.SessionId;
-        IReadOnlyList<ActivityMonitorProcess> rows = _rows;
+        IReadOnlyList<ActivityMonitorProcess> result = rows;
         if (BlockingChainOf is { } session)
         {
-            rows = ActivityMonitorProcesses.BlockingChain(_rows, session);
-            if (rows.Count == 0)
+            result = ActivityMonitorProcesses.BlockingChain(rows, session);
+            if (result.Count == 0)
+            {
                 BlockingChainOf = null;
+                result = rows;
+            }
         }
         Filter.IsVisible = BlockingChainOf != null;
         Filter.Text = BlockingChainOf is { } filtered ? _language.Format("ActivityMonitorBlockingChainShown", filtered) : "";
-        List.ItemsSource = ActivityMonitorProcesses.Sort(BlockingChainOf == null ? _rows : rows, _sort, _descending);
-        if (selected is { } id)
-            Select(id);
-    }
-
-    private void UpdateHeaders()
-    {
-        foreach (var (button, column) in _header.Children.OfType<Button>().Zip(ActivityMonitorProcesses.Columns))
-        {
-            var text = _language[column.TitleKey];
-            if (column == _sort)
-                text += _descending ? " ▼" : " ▲";
-            ((TextBlock)button.Content!).Text = text;
-        }
+        return result;
     }
 
     private ContextMenu BuildMenu()
@@ -203,36 +166,6 @@ internal sealed class ActivityMonitorProcessesPane : DockPanel
         chain.IsChecked = BlockingChainOf != null;
         chain.IsEnabled = BlockingChainOf != null || Selected is { } row && (row.BlockedBy != null || row.IsHeadBlocker);
     }
-
-    private static Grid Columns()
-    {
-        var grid = new Grid();
-        foreach (var column in ActivityMonitorProcesses.Columns)
-            grid.ColumnDefinitions.Add(new ColumnDefinition(column.Width, GridUnitType.Pixel));
-        return grid;
-    }
-
-    private static Control Row(ActivityMonitorProcess process)
-    {
-        var grid = Columns();
-        foreach (var (column, index) in ActivityMonitorProcesses.Columns.Select((column, index) => (column, index)))
-        {
-            var cell = Cell(column.Text(process), column, FontWeight.Normal);
-            Grid.SetColumn(cell, index);
-            grid.Children.Add(cell);
-        }
-        return grid;
-    }
-
-    private static TextBlock Cell(string text, ActivityMonitorProcessColumn column, FontWeight weight) => new()
-    {
-        Text = text,
-        FontWeight = weight,
-        Margin = new Thickness(4, 1),
-        TextTrimming = TextTrimming.CharacterEllipsis,
-        TextAlignment = column.IsNumeric ? TextAlignment.Right : TextAlignment.Left,
-        VerticalAlignment = VerticalAlignment.Center
-    };
 }
 
 /// <summary>Details for one session: its last T-SQL batch and a Kill Process button (P2-002 §6).</summary>

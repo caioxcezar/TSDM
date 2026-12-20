@@ -15383,6 +15383,130 @@ Run !! commands in this editor?</value>
     <value>Last T-SQL command batch:</value>
     <comment>Details dialog text label (P2-002 §6).</comment>
   </data>
+  <data name="ActivityMonitorFilterAll" xml:space="preserve">
+    <value>(All)</value>
+    <comment>Column header filter item (P2-002 §5).</comment>
+  </data>
+  <data name="ActivityMonitorFilterBlanks" xml:space="preserve">
+    <value>(Blanks)</value>
+    <comment>Column header filter item (P2-002 §5).</comment>
+  </data>
+  <data name="ActivityMonitorFilterNonBlanks" xml:space="preserve">
+    <value>(NonBlanks)</value>
+    <comment>Column header filter item (P2-002 §5).</comment>
+  </data>
+  <data name="ActivityMonitorFilterColumnAccessible" xml:space="preserve">
+    <value>Filter {0}</value>
+    <comment>Accessible name for a column header filter drop-down button (P2-002 §5). {0} column title.</comment>
+  </data>
+  <data name="ActivityMonitorWaitCategory" xml:space="preserve">
+    <value>Wait Category</value>
+    <comment>Activity Monitor Resource Waits column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorWaitTime" xml:space="preserve">
+    <value>Wait Time (ms/sec)</value>
+    <comment>Activity Monitor Resource Waits column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorRecentWaitTime" xml:space="preserve">
+    <value>Recent Wait Time (ms/sec)</value>
+    <comment>Activity Monitor Resource Waits column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorAverageWaiterCount" xml:space="preserve">
+    <value>Average Waiter Count</value>
+    <comment>Activity Monitor Resource Waits column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorCumulativeWaitTime" xml:space="preserve">
+    <value>Cumulative Wait Time (sec)</value>
+    <comment>Activity Monitor Resource Waits column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorIoDatabase" xml:space="preserve">
+    <value>Database</value>
+    <comment>Activity Monitor Data File I/O column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorIoFileName" xml:space="preserve">
+    <value>File Name</value>
+    <comment>Activity Monitor Data File I/O column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorIoMbRead" xml:space="preserve">
+    <value>MB/sec Read</value>
+    <comment>Activity Monitor Data File I/O column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorIoMbWritten" xml:space="preserve">
+    <value>MB/sec Written</value>
+    <comment>Activity Monitor Data File I/O column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorIoResponseTime" xml:space="preserve">
+    <value>Response Time (ms)</value>
+    <comment>Activity Monitor Data File I/O column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorQueryText" xml:space="preserve">
+    <value>Query</value>
+    <comment>Activity Monitor Expensive Queries column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorQueryExecutionsPerMin" xml:space="preserve">
+    <value>Executions/min</value>
+    <comment>Activity Monitor Expensive Queries column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorQueryCpu" xml:space="preserve">
+    <value>CPU (ms/sec)</value>
+    <comment>Activity Monitor Expensive Queries column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorQueryPhysicalReads" xml:space="preserve">
+    <value>Physical Reads/sec</value>
+    <comment>Activity Monitor Expensive Queries column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorQueryLogicalWrites" xml:space="preserve">
+    <value>Logical Writes/sec</value>
+    <comment>Activity Monitor Expensive Queries column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorQueryLogicalReads" xml:space="preserve">
+    <value>Logical Reads/sec</value>
+    <comment>Activity Monitor Expensive Queries column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorQueryAverageDuration" xml:space="preserve">
+    <value>Average Duration (ms)</value>
+    <comment>Activity Monitor Expensive Queries column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorQueryPlanCount" xml:space="preserve">
+    <value>Plan Count</value>
+    <comment>Activity Monitor Expensive Queries column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorQueryDatabase" xml:space="preserve">
+    <value>Database</value>
+    <comment>Activity Monitor Expensive Queries column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorQuerySessionId" xml:space="preserve">
+    <value>Session ID</value>
+    <comment>Activity Monitor Active Expensive Queries column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorQueryElapsedTime" xml:space="preserve">
+    <value>Elapsed Time</value>
+    <comment>Activity Monitor Active Expensive Queries column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorQueryRowCount" xml:space="preserve">
+    <value>Row Count</value>
+    <comment>Activity Monitor Active Expensive Queries column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorQueryAllocatedMemory" xml:space="preserve">
+    <value>Allocated Memory</value>
+    <comment>Activity Monitor Active Expensive Queries column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorEditQueryText" xml:space="preserve">
+    <value>Edit Query Text</value>
+    <comment>Expensive query row menu item (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorShowExecutionPlan" xml:space="preserve">
+    <value>Show Execution Plan</value>
+    <comment>Expensive query row menu item (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorExecutionPlanUnavailable" xml:space="preserve">
+    <value>The execution plan for this query is no longer in the plan cache.</value>
+    <comment>Message when Show Execution Plan cannot retrieve cached XML (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorExecutionPlanTabTitle" xml:space="preserve">
+    <value>{0} - Execution Plan</value>
+    <comment>Document tab title for an execution plan opened from Activity Monitor. {0} server name.</comment>
+  </data>
   <data name="AgentJobNewTitle" xml:space="preserve">
     <value>New Job</value>
     <comment>Job dialog title (P2-013 §4).</comment>
