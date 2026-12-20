@@ -70,7 +70,7 @@ public class ImportExportCatalogTests
         }
         finally
         {
-            SqlConnection.ClearAllPools();
+            SqlPools.ClearBeforeRollbackImmediate();
             await ExecuteAsync(admin, $"ALTER DATABASE [{database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{database}];",
                 CancellationToken.None);
         }
@@ -140,7 +140,7 @@ public class ImportExportCatalogTests
         }
         finally
         {
-            SqlConnection.ClearAllPools();
+            SqlPools.ClearBeforeRollbackImmediate();
             await ExecuteAsync(admin, $"ALTER DATABASE [{database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{database}];",
                 CancellationToken.None);
         }
