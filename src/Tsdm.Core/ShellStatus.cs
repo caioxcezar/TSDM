@@ -13,7 +13,8 @@ public enum ShellStatusKind
     FormatSqlSyntaxErrors,
     FindNotFound,
     FindWrapped,
-    FindReplaced
+    FindReplaced,
+    FindInvalidPattern
 }
 
 /// <summary>Structured application state text (SH-005 §7). Formatting into localized text
@@ -94,10 +95,15 @@ public sealed class ShellStatus : IDisposable
     public void ShowFindReplaced(int count) =>
         ShowTransient(new ShellStatusMessage(ShellStatusKind.FindReplaced, Count: count));
 
+    /// <summary>Shows that Find what is not a valid pattern; <paramref name="error"/> is the parser's reason (P2-006 §7.7 †).</summary>
+    public void ShowFindInvalidPattern(string error) =>
+        ShowTransient(new ShellStatusMessage(ShellStatusKind.FindInvalidPattern, error ?? string.Empty));
+
     /// <summary>Clears a Quick Find message, for example when the next search succeeds without wrapping.</summary>
     public void EndFind()
     {
-        if (Message.Kind is ShellStatusKind.FindNotFound or ShellStatusKind.FindWrapped or ShellStatusKind.FindReplaced)
+        if (Message.Kind is ShellStatusKind.FindNotFound or ShellStatusKind.FindWrapped or ShellStatusKind.FindReplaced
+            or ShellStatusKind.FindInvalidPattern)
             Set(ShellStatusMessage.Ready);
     }
 
@@ -122,7 +128,8 @@ public sealed class ShellStatus : IDisposable
     private void RevertTransient()
     {
         if (Message.Kind is ShellStatusKind.ScriptCopied or ShellStatusKind.FormatSqlSyntaxErrors
-            or ShellStatusKind.FindNotFound or ShellStatusKind.FindWrapped or ShellStatusKind.FindReplaced)
+            or ShellStatusKind.FindNotFound or ShellStatusKind.FindWrapped or ShellStatusKind.FindReplaced
+            or ShellStatusKind.FindInvalidPattern)
             Set(ShellStatusMessage.Ready);
     }
 

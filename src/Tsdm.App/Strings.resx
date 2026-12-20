@@ -14594,6 +14594,18 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>Match whole word (Alt+W)</value>
     <comment>Tooltip of the find panel Match whole word toggle with its shortcut.</comment>
   </data>
+  <data name="QuickFindUseRegularExpressions" xml:space="preserve">
+    <value>Use regular expressions</value>
+    <comment>Accessible name of the find panel Use regular expressions toggle (P2-006 §4).</comment>
+  </data>
+  <data name="QuickFindUseRegularExpressionsTip" xml:space="preserve">
+    <value>Use regular expressions (Alt+E)</value>
+    <comment>Tooltip of the find panel Use regular expressions toggle with its shortcut.</comment>
+  </data>
+  <data name="FindInvalidPatternStatus" xml:space="preserve">
+    <value>The search pattern is not valid: {0}</value>
+    <comment>Status bar message when Find what is a malformed regular expression (P2-006 §7.7). {0} is the parser's reason.</comment>
+  </data>
   <data name="QuickFindLookIn" xml:space="preserve">
     <value>Look in</value>
     <comment>Accessible name and tooltip of the find panel scope list.</comment>

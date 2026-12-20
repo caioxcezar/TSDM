@@ -141,6 +141,7 @@ internal sealed class ShellStatusBar : Border
             ShellStatusKind.FindNotFound => language.Format("FindNotFoundStatus", message.SearchText ?? string.Empty),
             ShellStatusKind.FindWrapped => language["FindWrappedStatus"],
             ShellStatusKind.FindReplaced => language.Format("FindReplacedStatus", message.Count),
+            ShellStatusKind.FindInvalidPattern => language.Format("FindInvalidPatternStatus", message.SearchText ?? string.Empty),
             _ => language["ReadyStatus"]
         };
     }
