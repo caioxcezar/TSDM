@@ -1,4 +1,5 @@
 using Xunit;
+using Xunit.v3;
 
 namespace Tsdm.IntegrationTests;
 
@@ -10,3 +11,19 @@ namespace Tsdm.IntegrationTests;
 /// <c>WITH ROLLBACK IMMEDIATE</c> calls from killing active server-wide database scans.</summary>
 [CollectionDefinition(nameof(DatabaseAccessScanCollection), DisableParallelization = true)]
 public sealed class DatabaseAccessScanCollection;
+
+/// <summary>Puts a test class in <see cref="DatabaseAccessScanCollection"/> and gives its tests the
+/// <c>CiGroup=DatabaseScan</c> trait. Linux CI runs these tests last, in a process of their own, with
+/// no other integration test running.</summary>
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = false)]
+public sealed class DatabaseAccessScanAttribute : Attribute, ICollectionAttribute, ITraitAttribute
+{
+    public const string Trait = "DatabaseScan";
+
+    public string Name => nameof(DatabaseAccessScanCollection);
+
+    public Type? Type => null;
+
+    public IReadOnlyCollection<KeyValuePair<string, string>> GetTraits() =>
+        [new(CiGroupTests.TraitName, Trait)];
+}

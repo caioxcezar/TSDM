@@ -5,7 +5,7 @@ using Xunit;
 namespace Tsdm.IntegrationTests;
 
 /// <summary>P2-001 §7.1–7.2, §9: estimated and actual plan capture against the SQL fixtures.</summary>
-[Collection(nameof(DatabaseAccessScanCollection))]
+[DatabaseAccessScan]
 public class ExecutionPlanTests
 {
     private static async Task<QuerySession> Open(int port)

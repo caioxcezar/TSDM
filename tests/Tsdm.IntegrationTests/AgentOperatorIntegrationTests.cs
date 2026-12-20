@@ -6,6 +6,7 @@ namespace Tsdm.IntegrationTests;
 
 /// <summary>P2-013 Operator Properties on a real msdb: the saved script round-trips through <c>sysoperators</c>
 /// and <c>sysnotifications</c>, job notifications are read back, and the Operators folder lists the operator.</summary>
+[Collection(nameof(SqlAgentCollection))]
 public class AgentOperatorIntegrationTests
 {
     [Fact]

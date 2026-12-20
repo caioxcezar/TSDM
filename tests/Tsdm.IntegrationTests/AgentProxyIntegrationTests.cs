@@ -6,6 +6,7 @@ namespace Tsdm.IntegrationTests;
 
 /// <summary>P2-013 Proxy Account Properties on a real msdb: the catalog and proxy reads run, a rejected save leaves
 /// nothing behind, and the Proxies folder loads.</summary>
+[Collection(nameof(SqlAgentCollection))]
 public class AgentProxyIntegrationTests
 {
     [Fact]

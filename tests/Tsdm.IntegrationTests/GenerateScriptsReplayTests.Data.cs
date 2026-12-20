@@ -118,14 +118,14 @@ public partial class GenerateScriptsReplayTests
     }
 
     [Theory]
-    [InlineData(GenerateScriptsDataTypes.SchemaAndData)]
-    [InlineData(GenerateScriptsDataTypes.DataOnly)]
-    public async Task D38_GeneratedOnlyRowsReplay(GenerateScriptsDataTypes dataTypes)
+    [InlineData(15417, GenerateScriptsDataTypes.SchemaAndData)]
+    [InlineData(15417, GenerateScriptsDataTypes.DataOnly)]
+    public async Task D38_GeneratedOnlyRowsReplay(int port, GenerateScriptsDataTypes dataTypes)
     {
         string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
         Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL fixtures and export MSSQL_SA_PASSWORD.");
         var cancellation = TestContext.Current.CancellationToken;
-        var profile = CreateProfile(15417);
+        var profile = CreateProfile(port);
         await using var sql = await SqlConnections.OpenAsync(profile, password!, cancellation);
         string source = $"TsdmD38Generated{Guid.NewGuid():N}";
         string target = $"TsdmD38GeneratedTarget{Guid.NewGuid():N}";
@@ -170,18 +170,18 @@ public partial class GenerateScriptsReplayTests
     }
 
     [Theory]
-    [InlineData(GenerateScriptsDropAndCreate.ScriptDropAndCreate, false, false, 0)]
-    [InlineData(GenerateScriptsDropAndCreate.ScriptDropAndCreate, false, false, 1)]
-    [InlineData(GenerateScriptsDropAndCreate.ScriptDropAndCreate, true, false, 1)]
-    [InlineData(GenerateScriptsDropAndCreate.ScriptDropAndCreate, false, true, 1)]
-    [InlineData(GenerateScriptsDropAndCreate.ScriptDrop, false, false, 1)]
+    [InlineData(15417, GenerateScriptsDropAndCreate.ScriptDropAndCreate, false, false, 0)]
+    [InlineData(15417, GenerateScriptsDropAndCreate.ScriptDropAndCreate, false, false, 1)]
+    [InlineData(15417, GenerateScriptsDropAndCreate.ScriptDropAndCreate, true, false, 1)]
+    [InlineData(15417, GenerateScriptsDropAndCreate.ScriptDropAndCreate, false, true, 1)]
+    [InlineData(15417, GenerateScriptsDropAndCreate.ScriptDrop, false, false, 1)]
     public async Task D38_DataOnlyReplayPreservesForeignKeysAndUnselectedRows(
-        GenerateScriptsDropAndCreate mode, bool perObject, bool parentOnly, int rowCount)
+        int port, GenerateScriptsDropAndCreate mode, bool perObject, bool parentOnly, int rowCount)
     {
         string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
         Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL fixtures and export MSSQL_SA_PASSWORD.");
         var cancellation = TestContext.Current.CancellationToken;
-        var profile = CreateProfile(15417);
+        var profile = CreateProfile(port);
         await using var sql = await SqlConnections.OpenAsync(profile, password!, cancellation);
         string database = $"TsdmD38ForeignKeys{Guid.NewGuid():N}";
         try
@@ -312,16 +312,16 @@ public partial class GenerateScriptsReplayTests
     }
 
     [Theory]
-    [InlineData(GenerateScriptsDropAndCreate.ScriptDropAndCreate, false)]
-    [InlineData(GenerateScriptsDropAndCreate.ScriptDrop, true)]
-    [InlineData(GenerateScriptsDropAndCreate.ScriptCreate, false)]
+    [InlineData(15422, GenerateScriptsDropAndCreate.ScriptDropAndCreate, false)]
+    [InlineData(15422, GenerateScriptsDropAndCreate.ScriptDrop, true)]
+    [InlineData(15422, GenerateScriptsDropAndCreate.ScriptCreate, false)]
     public async Task D38_DataOnlyReplayPreservesRowsWhenAnIncomingForeignKeyIsHidden(
-        GenerateScriptsDropAndCreate mode, bool perObject)
+        int port, GenerateScriptsDropAndCreate mode, bool perObject)
     {
         string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
         Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL fixtures and export MSSQL_SA_PASSWORD.");
         var cancellation = TestContext.Current.CancellationToken;
-        var profile = CreateProfile(15422);
+        var profile = CreateProfile(port);
         await using var sql = await SqlConnections.OpenAsync(profile, password!, cancellation);
         string database = $"TsdmD38HiddenKeys{Guid.NewGuid():N}";
         try
@@ -399,13 +399,14 @@ public partial class GenerateScriptsReplayTests
         }
     }
 
-    [Fact]
-    public async Task D38_DataOnlyDropAndCreateReplacesRowsAndKeepsExistingSchema()
+    [Theory]
+    [InlineData(15417)]
+    public async Task D38_DataOnlyDropAndCreateReplacesRowsAndKeepsExistingSchema(int port)
     {
         string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
         Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL fixtures and export MSSQL_SA_PASSWORD.");
         var cancellation = TestContext.Current.CancellationToken;
-        var profile = CreateProfile(15417);
+        var profile = CreateProfile(port);
         await using var sql = await SqlConnections.OpenAsync(profile, password!, cancellation);
         string database = $"TsdmD38Data{Guid.NewGuid():N}";
         try

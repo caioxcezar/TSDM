@@ -6,6 +6,7 @@ using Xunit;
 namespace Tsdm.IntegrationTests;
 
 /// <summary>P2-013 Job Activity Monitor rows against sql2022 (SQL Agent enabled; issue #187).</summary>
+[Collection(nameof(SqlAgentCollection))]
 public class AgentJobActivityIntegrationTests
 {
     private const int AgentPort = 15422;
