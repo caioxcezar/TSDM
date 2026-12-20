@@ -124,6 +124,7 @@ public sealed partial class MainWindow : Window
 
     /// <summary>Optional database list override for the Import and Export Wizard's SQL Server provider in tests.</summary>
     internal ImportExportDatabaseLister? ListImportExportDatabases { get; set; }
+    internal ImportExportCatalogFactory? OpenImportExportCatalog { get; set; }
 
     /// <summary>Optional save file picker override for document Save/Save As commands in tests.</summary>
     internal Func<FilePickerSaveOptions, Task<IStorageFile?>>? PickSaveFile { get; set; }
@@ -4215,18 +4216,20 @@ public sealed partial class MainWindow : Window
             var origin = new ImportExportOrigin(direction, connection.Profile, server, database);
             var wizard = ImportExportDataWizard.Create(language, optionsSettings, origin,
                 ListImportExportDatabases ?? ((options, password, token) =>
-                    ListImportExportDatabasesAsync(connection, options, password, token)),
+                    SqlConnections.BrowseDatabasesAsync(ImportExportOpener(connection, options, password), token)),
+                OpenImportExportCatalog ?? ((options, password) =>
+                    new SqlImportExportCatalog(options.Database, ImportExportOpener(connection, options, password))),
                 PickFlatFile, PickSaveFile);
             wizard.RequestedThemeVariant = RequestedThemeVariant;
             _ = wizard.ShowDialog(this);
         }
 
-        Task<IReadOnlyList<string>> ListImportExportDatabasesAsync(IObjectExplorerConnection connection,
-            ImportExportServerOptions options, string password, CancellationToken token)
+        Func<CancellationToken, Task<Microsoft.Data.SqlClient.SqlConnection>> ImportExportOpener(IObjectExplorerConnection connection,
+            ImportExportServerOptions options, string password)
         {
             // P2-010 §4: the preselected server reuses the Object Explorer session's credentials.
             if (connection is IServerSession session && options.MatchesProfile(connection.Profile) && password.Length == 0)
-                return SqlConnections.BrowseDatabasesAsync(session.OpenScriptingConnectionAsync, token);
+                return session.OpenScriptingConnectionAsync;
 
             var origin = connection.Profile;
             var profile = new ConnectionProfile(options.Server, options.Login)
@@ -4237,7 +4240,7 @@ public sealed partial class MainWindow : Window
                 NetworkProtocol = origin.NetworkProtocol,
                 ConnectionTimeoutSeconds = origin.ConnectionTimeoutSeconds
             };
-            return SqlConnections.BrowseDatabasesAsync(Opener(profile, password, _ => Task.CompletedTask), token);
+            return Opener(profile, password, _ => Task.CompletedTask);
         }
 
         bool CanGenerateScripts() =>
