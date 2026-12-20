@@ -41,7 +41,7 @@ Skip File, Stop.
 | Replace with | Same; supports `$1`-style group references in regex mode. |
 | Look in / scope | `Current Document`, `Selection`, `All Open Documents`; in-files: `Current Project`, `Entire Solution`, custom folder sets (documented list). |
 | Match case, Match whole word, Search up, Search hidden text | Documented options; Search up only in the tool-window form. |
-| Use | `Regular expressions` or `Wildcards` (`*`, `?`, `#`, `[set]`, `[!set]`) (documented). |
+| Use | `Regular expressions` or `Wildcards` (`*`, `?`, `#`, `[set]`, `[!set]`) (documented). The in-editor panel offers only the `.*` toggle (§4); the `Use` list with Wildcards belongs to the Find in Files window. |
 
 ## 6. Menus & context menus
 Edit ▸ Find and Replace ▸ Quick Find, Quick Replace, Find in Files, Replace in Files.
@@ -66,7 +66,16 @@ Find Results window context menu: `Go To Location` · `Copy` · `Clear All`.
    unless "Keep modified files open after Replace All" is off, in which case files are saved
    directly after a confirmation.
 7. Regular expressions use the .NET-compatible flavor (the current reference behavior);
-   the source page on regex syntax lists the older syntax and is superseded.
+   the source page on regex syntax lists the older syntax and is superseded. `^` and `$` match at
+   line starts and ends; Match case and Match whole word apply to the matched text; a selection
+   scope is searched as if it were the whole text. In Replace with, `$1`, `${name}`, `$&` and `$$`
+   expand per match (Replace Next and Replace All); in plain and wildcard modes the replacement
+   is literal. Best guesses †: matches of zero length are skipped; a malformed expression turns
+   Find what red and the status bar shows "The search pattern is not valid: `<reason>`"; a
+   match that runs longer than 1 second ends the search as if nothing more matched; with the
+   toggle on, text taken from the editor into Find what is escaped so it matches literally.
+   Wildcards †: `*` is the shortest run of characters and `?` one character, both within one
+   line; `#` is one digit; `[!set]` never matches a line break; an unclosed `[` is literal.
 8. Searching works in the editor, text results, Messages and Output windows; not in grids.
 9. A reported reference bug (text cannot be copied in the Find/Replace box) must not be
    reproduced: Ctrl+C/Ctrl+V work inside the boxes.
