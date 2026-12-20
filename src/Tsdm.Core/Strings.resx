@@ -1059,4 +1059,304 @@
     <value>User Statistics</value>
     <comment>P2-016 database standard report text †.</comment>
   </data>
+  <data name="ReportServerName" xml:space="preserve">
+    <value>Server name</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportProductVersion" xml:space="preserve">
+    <value>Version</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportEdition" xml:space="preserve">
+    <value>Edition</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportCpuCount" xml:space="preserve">
+    <value>Logical CPUs</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportSchedulerCount" xml:space="preserve">
+    <value>Schedulers</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportPhysicalMemory" xml:space="preserve">
+    <value>Physical memory</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportDatabaseCount" xml:space="preserve">
+    <value>Databases</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportCpuByDatabase" xml:space="preserve">
+    <value>CPU Time by Database (ms)</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportOptionName" xml:space="preserve">
+    <value>Name</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportConfiguredValue" xml:space="preserve">
+    <value>Configured value</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportRunningValue" xml:space="preserve">
+    <value>Running value</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportIsDynamic" xml:space="preserve">
+    <value>Dynamic</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportIsAdvanced" xml:space="preserve">
+    <value>Advanced</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportConfigurationOptions" xml:space="preserve">
+    <value>Configuration Options</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportServerDashboard" xml:space="preserve">
+    <value>Server Dashboard</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportChange" xml:space="preserve">
+    <value>Change</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportConfigurationChanges" xml:space="preserve">
+    <value>Configuration Changes from the Default Trace</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportConfigurationChangesHistory" xml:space="preserve">
+    <value>Configuration Changes History</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportDatabaseName" xml:space="preserve">
+    <value>Database</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportServerSchemaChangesHistory" xml:space="preserve">
+    <value>Schema Changes History</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportCurrentTasks" xml:space="preserve">
+    <value>Current tasks</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportRunnableTasks" xml:space="preserve">
+    <value>Runnable tasks</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportQueuedWork" xml:space="preserve">
+    <value>Queued work items</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportSchedulerId" xml:space="preserve">
+    <value>Scheduler ID</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportCpuId" xml:space="preserve">
+    <value>CPU ID</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportStatus" xml:space="preserve">
+    <value>Status</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportIsOnline" xml:space="preserve">
+    <value>Online</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportCurrentWorkers" xml:space="preserve">
+    <value>Current workers</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportActiveWorkers" xml:space="preserve">
+    <value>Active workers</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportLoadFactor" xml:space="preserve">
+    <value>Load factor</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportSchedulers" xml:space="preserve">
+    <value>Schedulers</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportSchedulerHealth" xml:space="preserve">
+    <value>Scheduler Health</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportMemoryInUse" xml:space="preserve">
+    <value>SQL Server memory in use</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportMemoryUtilization" xml:space="preserve">
+    <value>Memory utilization</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportTotalPhysicalMemory" xml:space="preserve">
+    <value>Total physical memory</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportAvailablePhysicalMemory" xml:space="preserve">
+    <value>Available physical memory</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportMemoryState" xml:space="preserve">
+    <value>Memory state</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportTopMemoryClerks" xml:space="preserve">
+    <value>Top Memory Clerks (MB)</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportClerkType" xml:space="preserve">
+    <value>Clerk type</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportMemory" xml:space="preserve">
+    <value>Memory</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportMemoryClerks" xml:space="preserve">
+    <value>Memory Clerks</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportBufferPool" xml:space="preserve">
+    <value>Buffer pool</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportBufferPoolByDatabase" xml:space="preserve">
+    <value>Buffer Pool by Database</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportMemoryConsumption" xml:space="preserve">
+    <value>Memory Consumption</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportActivityAllBlockingTransactions" xml:space="preserve">
+    <value>Activity - All Blocking Transactions</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportRunningSessions" xml:space="preserve">
+    <value>Running sessions</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportSessionsByStatus" xml:space="preserve">
+    <value>Sessions by Status</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportMemoryKb" xml:space="preserve">
+    <value>Memory (KB)</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportLoginTime" xml:space="preserve">
+    <value>Login time</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportSessions2" xml:space="preserve">
+    <value>All Sessions</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportActivityAllSessions" xml:space="preserve">
+    <value>Activity - All Sessions</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportOldestSessions" xml:space="preserve">
+    <value>Top Oldest Sessions</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportTopCpuSessions" xml:space="preserve">
+    <value>Top Sessions by CPU</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportTopMemorySessions" xml:space="preserve">
+    <value>Top Sessions by Memory</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportTopReadSessions" xml:space="preserve">
+    <value>Top Sessions by Reads</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportTopWriteSessions" xml:space="preserve">
+    <value>Top Sessions by Writes</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportActivityTopSessions" xml:space="preserve">
+    <value>Activity - Top Sessions</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportTransactionType" xml:space="preserve">
+    <value>Type</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportTransactionState" xml:space="preserve">
+    <value>State</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportServerTopTransactionsByAge" xml:space="preserve">
+    <value>Top Transactions by Age</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportTotalIo" xml:space="preserve">
+    <value>Total logical IO</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportBatchText" xml:space="preserve">
+    <value>Batch</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportBatchesByCpu" xml:space="preserve">
+    <value>Batches by Total CPU Time</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportPerformanceBatchExecutionStatistics" xml:space="preserve">
+    <value>Performance - Batch Execution Statistics</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportPerformanceObjectExecutionStatistics" xml:space="preserve">
+    <value>Performance - Object Execution Statistics</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportStatementText" xml:space="preserve">
+    <value>Statement</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportAvgIo" xml:space="preserve">
+    <value>Average logical IO</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportTopQueriesAvgCpu" xml:space="preserve">
+    <value>Top 10 Queries by Average CPU Time</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportPerformanceTopQueriesByAverageCpuTime" xml:space="preserve">
+    <value>Performance - Top Queries by Average CPU Time</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportTopQueriesAvgIo" xml:space="preserve">
+    <value>Top 10 Queries by Average IO</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportPerformanceTopQueriesByAverageIo" xml:space="preserve">
+    <value>Performance - Top Queries by Average IO</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportTopQueriesTotalCpu" xml:space="preserve">
+    <value>Top 10 Queries by Total CPU Time</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportPerformanceTopQueriesByTotalCpuTime" xml:space="preserve">
+    <value>Performance - Top Queries by Total CPU Time</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportTopQueriesTotalIo" xml:space="preserve">
+    <value>Top 10 Queries by Total IO</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportPerformanceTopQueriesByTotalIo" xml:space="preserve">
+    <value>Performance - Top Queries by Total IO</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
 </root>

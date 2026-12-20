@@ -1,0 +1,60 @@
+{
+  "id": "PerformanceBatchExecutionStatistics",
+  "scope": "server",
+  "title": "ReportPerformanceBatchExecutionStatistics",
+  "permission": "VIEW SERVER STATE",
+  "queries": [
+    {
+      "name": "batches",
+      "sql": "SELECT TOP (100) ISNULL(DB_NAME(CONVERT(int, pa.value)), N'') AS database_name, SUM(qs.execution_count) AS execution_count, SUM(qs.total_worker_time) / 1000 AS total_cpu_ms, SUM(qs.total_worker_time) / NULLIF(SUM(qs.execution_count), 0) / 1000 AS avg_cpu_ms, SUM(qs.total_logical_reads + qs.total_logical_writes) AS total_io, SUM(qs.total_elapsed_time) / 1000 AS total_elapsed_ms, MAX(qs.last_execution_time) AS last_execution_time, ISNULL(LEFT(MAX(t.text), 4000), N'') AS batch_text FROM sys.dm_exec_query_stats AS qs CROSS APPLY sys.dm_exec_sql_text(qs.sql_handle) AS t CROSS APPLY sys.dm_exec_plan_attributes(qs.plan_handle) AS pa WHERE pa.attribute = N'dbid' GROUP BY qs.sql_handle, pa.value ORDER BY total_cpu_ms DESC;"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "table",
+      "title": "ReportBatchesByCpu",
+      "query": "batches",
+      "collapsible": false,
+      "fields": [
+        {
+          "label": "ReportDatabaseName",
+          "column": "database_name"
+        },
+        {
+          "label": "ReportExecutions",
+          "column": "execution_count",
+          "format": "integer"
+        },
+        {
+          "label": "ReportTotalCpuMs",
+          "column": "total_cpu_ms",
+          "format": "integer"
+        },
+        {
+          "label": "ReportAvgCpuMs",
+          "column": "avg_cpu_ms",
+          "format": "integer"
+        },
+        {
+          "label": "ReportTotalIo",
+          "column": "total_io",
+          "format": "integer"
+        },
+        {
+          "label": "ReportTotalElapsedMs",
+          "column": "total_elapsed_ms",
+          "format": "integer"
+        },
+        {
+          "label": "ReportLastExecution",
+          "column": "last_execution_time",
+          "format": "dateTime"
+        },
+        {
+          "label": "ReportBatchText",
+          "column": "batch_text"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,113 @@
+{
+  "id": "ActivityAllSessions",
+  "scope": "server",
+  "title": "ReportActivityAllSessions",
+  "permission": "VIEW SERVER STATE",
+  "queries": [
+    {
+      "name": "summary",
+      "sql": "SELECT COUNT(*) AS session_count, SUM(CASE WHEN status = N'running' THEN 1 ELSE 0 END) AS running_count, COUNT(DISTINCT login_name) AS login_count FROM sys.dm_exec_sessions WHERE is_user_process = 1;"
+    },
+    {
+      "name": "byStatus",
+      "sql": "SELECT status, COUNT(*) AS session_count FROM sys.dm_exec_sessions WHERE is_user_process = 1 GROUP BY status ORDER BY session_count DESC;"
+    },
+    {
+      "name": "sessions",
+      "sql": "SELECT s.session_id, s.login_name, ISNULL(s.host_name, N'') AS host_name, ISNULL(s.program_name, N'') AS program_name, ISNULL(DB_NAME(s.database_id), N'') AS database_name, s.status, s.cpu_time, s.memory_usage * 8 AS memory_kb, s.reads, s.writes, s.login_time, s.last_request_end_time FROM sys.dm_exec_sessions AS s WHERE s.is_user_process = 1 ORDER BY s.session_id;"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "keyValue",
+      "query": "summary",
+      "fields": [
+        {
+          "label": "ReportActiveSessions",
+          "column": "session_count",
+          "format": "integer"
+        },
+        {
+          "label": "ReportRunningSessions",
+          "column": "running_count",
+          "format": "integer"
+        },
+        {
+          "label": "ReportLogins",
+          "column": "login_count",
+          "format": "integer"
+        }
+      ]
+    },
+    {
+      "type": "pieChart",
+      "title": "ReportSessionsByStatus",
+      "query": "byStatus",
+      "labelColumn": "status",
+      "valueColumn": "session_count"
+    },
+    {
+      "type": "table",
+      "title": "ReportSessions2",
+      "query": "sessions",
+      "collapsible": false,
+      "fields": [
+        {
+          "label": "ReportSessionId",
+          "column": "session_id",
+          "format": "integer"
+        },
+        {
+          "label": "ReportLoginName",
+          "column": "login_name"
+        },
+        {
+          "label": "ReportHostName",
+          "column": "host_name"
+        },
+        {
+          "label": "ReportProgramName",
+          "column": "program_name"
+        },
+        {
+          "label": "ReportDatabaseName",
+          "column": "database_name"
+        },
+        {
+          "label": "ReportStatus",
+          "column": "status"
+        },
+        {
+          "label": "ReportCpuMs",
+          "column": "cpu_time",
+          "format": "integer"
+        },
+        {
+          "label": "ReportMemoryKb",
+          "column": "memory_kb",
+          "format": "integer"
+        },
+        {
+          "label": "ReportReads",
+          "column": "reads",
+          "format": "integer"
+        },
+        {
+          "label": "ReportWrites",
+          "column": "writes",
+          "format": "integer"
+        },
+        {
+          "label": "ReportLoginTime",
+          "column": "login_time",
+          "format": "dateTime"
+        },
+        {
+          "label": "ReportLastRequest",
+          "column": "last_request_end_time",
+          "format": "dateTime"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "id": "ActivityAllBlockingTransactions",
+  "scope": "server",
+  "title": "ReportActivityAllBlockingTransactions",
+  "permission": "VIEW SERVER STATE",
+  "queries": [
+    {
+      "name": "summary",
+      "sql": "SELECT COUNT(*) AS blocked_count, COUNT(DISTINCT blocking_session_id) AS blocking_count FROM sys.dm_exec_requests WHERE blocking_session_id <> 0;"
+    },
+    {
+      "name": "blocked",
+      "sql": "SELECT r.session_id, r.blocking_session_id, ISNULL(DB_NAME(r.database_id), N'') AS database_name, r.wait_type, r.wait_time, r.wait_resource, r.command, ISNULL(LEFT(t.text, 4000), N'') AS sql_text FROM sys.dm_exec_requests AS r OUTER APPLY sys.dm_exec_sql_text(r.sql_handle) AS t WHERE r.blocking_session_id <> 0 ORDER BY r.wait_time DESC;"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "keyValue",
+      "query": "summary",
+      "fields": [
+        {
+          "label": "ReportBlockedSessions",
+          "column": "blocked_count",
+          "format": "integer"
+        },
+        {
+          "label": "ReportBlockingSessions",
+          "column": "blocking_count",
+          "format": "integer"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "ReportBlockedRequests",
+      "query": "blocked",
+      "collapsible": false,
+      "fields": [
+        {
+          "label": "ReportSessionId",
+          "column": "session_id",
+          "format": "integer"
+        },
+        {
+          "label": "ReportBlockedBy",
+          "column": "blocking_session_id",
+          "format": "integer"
+        },
+        {
+          "label": "ReportDatabaseName",
+          "column": "database_name"
+        },
+        {
+          "label": "ReportWaitType",
+          "column": "wait_type"
+        },
+        {
+          "label": "ReportWaitTimeMs",
+          "column": "wait_time",
+          "format": "integer"
+        },
+        {
+          "label": "ReportWaitResource",
+          "column": "wait_resource"
+        },
+        {
+          "label": "ReportCommand",
+          "column": "command"
+        },
+        {
+          "label": "ReportSqlText",
+          "column": "sql_text"
+        }
+      ]
+    }
+  ]
+}

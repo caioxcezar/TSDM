@@ -1,0 +1,101 @@
+{
+  "id": "SchedulerHealth",
+  "scope": "server",
+  "title": "ReportSchedulerHealth",
+  "permission": "VIEW SERVER STATE",
+  "queries": [
+    {
+      "name": "summary",
+      "sql": "SELECT COUNT(*) AS scheduler_count, SUM(current_tasks_count) AS task_count, SUM(runnable_tasks_count) AS runnable_count, SUM(work_queue_count) AS queued_count FROM sys.dm_os_schedulers WHERE scheduler_id < 255;"
+    },
+    {
+      "name": "schedulers",
+      "sql": "SELECT scheduler_id, cpu_id, status, CONVERT(int, is_online) AS is_online, current_tasks_count, runnable_tasks_count, current_workers_count, active_workers_count, work_queue_count, load_factor FROM sys.dm_os_schedulers WHERE scheduler_id < 255 ORDER BY scheduler_id;"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "keyValue",
+      "query": "summary",
+      "fields": [
+        {
+          "label": "ReportSchedulerCount",
+          "column": "scheduler_count",
+          "format": "integer"
+        },
+        {
+          "label": "ReportCurrentTasks",
+          "column": "task_count",
+          "format": "integer"
+        },
+        {
+          "label": "ReportRunnableTasks",
+          "column": "runnable_count",
+          "format": "integer"
+        },
+        {
+          "label": "ReportQueuedWork",
+          "column": "queued_count",
+          "format": "integer"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "ReportSchedulers",
+      "query": "schedulers",
+      "collapsible": false,
+      "fields": [
+        {
+          "label": "ReportSchedulerId",
+          "column": "scheduler_id",
+          "format": "integer"
+        },
+        {
+          "label": "ReportCpuId",
+          "column": "cpu_id",
+          "format": "integer"
+        },
+        {
+          "label": "ReportStatus",
+          "column": "status"
+        },
+        {
+          "label": "ReportIsOnline",
+          "column": "is_online",
+          "format": "integer"
+        },
+        {
+          "label": "ReportCurrentTasks",
+          "column": "current_tasks_count",
+          "format": "integer"
+        },
+        {
+          "label": "ReportRunnableTasks",
+          "column": "runnable_tasks_count",
+          "format": "integer"
+        },
+        {
+          "label": "ReportCurrentWorkers",
+          "column": "current_workers_count",
+          "format": "integer"
+        },
+        {
+          "label": "ReportActiveWorkers",
+          "column": "active_workers_count",
+          "format": "integer"
+        },
+        {
+          "label": "ReportQueuedWork",
+          "column": "work_queue_count",
+          "format": "integer"
+        },
+        {
+          "label": "ReportLoadFactor",
+          "column": "load_factor",
+          "format": "integer"
+        }
+      ]
+    }
+  ]
+}

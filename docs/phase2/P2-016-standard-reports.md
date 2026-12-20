@@ -71,6 +71,19 @@ Object Execution Statistics lists the top 100 procedures, triggers and functions
 Index Physical Statistics lists fragmentation and page counts (LIMITED scan); User Statistics
 groups the database's user sessions by login with a pie; the two ‡ reports list DBCC commands
 (event 116) and object create, alter and drop events (46, 47, 164) from the default trace.
+Server report contents †: Server Dashboard shows name, version, edition, start time, CPUs,
+schedulers, memory and database count, a CPU Time by Database pie and the Configuration Options
+table; Configuration Changes History ‡ lists "Configuration option" error-log events (22) and
+Schema Changes History ‡ lists object events across databases (tempdb excluded) from the default
+trace; Scheduler Health lists the visible schedulers with task and worker counts; Memory
+Consumption shows process and system memory, a Top Memory Clerks pie with its table and the buffer
+pool by database; Activity - All Blocking Transactions lists blocked requests server-wide; Activity
+- All Sessions shows counts, a Sessions by Status pie and every user session; Activity - Top
+Sessions shows the top 5 oldest sessions and the top 5 by CPU, memory, reads and writes; Top
+Transactions by Age lists the oldest 10 user transactions with type and state; Performance -
+Batch Execution Statistics groups cached plans by batch (top 100 by CPU); Performance - Object
+Execution Statistics lists the top 100 objects by CPU with their database; the four Top Queries
+reports list the top 10 cached statements by average or total CPU and logical IO.
 Whether the default trace is enabled is read from `sys.configurations` with the server facts.
 A report a login cannot run shows the permission-denied page, including the default-trace
 reports (error 8189); views that fall back to the caller's own rows run without it.
