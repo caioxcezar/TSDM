@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Tsdm.IntegrationTests;
 
-[Collection(nameof(SmoScriptingCollection))]
+[SmoScripting]
 public class SmoReplayTests
 {
     [Theory]
