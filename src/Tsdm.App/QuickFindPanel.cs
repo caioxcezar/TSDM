@@ -80,8 +80,10 @@ internal sealed class QuickFindPanel : Border
 
         MatchCaseToggle = CreateToggle("QuickFindMatchCase", "QuickFindMatchCase", "Aa", underline: false);
         WholeWordToggle = CreateToggle("QuickFindMatchWholeWord", "QuickFindMatchWholeWord", "ab", underline: true);
+        RegexToggle = CreateToggle("QuickFindUseRegularExpressions", "QuickFindUseRegularExpressions", ".*", underline: false);
         MatchCaseToggle.IsCheckedChanged += (_, _) => OnOptionsChanged();
         WholeWordToggle.IsCheckedChanged += (_, _) => OnOptionsChanged();
+        RegexToggle.IsCheckedChanged += (_, _) => OnOptionsChanged();
 
         ScopeBox = new ComboBox
         {
@@ -108,7 +110,7 @@ internal sealed class QuickFindPanel : Border
         {
             Orientation = Orientation.Horizontal,
             Margin = new Thickness(0, 4, 0, 0),
-            Children = { MatchCaseToggle, WholeWordToggle, ScopeBox }
+            Children = { MatchCaseToggle, WholeWordToggle, RegexToggle, ScopeBox }
         };
 
         var rows = new StackPanel { Children = { findRow, _replaceRow, optionsRow } };
@@ -146,6 +148,7 @@ internal sealed class QuickFindPanel : Border
     internal ToggleButton ReplaceToggle => _replaceToggle;
     internal ToggleButton MatchCaseToggle { get; }
     internal ToggleButton WholeWordToggle { get; }
+    internal ToggleButton RegexToggle { get; }
     internal ComboBox ScopeBox { get; }
 
     internal bool IsOpen => IsVisible;
@@ -153,7 +156,12 @@ internal sealed class QuickFindPanel : Border
     internal bool IsSelectionScope => ScopeBox.SelectedIndex == 1;
     internal bool IsNotFound => FindBox.Classes.Contains("notFound");
 
-    internal QuickFindOptions Options => new(MatchCaseToggle.IsChecked == true, WholeWordToggle.IsChecked == true);
+    /// <summary>The panel offers plain text and regular expressions; wildcards belong to the Find in
+    /// Files <c>Use</c> list (P2-006 §4, §5).</summary>
+    internal QuickFindOptions Options => new(
+        MatchCaseToggle.IsChecked == true,
+        WholeWordToggle.IsChecked == true,
+        RegexToggle.IsChecked == true ? QuickFindMode.RegularExpressions : QuickFindMode.Plain);
 
     /// <summary>The range Scope <c>Selection</c> searches, tracked through edits; null for Current Document.</summary>
     internal SearchTextRange? ScopeRange
@@ -184,6 +192,7 @@ internal sealed class QuickFindPanel : Border
         _editor.IncrementalSearch.End(restoreStatus: true);
         _editor.DismissCompletion();
 
+        RestoreOptions();
         var text = document.Text;
         var selectionStart = _editor.SelectionStart;
         var selectionLength = _editor.SelectionLength;
@@ -197,15 +206,13 @@ internal sealed class QuickFindPanel : Border
         {
             if (QuickFindDefaults.PopulateFindWhatFromEditor &&
                 QuickFindEngine.SuggestFindText(text, selectionStart, selectionLength, _editor.CaretOffset) is { } suggestion)
-                FindBox.Text = suggestion;
+                FindBox.Text = QuickFindEngine.EscapeForMode(suggestion, Options.Mode);
             if (IsSelectionScope)
                 ScopeBox.SelectedIndex = 0;
         }
 
         if (string.IsNullOrEmpty(FindBox.Text) && _state.FindHistory.Count > 0)
             FindBox.Text = _state.FindHistory[0];
-        MatchCaseToggle.IsChecked = _state.MatchCase;
-        WholeWordToggle.IsChecked = _state.WholeWord;
         // Ctrl+F is the find-only form and Ctrl+H the replace form (P2-006 §7.1).
         _replaceToggle.IsChecked = replace;
 
@@ -234,6 +241,8 @@ internal sealed class QuickFindPanel : Border
         if (_editor.Document is not { } document || query.Length == 0)
             return false;
         RememberFind(query);
+        if (ShowPatternError(query))
+            return false;
 
         var from = forward
             ? _editor.SelectionLength > 0 ? _editor.SelectionStart + _editor.SelectionLength : _editor.CaretOffset
@@ -252,8 +261,7 @@ internal sealed class QuickFindPanel : Border
             Open(replace: false);
             return false;
         }
-        MatchCaseToggle.IsChecked = _state.MatchCase;
-        WholeWordToggle.IsChecked = _state.WholeWord;
+        RestoreOptions();
         return FindNext(forward);
     }
 
@@ -265,13 +273,14 @@ internal sealed class QuickFindPanel : Border
         if (QuickFindEngine.SuggestFindText(document.Text, _editor.SelectionStart, _editor.SelectionLength, _editor.CaretOffset)
             is not { Length: > 0 } suggestion)
             return false;
-        FindBox.Text = suggestion;
+        var query = QuickFindEngine.EscapeForMode(suggestion, Options.Mode);
+        FindBox.Text = query;
         if (IsSelectionScope)
             ScopeBox.SelectedIndex = 0;
         if (_editor.SelectionLength == 0)
         {
             // Search from the start of the word so the next occurrence is a different one.
-            var match = QuickFindEngine.FindNext(document.Text, suggestion, Options,
+            var match = QuickFindEngine.FindNext(document.Text, query, Options,
                 Math.Max(0, _editor.CaretOffset - suggestion.Length + 1), forward: true);
             if (match.Found && match.Start <= _editor.CaretOffset && _editor.CaretOffset <= match.End)
                 _editor.Select(match.Start, match.Length);
@@ -288,13 +297,17 @@ internal sealed class QuickFindPanel : Border
         var replacement = ReplaceBox.Text ?? string.Empty;
         RememberFind(query);
         QuickFindEngine.Remember(_state.ReplaceHistory, replacement);
+        if (ShowPatternError(query))
+            return;
 
-        if (QuickFindEngine.IsMatchAt(document.Text, query, Options, _editor.SelectionStart, _editor.SelectionLength, ScopeRange))
+        // In regular-expression mode the replacement expands this match's group references (P2-006 §5).
+        if (QuickFindEngine.ReplacementAt(document.Text, query, replacement, Options,
+                _editor.SelectionStart, _editor.SelectionLength, ScopeRange) is { } expanded)
         {
             var start = _editor.SelectionStart;
-            document.Replace(start, _editor.SelectionLength, replacement);
-            _editor.Select(start + replacement.Length, 0);
-            _editor.CaretOffset = start + replacement.Length;
+            document.Replace(start, _editor.SelectionLength, expanded);
+            _editor.Select(start + expanded.Length, 0);
+            _editor.CaretOffset = start + expanded.Length;
         }
         FindNext(forward: true);
     }
@@ -308,6 +321,8 @@ internal sealed class QuickFindPanel : Border
         var replacement = ReplaceBox.Text ?? string.Empty;
         RememberFind(query);
         QuickFindEngine.Remember(_state.ReplaceHistory, replacement);
+        if (ShowPatternError(query))
+            return 0;
 
         var edits = QuickFindEngine.PlanReplaceAll(document.Text, query, replacement, Options, ScopeRange);
         if (edits.Count == 0)
@@ -352,6 +367,24 @@ internal sealed class QuickFindPanel : Border
         return true;
     }
 
+    /// <summary>A malformed expression turns Find what red and says why in the status bar (P2-006 §7.7 †).</summary>
+    private bool ShowPatternError(string query)
+    {
+        if (QuickFindEngine.PatternError(query, Options) is not { } error)
+            return false;
+        if (!FindBox.Classes.Contains("notFound"))
+            FindBox.Classes.Add("notFound");
+        _status?.ShowFindInvalidPattern(error);
+        return true;
+    }
+
+    private void RestoreOptions()
+    {
+        MatchCaseToggle.IsChecked = _state.MatchCase;
+        WholeWordToggle.IsChecked = _state.WholeWord;
+        RegexToggle.IsChecked = _state.UseRegularExpressions;
+    }
+
     private void RememberFind(string query)
     {
         QuickFindEngine.Remember(_state.FindHistory, query);
@@ -362,6 +395,7 @@ internal sealed class QuickFindPanel : Border
     {
         _state.MatchCase = MatchCaseToggle.IsChecked == true;
         _state.WholeWord = WholeWordToggle.IsChecked == true;
+        _state.UseRegularExpressions = RegexToggle.IsChecked == true;
         FindBox.Classes.Remove("notFound");
         RefreshHighlight();
     }
@@ -421,6 +455,9 @@ internal sealed class QuickFindPanel : Border
                 break;
             case (Key.W, KeyModifiers.Alt):
                 WholeWordToggle.IsChecked = WholeWordToggle.IsChecked != true;
+                break;
+            case (Key.E, KeyModifiers.Alt):
+                RegexToggle.IsChecked = RegexToggle.IsChecked != true;
                 break;
             case (Key.R, KeyModifiers.Alt):
                 ReplaceNext();
@@ -514,6 +551,8 @@ internal sealed class QuickFindPanel : Border
             FontWeight = FontWeight.SemiBold,
             TextDecorations = underline ? TextDecorations.Underline : null
         };
+        // Keep the label readable on the checked background instead of the theme's checked foreground.
+        label.Bind(TextBlock.ForegroundProperty, label.GetResourceObservable("QuickFindGlyphBrush"));
         var toggle = new ToggleButton
         {
             Name = name,
@@ -584,23 +623,27 @@ internal sealed class QuickFindPanel : Border
                 return;
 
             var query = panel.FindBox.Text;
+            var options = panel.Options;
             var visibleStart = textView.VisualLines[0].FirstDocumentLine.Offset;
             var visibleEnd = textView.VisualLines[^1].LastDocumentLine.EndOffset;
-            // Read a little past the visible lines so whole-word checks see the neighbouring characters.
-            var readStart = Math.Max(0, visibleStart - query.Length - 1);
-            var readEnd = Math.Min(document.TextLength, visibleEnd + query.Length + 1);
+            // Plain text reads a little past the visible lines so whole-word checks see the neighbouring
+            // characters. Pattern matches have no fixed length, so they are searched in the visible lines
+            // themselves, which start and end at line breaks (P2-006 §7.2 †).
+            var pad = options.Mode == QuickFindMode.Plain ? query.Length + 1 : 0;
+            var readStart = Math.Max(0, visibleStart - pad);
+            var readEnd = Math.Min(document.TextLength, visibleEnd + pad);
             var text = document.GetText(readStart, readEnd - readStart);
             SearchTextRange? scope = null;
             if (panel.ScopeRange is { } range)
                 scope = new SearchTextRange(range.Start - readStart, range.Length);
 
             var geometry = new BackgroundGeometryBuilder { AlignToWholePixels = true };
-            foreach (var match in QuickFindEngine.FindAll(text, query, panel.Options, scope))
+            foreach (var match in QuickFindEngine.FindAll(text, query, options, scope))
             {
                 var start = match.Start + readStart;
                 if (start + match.Length < visibleStart || start > visibleEnd)
                     continue;
-                if (readStart > 0 && match.Start == 0 || readEnd < document.TextLength && match.End == text.Length)
+                if (pad > 0 && (readStart > 0 && match.Start == 0 || readEnd < document.TextLength && match.End == text.Length))
                     continue;
                 geometry.AddSegment(textView, new SimpleSegment(start, match.Length));
             }

@@ -350,6 +350,135 @@ public class QuickFindTests
         finally { window.Close(); }
     }
 
+    [AvaloniaFact]
+    public void P2006_4_RegexCaptureGroupWithDollarOneInReplacement_Works()
+    {
+        var window = NewWindow();
+        try
+        {
+            const string sql = "SELECT OrderId, CustomerId FROM dbo.Orders WHERE OrderId > 1;";
+            var editor = OpenFocusedQueryEditor(window, sql);
+            editor.CaretOffset = 0;
+            Update(window);
+
+            Press(window, Key.H, RawInputModifiers.Control, PhysicalKey.H);
+            var panel = editor.QuickFind;
+            Assert.True(panel.RegexToggle.IsEffectivelyVisible);
+            Assert.False(panel.Options.Mode == Tsdm.Core.QuickFindMode.RegularExpressions);
+
+            // Alt+E inside the panel toggles Use regular expressions.
+            Press(window, Key.E, RawInputModifiers.Alt, PhysicalKey.E);
+            Assert.True(panel.RegexToggle.IsChecked);
+            Assert.Equal(Tsdm.Core.QuickFindMode.RegularExpressions, panel.Options.Mode);
+            Assert.True(panel.IsOpen);
+
+            panel.FindBox.Text = @"(\w+)Id\b";
+            panel.ReplaceBox.Text = "[$1Key]";
+
+            // Replace Next selects the first match, then replaces it with its own capture.
+            Click(window, panel.ReplaceNextButton);
+            Assert.Equal("OrderId", editor.SelectedText);
+            Click(window, panel.ReplaceNextButton);
+            Assert.Equal("SELECT [OrderKey], CustomerId FROM dbo.Orders WHERE OrderId > 1;", editor.Text);
+            Assert.Equal("CustomerId", editor.SelectedText);
+
+            // Replace All expands $1 per match and stays one undo step.
+            Click(window, panel.ReplaceAllButton);
+            Assert.Equal("SELECT [OrderKey], [CustomerKey] FROM dbo.Orders WHERE [OrderKey] > 1;", editor.Text);
+            Assert.Equal("2 occurrence(s) replaced.", window.StatusText);
+            Press(window, Key.Escape, RawInputModifiers.None, PhysicalKey.Escape);
+            Press(window, Key.Z, RawInputModifiers.Control, PhysicalKey.Z);
+            Assert.Equal("SELECT [OrderKey], CustomerId FROM dbo.Orders WHERE OrderId > 1;", editor.Text);
+
+            // Without the toggle the same text is literal and $1 is not expanded.
+            Press(window, Key.H, RawInputModifiers.Control, PhysicalKey.H);
+            Assert.True(panel.RegexToggle.IsChecked);
+            Click(window, panel.RegexToggle);
+            panel.FindBox.Text = "[OrderKey]";
+            panel.ReplaceBox.Text = "$1";
+            Click(window, panel.ReplaceAllButton);
+            Assert.Equal("SELECT $1, CustomerId FROM dbo.Orders WHERE OrderId > 1;", editor.Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void P2006_RegexMode_InvalidPatternTurnsBoxRedAndPrefillIsEscaped()
+    {
+        var window = NewWindow();
+        try
+        {
+            const string sql = "SELECT a.b FROM t WHERE a.b = axb;";
+            var editor = OpenFocusedQueryEditor(window, sql);
+            editor.CaretOffset = 0;
+            Update(window);
+
+            Press(window, Key.F, RawInputModifiers.Control, PhysicalKey.F);
+            var panel = editor.QuickFind;
+            Click(window, panel.RegexToggle);
+            panel.FindBox.Text = "(a";
+            Press(window, Key.Enter, RawInputModifiers.None, PhysicalKey.Enter);
+            Assert.True(panel.IsNotFound);
+            Assert.StartsWith("The search pattern is not valid: ", window.StatusText, StringComparison.Ordinal);
+            Assert.Equal(sql, editor.Text);
+            Press(window, Key.Escape, RawInputModifiers.None, PhysicalKey.Escape);
+
+            // Ctrl+F with a selection fills Find what so it matches the selected text literally.
+            editor.Select(sql.IndexOf("a.b", StringComparison.Ordinal), 3);
+            Press(window, Key.F, RawInputModifiers.Control, PhysicalKey.F);
+            Assert.True(panel.RegexToggle.IsChecked);
+            Assert.Equal(@"a\.b", panel.FindBox.Text);
+            Press(window, Key.Enter, RawInputModifiers.None, PhysicalKey.Enter);
+            Assert.False(panel.IsNotFound);
+            Assert.Equal(sql.LastIndexOf("a.b", StringComparison.Ordinal), editor.SelectionStart);
+            Press(window, Key.Enter, RawInputModifiers.None, PhysicalKey.Enter);
+            Assert.Equal(sql.IndexOf("a.b", StringComparison.Ordinal), editor.SelectionStart);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CaptureRegexFindScreenshots(bool dark)
+    {
+        var directory = Environment.GetEnvironmentVariable("TSDM_CAPTURE_P19_SCREENSHOTS");
+        if (string.IsNullOrWhiteSpace(directory))
+            return;
+
+        var app = Application.Current!;
+        var previousTheme = app.RequestedThemeVariant;
+        app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        var window = new MainWindow { Width = 1280, Height = 800, OpenDisconnectedNewQuery = true };
+        window.Show();
+        try
+        {
+            var editor = OpenFocusedQueryEditor(window,
+                "-- Orders placed this year\n" +
+                "SELECT o.OrderId, o.CustomerId, o.OrderDate\n" +
+                "FROM dbo.Orders AS o\n" +
+                "WHERE o.OrderDate >= '2026-01-01'\n" +
+                "ORDER BY o.OrderId;");
+            editor.CaretOffset = 0;
+            Press(window, Key.H, RawInputModifiers.Control, PhysicalKey.H);
+            Press(window, Key.E, RawInputModifiers.Alt, PhysicalKey.E);
+            editor.QuickFind.FindBox.Text = @"o\.(\w+)Id\b";
+            editor.QuickFind.ReplaceBox.Text = "o.[$1Key]";
+            Press(window, Key.Enter, RawInputModifiers.None, PhysicalKey.Enter);
+            Update(window);
+
+            Directory.CreateDirectory(directory);
+            using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, 1), new Vector(96, 96));
+            bitmap.Render(window);
+            bitmap.Save(System.IO.Path.Combine(directory, $"P-19-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+        }
+        finally
+        {
+            window.Close();
+            app.RequestedThemeVariant = previousTheme;
+        }
+    }
+
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]
