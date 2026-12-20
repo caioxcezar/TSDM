@@ -16082,6 +16082,14 @@ Last executed: {3}</value>
     <value>Zoom to Fit</value>
     <comment>Plan context menu (P2-001 §6).</comment>
   </data>
+  <data name="ExecutionPlanProperties" xml:space="preserve">
+    <value>Properties</value>
+    <comment>Plan context menu item to open the Properties window for the selected operator (P2-001 §6).</comment>
+  </data>
+  <data name="ExecutionPlanWarningBadge" xml:space="preserve">
+    <value>Warning</value>
+    <comment>Accessible label for the warning triangle badge on a plan operator with warnings (P2-001 §5).</comment>
+  </data>
   <data name="ExecutionPlanNodeLogical" xml:space="preserve">
     <value>({0})</value>
     <comment>Logical operation under the operator name (P2-001 §4). {0} logical operation.</comment>

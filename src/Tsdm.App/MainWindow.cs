@@ -3092,10 +3092,9 @@ public sealed partial class MainWindow : Window
                 UpdateProperties();
         }
 
-        // SH-008 §7: the Properties window follows the active document; anything but a query editor is empty.
+        // SH-008 §7, P2-001 §5: the Properties window follows the active document (selected plan operator or query connection).
         void UpdateProperties() =>
-            factory.SetProperties(QueryConnectionProperties.Build(activeQuery?.GetPropertiesSnapshot(),
-                key => language[key], language.Culture));
+            factory.SetProperties(activeQuery?.GetProperties(key => language[key], language.Culture) ?? []);
 
         void QueryDestinationChanged(object? sender, EventArgs args) => menuBar.SyncQueryState();
 

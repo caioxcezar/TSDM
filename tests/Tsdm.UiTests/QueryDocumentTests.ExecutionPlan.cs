@@ -219,4 +219,145 @@ public partial class QueryDocumentTests
         }
         finally { window.Close(); }
     }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task P2001_3_ClickingPlanOperatorPopulatesPropertiesWindowAndRevertsOnTabSwitchOrDeselect(bool dark)
+    {
+        const string richPlan = """
+            <ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan" Version="1.5">
+              <BatchSequence><Batch><Statements>
+                <StmtSimple StatementText="SELECT CustomerId, Day FROM Customers WHERE CustomerId &gt; 0;" StatementSubTreeCost="0.5">
+                  <QueryPlan>
+                    <RelOp NodeId="0" PhysicalOp="Hash Match" LogicalOp="Inner Join" EstimateRows="250" EstimateIO="0.01" EstimateCPU="0.045" AvgRowSize="64" EstimatedTotalSubtreeCost="0.5">
+                      <Warnings NoJoinPredicate="true" />
+                      <Hash>
+                        <RelOp NodeId="1" PhysicalOp="Clustered Index Scan" LogicalOp="Clustered Index Scan" EstimateRows="100" EstimateIO="0.02" EstimateCPU="0.005" AvgRowSize="48" EstimatedTotalSubtreeCost="0.3">
+                          <OutputList>
+                            <ColumnReference Database="[Sales]" Schema="[dbo]" Table="[Customers]" Column="[CustomerId]" />
+                            <ColumnReference Database="[Sales]" Schema="[dbo]" Table="[Customers]" Column="[Day]" />
+                          </OutputList>
+                          <IndexScan Ordered="true" ScanDirection="FORWARD">
+                            <Object Database="[Sales]" Schema="[dbo]" Table="[Customers]" Index="[PK_Customers]" />
+                            <Predicate>
+                              <ScalarOperator ScalarString="[Customers].[CustomerId]&gt;(0)" />
+                            </Predicate>
+                          </IndexScan>
+                        </RelOp>
+                      </Hash>
+                    </RelOp>
+                  </QueryPlan>
+                </StmtSimple>
+              </Statements></Batch></BatchSequence>
+            </ShowPlanXML>
+            """;
+
+        using var paths = new TemporaryMessageSettings();
+        var app = Assert.IsType<DesktopApp>(Application.Current);
+        var original = app.SelectedTheme;
+        app.SelectTheme(dark ? ThemeVariant.Dark : ThemeVariant.Light);
+        var session = new FakeQuerySession
+        {
+            EngineVersion = "16.0.4175.1",
+            OnExecute = SelectTwoCustomers,
+            PlanFor = _ => richPlan
+        };
+        var window = new MainWindow(settings: paths.Store)
+        {
+            Width = 1280,
+            Height = 760,
+            ServerConnection = _ => Task.FromResult<IQuerySession>(session)
+        };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            var view = Assert.IsType<QueryDocumentView>(tab.Content);
+            var pane = view.ResultsPane;
+            view.Editor.Text = "SELECT CustomerId, Day FROM Customers WHERE CustomerId > 0;";
+            Assert.True(view.Editor.TextArea.Focus());
+
+            Press(window, Key.L, RawInputModifiers.Control, PhysicalKey.L, "l");
+            Update(window);
+            Update(window);
+            Assert.Same(pane.ExecutionPlanTab, pane.Tabs.SelectedItem);
+
+            // Clicking an operator and opening Properties via the plan context menu populates the Properties window.
+            var nodes = pane.ExecutionPlan.GetLogicalDescendants().OfType<Border>()
+                .Where(b => b.Tag is ExecutionPlanOperator)
+                .ToDictionary(b => ((ExecutionPlanOperator)b.Tag!).NodeId);
+            Assert.Equal(2, nodes.Count);
+
+            var scanCenter = nodes[1].TranslatePoint(new Point(nodes[1].Bounds.Width / 2, nodes[1].Bounds.Height / 2), window)!.Value;
+            window.MouseDown(scanCenter, MouseButton.Left);
+            window.MouseUp(scanCenter, MouseButton.Left);
+            Update(window);
+
+            var propsMenuItem = pane.ExecutionPlan.ContextMenu!.Items.OfType<MenuItem>()
+                .Single(item => item.Name == "ExecutionPlanProperties");
+            propsMenuItem.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+            Update(window);
+
+            var grid = Assert.Single(window.GetVisualDescendants().OfType<PropertyGrid>());
+            var values = Values(grid);
+            Assert.Equal("Clustered Index Scan", values["PhysicalOperation"]);
+            Assert.Equal("100", values["EstimatedRows"]);
+            Assert.Equal("0.3 (60%)", values["EstimatedOperatorCost"]);
+            Assert.Equal("0.3", values["EstimatedSubtreeCost"]);
+            Assert.Equal("0.02", values["EstimatedIoCost"]);
+            Assert.Equal("0.005", values["EstimatedCpuCost"]);
+            Assert.Equal("[Sales].[dbo].[Customers].[PK_Customers]", values["Object"]);
+            Assert.Equal("[Customers].[CustomerId]>(0)", values["Predicate"]);
+
+            if (Environment.GetEnvironmentVariable("TSDM_CAPTURE_P03_DIR") is { Length: > 0 } directory)
+            {
+                view.RowDefinitions[Grid.GetRow(pane)].Height = new GridLength(420);
+                Update(window);
+                Directory.CreateDirectory(directory);
+                using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, 1), new Vector(96, 96));
+                bitmap.Render(window);
+                bitmap.Save(Path.Combine(directory, dark ? "P-03-properties-dark.png" : "P-03-properties-light.png"),
+                    new PngBitmapEncoderOptions());
+            }
+
+            // Moving selection to the root operator with the Left arrow updates the Properties window.
+            pane.ExecutionPlan.Focus();
+            window.KeyPress(Key.Left, RawInputModifiers.None, PhysicalKey.ArrowLeft, null);
+            Update(window);
+            values = Values(grid);
+            Assert.Equal("Hash Match", values["PhysicalOperation"]);
+            Assert.Equal("Inner Join", values["LogicalOperation"]);
+            Assert.Equal("No Join Predicate", values["Warnings"]);
+
+            // Switching to Messages tab reverts Properties window to query connection properties;
+            // switching back to Execution plan restores the selected operator.
+            pane.Tabs.SelectedItem = pane.MessagesTab;
+            Update(window);
+            Assert.Equal("srv01", Values(grid)["ServerName"]);
+
+            pane.Tabs.SelectedItem = pane.ExecutionPlanTab;
+            Update(window);
+            Assert.Equal("Hash Match", Values(grid)["PhysicalOperation"]);
+
+            // Hiding the results pane reverts to connection properties; showing it restores the operator.
+            window.Commands["ShowResultsPane"].Execute(null);
+            Update(window);
+            Assert.Equal("srv01", Values(grid)["ServerName"]);
+
+            window.Commands["ShowResultsPane"].Execute(null);
+            Update(window);
+            Assert.Equal("Hash Match", Values(grid)["PhysicalOperation"]);
+
+            // Executing a normal query clears the plan and reverts Properties window to connection properties.
+            await State(tab).ExecuteAsync();
+            Update(window);
+            Assert.Equal("srv01", Values(grid)["ServerName"]);
+        }
+        finally
+        {
+            window.Close();
+            app.SelectTheme(original);
+        }
+    }
 }

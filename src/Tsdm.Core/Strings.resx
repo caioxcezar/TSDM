@@ -1515,4 +1515,264 @@
     <value>last</value>
     <comment>Monthly schedule occurrence (P2-013 §4).</comment>
   </data>
+  <data name="ExecutionPlanPropertyCategoryOperation" xml:space="preserve">
+    <value>Operation</value>
+    <comment>Properties window category for execution plan operator properties (P2-001 §5, SH-008 §7).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyCategoryCosts" xml:space="preserve">
+    <value>Costs</value>
+    <comment>Properties window category for execution plan operator costs (P2-001 §5, SH-008 §7).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyCategoryRows" xml:space="preserve">
+    <value>Rows &amp; Executions</value>
+    <comment>Properties window category for execution plan operator row and execution counts (P2-001 §5, SH-008 §7).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyCategoryDetails" xml:space="preserve">
+    <value>Object &amp; Predicates</value>
+    <comment>Properties window category for execution plan operator object, output list and predicates (P2-001 §5, SH-008 §7).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyCategoryWarnings" xml:space="preserve">
+    <value>Warnings</value>
+    <comment>Properties window category for execution plan operator warnings (P2-001 §5, SH-008 §7).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyTrue" xml:space="preserve">
+    <value>True</value>
+    <comment>Boolean true value in execution plan operator properties (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyFalse" xml:space="preserve">
+    <value>False</value>
+    <comment>Boolean false value in execution plan operator properties (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyNodeId" xml:space="preserve">
+    <value>Node ID</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyNodeIdDescription" xml:space="preserve">
+    <value>Unique identifier of this operator within the query plan.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyPhysicalOperation" xml:space="preserve">
+    <value>Physical Operation</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyPhysicalOperationDescription" xml:space="preserve">
+    <value>Physical algorithm used to execute the operator.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyLogicalOperation" xml:space="preserve">
+    <value>Logical Operation</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyLogicalOperationDescription" xml:space="preserve">
+    <value>Relational algebraic operation performed by the operator.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyParallel" xml:space="preserve">
+    <value>Parallel</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyParallelDescription" xml:space="preserve">
+    <value>Indicates whether the operator executes across multiple threads.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedExecutionMode" xml:space="preserve">
+    <value>Estimated Execution Mode</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedExecutionModeDescription" xml:space="preserve">
+    <value>Execution mode selected by the optimizer (Row or Batch).</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyActualExecutionMode" xml:space="preserve">
+    <value>Actual Execution Mode</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyActualExecutionModeDescription" xml:space="preserve">
+    <value>Execution mode used at runtime (Row or Batch).</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyOrdered" xml:space="preserve">
+    <value>Ordered</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyOrderedDescription" xml:space="preserve">
+    <value>Indicates whether the scan preserves index key order.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyScanDirection" xml:space="preserve">
+    <value>Scan Direction</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyScanDirectionDescription" xml:space="preserve">
+    <value>Direction in which the index or table is scanned.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyStorage" xml:space="preserve">
+    <value>Storage</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyStorageDescription" xml:space="preserve">
+    <value>Storage format of the accessed object (for example, RowStore or ColumnStore).</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedOperatorCost" xml:space="preserve">
+    <value>Estimated Operator Cost</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedOperatorCostDescription" xml:space="preserve">
+    <value>Estimated cost attributed to this operator alone and its share of the statement.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedSubtreeCost" xml:space="preserve">
+    <value>Estimated Subtree Cost</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedSubtreeCostDescription" xml:space="preserve">
+    <value>Estimated cumulative cost of this operator and all child operators beneath it.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedIoCost" xml:space="preserve">
+    <value>Estimated I/O Cost</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedIoCostDescription" xml:space="preserve">
+    <value>Estimated cost of I/O activity for this operator.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedCpuCost" xml:space="preserve">
+    <value>Estimated CPU Cost</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedCpuCostDescription" xml:space="preserve">
+    <value>Estimated cost of CPU activity for this operator.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedRows" xml:space="preserve">
+    <value>Estimated Number of Rows</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedRowsDescription" xml:space="preserve">
+    <value>Estimated number of rows produced by this operator.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedExecutions" xml:space="preserve">
+    <value>Estimated Number of Executions</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedExecutionsDescription" xml:space="preserve">
+    <value>Estimated number of times this operator executes during the query.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedRebinds" xml:space="preserve">
+    <value>Estimated Rebinds</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedRebindsDescription" xml:space="preserve">
+    <value>Estimated number of times the operator is re-evaluated with changed correlated parameters.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedRewinds" xml:space="preserve">
+    <value>Estimated Rewinds</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedRewindsDescription" xml:space="preserve">
+    <value>Estimated number of times the operator is re-evaluated with unchanged correlated parameters.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedRowSize" xml:space="preserve">
+    <value>Estimated Row Size</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedRowSizeDescription" xml:space="preserve">
+    <value>Estimated average width in bytes of each row produced by this operator.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedDataSize" xml:space="preserve">
+    <value>Estimated Data Size</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedDataSizeDescription" xml:space="preserve">
+    <value>Estimated total bytes transferred by this operator (estimated rows multiplied by row size).</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyActualRows" xml:space="preserve">
+    <value>Actual Number of Rows</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyActualRowsDescription" xml:space="preserve">
+    <value>Actual number of rows produced by this operator at runtime.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyActualExecutions" xml:space="preserve">
+    <value>Actual Number of Executions</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyActualExecutionsDescription" xml:space="preserve">
+    <value>Actual number of times this operator executed at runtime.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyActualDataSize" xml:space="preserve">
+    <value>Actual Data Size</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyActualDataSizeDescription" xml:space="preserve">
+    <value>Approximate bytes transferred at runtime (actual rows multiplied by estimated row size).</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyActualElapsedMs" xml:space="preserve">
+    <value>Actual Elapsed Time</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyActualElapsedMsDescription" xml:space="preserve">
+    <value>Wall-clock time spent in this operator and its subtree at runtime.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyActualCpuMs" xml:space="preserve">
+    <value>Actual CPU Time</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyActualCpuMsDescription" xml:space="preserve">
+    <value>Total CPU time consumed by this operator and its subtree across all threads.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyObject" xml:space="preserve">
+    <value>Object</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyObjectDescription" xml:space="preserve">
+    <value>Table, index or other database object accessed by this operator.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyOutputList" xml:space="preserve">
+    <value>Output List</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyOutputListDescription" xml:space="preserve">
+    <value>Columns or expressions passed up from this operator to its parent.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyPredicate" xml:space="preserve">
+    <value>Predicate</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyPredicateDescription" xml:space="preserve">
+    <value>Residual filter expression evaluated by this operator.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertySeekPredicates" xml:space="preserve">
+    <value>Seek Predicates</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertySeekPredicatesDescription" xml:space="preserve">
+    <value>Index seek key predicates used to locate matching rows.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyWarnings" xml:space="preserve">
+    <value>Warnings</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyWarningsDescription" xml:space="preserve">
+    <value>Optimizer or runtime warnings reported for this operator.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
 </root>

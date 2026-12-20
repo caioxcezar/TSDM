@@ -80,6 +80,98 @@ public sealed record ExecutionPlanLayout(
         var share = Math.Log(1 + rows) / Math.Log(1 + maxRows);
         return MinThickness + (MaxThickness - MinThickness) * Math.Clamp(share, 0, 1);
     }
+
+    /// <summary>Moves operator selection across one or more statement layouts using arrow keys (P2-001 §8).
+    /// Because flow is right to left, <see cref="ExecutionPlanNavigationDirection.Right"/> moves from a parent to
+    /// its first child and <see cref="ExecutionPlanNavigationDirection.Left"/> moves from a child to its parent.</summary>
+    public static ExecutionPlanOperator? Navigate(
+        IReadOnlyList<ExecutionPlanLayout> layouts,
+        ExecutionPlanOperator? current,
+        ExecutionPlanNavigationDirection direction)
+    {
+        ArgumentNullException.ThrowIfNull(layouts);
+        var nonEmpty = layouts.Where(layout => layout.Nodes.Count > 0).ToArray();
+        if (nonEmpty.Length == 0)
+            return null;
+
+        if (current is null)
+            return nonEmpty[0].Nodes[0].Operator;
+
+        var layoutIndex = -1;
+        ExecutionPlanNodeLayout? currentNode = null;
+        for (var i = 0; i < nonEmpty.Length; i++)
+        {
+            currentNode = nonEmpty[i].Nodes.FirstOrDefault(n => ReferenceEquals(n.Operator, current));
+            if (currentNode is not null)
+            {
+                layoutIndex = i;
+                break;
+            }
+        }
+        if (currentNode is null)
+            return nonEmpty[0].Nodes[0].Operator;
+
+        var layout = nonEmpty[layoutIndex];
+        switch (direction)
+        {
+            case ExecutionPlanNavigationDirection.Right:
+                return current.Children.Count > 0 ? current.Children[0] : current;
+
+            case ExecutionPlanNavigationDirection.Left:
+                var edgeToParent = layout.Edges.FirstOrDefault(e => ReferenceEquals(e.Child.Operator, current));
+                return edgeToParent?.Parent.Operator ?? current;
+
+            case ExecutionPlanNavigationDirection.Down:
+                var belowSameColumn = layout.Nodes
+                    .Where(n => n.Column == currentNode.Column && n.Row > currentNode.Row)
+                    .OrderBy(n => n.Row)
+                    .FirstOrDefault();
+                if (belowSameColumn is not null)
+                    return belowSameColumn.Operator;
+                var belowAny = layout.Nodes
+                    .Where(n => n.Row > currentNode.Row)
+                    .OrderBy(n => n.Row)
+                    .ThenBy(n => Math.Abs(n.Column - currentNode.Column))
+                    .FirstOrDefault();
+                if (belowAny is not null)
+                    return belowAny.Operator;
+                return layoutIndex + 1 < nonEmpty.Length ? nonEmpty[layoutIndex + 1].Nodes[0].Operator : current;
+
+            case ExecutionPlanNavigationDirection.Up:
+                var aboveSameColumn = layout.Nodes
+                    .Where(n => n.Column == currentNode.Column && n.Row < currentNode.Row)
+                    .OrderByDescending(n => n.Row)
+                    .FirstOrDefault();
+                if (aboveSameColumn is not null)
+                    return aboveSameColumn.Operator;
+                var aboveAny = layout.Nodes
+                    .Where(n => n.Row < currentNode.Row)
+                    .OrderByDescending(n => n.Row)
+                    .ThenBy(n => Math.Abs(n.Column - currentNode.Column))
+                    .FirstOrDefault();
+                if (aboveAny is not null)
+                    return aboveAny.Operator;
+                if (layoutIndex > 0)
+                {
+                    return nonEmpty[layoutIndex - 1].Nodes
+                        .OrderByDescending(n => n.Row)
+                        .ThenBy(n => n.Column)
+                        .First().Operator;
+                }
+                return current;
+
+            default:
+                return current;
+        }
+    }
+}
+
+public enum ExecutionPlanNavigationDirection
+{
+    Left,
+    Right,
+    Up,
+    Down
 }
 
 /// <summary>Zoom steps for the plan viewer (P2-001 §5, §6): Zoom In / Zoom Out step by 25 % between 10 % and

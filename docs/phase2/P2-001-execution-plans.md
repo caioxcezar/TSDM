@@ -41,8 +41,12 @@ when a `.sqlplan` file is opened.
   parent. Arrow thickness runs from 1 to 12 px on a log scale of the rows it carries (actual rows
   when present, otherwise estimated) relative to the statement's largest flow. The operator icon
   is a tile with the initials of the operation's first two words until TSDM's icon set lands
-  (OQ-029). Actual plans add `<actual> of <estimated>` rows under the cost. The node's tooltip and
-  accessible name carry its one-line summary.
+  (OQ-029). Actual plans add `<actual> of <estimated>` rows under the cost. The node's accessible
+  name carries its one-line summary; hovering an operator or arrow shows the structured tooltip of
+  §5, and selecting an operator (click or arrow keys) highlights it and populates the Properties
+  window with categorized read-only properties (`Operation`, `Costs`, `Rows & Executions`,
+  `Object & Predicates`, and `Warnings` when present), reverting to query connection properties
+  when deselected, switching away from the Execution plan tab, or hiding the results pane.
 - Zoom †: Zoom In / Zoom Out step by 25 % between 10 % and 400 %; Zoom to Fit fits the whole plan
   into the view, never above 100 %, and scrolls to the top left. A new plan opens at 100 %.
   Dragging the empty area (not an operator) pans within the scroll range. Custom Zoom... and the
