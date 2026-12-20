@@ -72,7 +72,12 @@ run_packaging() (
     printf '%s  %s\n' ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0 "$tool" | sha256sum --check
     chmod +x "$tool"
   fi
-  packaging/linux/build-appimage.sh "$tool" "$image"
+  # F-32: the CI image has appstreamcli and gpg, so any appimagetool warning is a regression.
+  packaging/linux/build-appimage.sh "$tool" "$image" 2>&1 | tee "$temp/appimage-build.log"
+  if grep -n 'WARNING' "$temp/appimage-build.log"; then
+    echo "appimagetool printed warnings." >&2
+    exit 1
+  fi
   timeout --kill-after=5s 180s xvfb-run -a -s '-screen 0 3200x2200x24' dbus-run-session -- \
     packaging/linux/smoke-appimage.sh "$image"
 )

@@ -36,6 +36,8 @@ cd "$profile"
 desktop-file-validate squashfs-root/org.tsdm.TSDM.desktop squashfs-root/usr/share/applications/org.tsdm.TSDM.desktop
 cmp squashfs-root/usr/share/mime/packages/org.tsdm.TSDM.xml "$script_dir/org.tsdm.TSDM.xml"
 test -f squashfs-root/usr/share/icons/hicolor/scalable/apps/org.tsdm.TSDM.svg
+# F-32: AppStream catalogs read the bundled metainfo.
+cmp squashfs-root/usr/share/metainfo/org.tsdm.TSDM.appdata.xml "$script_dir/org.tsdm.TSDM.appdata.xml"
 "$script_dir/install-desktop-integration.sh" "$profile/squashfs-root/AppRun" >/dev/null
 entry="$XDG_DATA_HOME/applications/org.tsdm.TSDM.desktop"
 desktop-file-validate "$entry"
