@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Tsdm.Core;
@@ -65,7 +66,7 @@ internal sealed class CodeSnippetsManagerDialog : Window
         Location.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "SnippetsManagerLocationLabel"));
 
         var middle = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Margin = new Thickness(0, 10) };
-        middle.Children.Add(new Border { BorderThickness = new Thickness(1), BorderBrush = Brushes.Gray, Child = Tree });
+        middle.Children.Add(new Border { BorderThickness = new Thickness(1), [!Border.BorderBrushProperty] = new DynamicResourceExtension("BorderBrush"), Child = Tree });
         Grid.SetColumn(Details, 1);
         middle.Children.Add(Details);
 

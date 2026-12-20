@@ -7,6 +7,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Tsdm.Core;
 
@@ -341,7 +342,7 @@ internal sealed class LogFileViewerView : DockPanel
                     Content = _expanded.Contains(row.Run.Outcome.InstanceId) ? "⊟" : "⊞",
                     Padding = new Thickness(0),
                     Width = 18,
-                    Background = Brushes.Transparent,
+                    [!Button.BackgroundProperty] = new DynamicResourceExtension("HitTestTransparentBrush"),
                     BorderThickness = new Thickness(0),
                     IsVisible = row.IsRun && row.Run.Steps.Count > 0,
                     VerticalAlignment = VerticalAlignment.Center

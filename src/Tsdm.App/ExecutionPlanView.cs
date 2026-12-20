@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Tsdm.Core;
 
@@ -35,7 +36,7 @@ internal sealed class ExecutionPlanView : ScrollViewer
         this.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ExecutionPlanTab"));
         _zoomHost = new LayoutTransformControl { Name = "ExecutionPlanZoomHost", LayoutTransform = new ScaleTransform(1, 1) };
         // A transparent background lets an empty area take the press that starts a pan.
-        Background = Brushes.Transparent;
+        this[!BackgroundProperty] = new DynamicResourceExtension("HitTestTransparentBrush");
 
         ContextMenu = new ContextMenu
         {
@@ -322,7 +323,7 @@ internal sealed class ExecutionPlanView : ScrollViewer
             Child = new TextBlock
             {
                 Text = initials,
-                Foreground = Brushes.White,
+                [!TextBlock.ForegroundProperty] = new DynamicResourceExtension("PlanOperatorTileForegroundBrush"),
                 FontWeight = FontWeight.Bold,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
@@ -336,7 +337,7 @@ internal sealed class ExecutionPlanView : ScrollViewer
     {
         Text = text,
         FontWeight = weight,
-        FontSize = 11,
+        [!TextBlock.FontSizeProperty] = new DynamicResourceExtension("PlanNodeFontSize"),
         TextAlignment = TextAlignment.Center,
         HorizontalAlignment = HorizontalAlignment.Center,
         TextTrimming = TextTrimming.CharacterEllipsis,
@@ -383,7 +384,8 @@ internal sealed class ExecutionPlanArrows : Control
 
     public override void Render(DrawingContext context)
     {
-        var brush = this.FindResource("SqlLineNumberBrush") as IBrush ?? Brushes.Gray;
+        if (this.FindResource("SqlLineNumberBrush") is not IBrush brush)
+            return;
         foreach (var edge in Layout.Edges)
         {
             var points = Path(edge);

@@ -5,6 +5,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using Tsdm.Core;
@@ -35,7 +36,7 @@ internal sealed class ActivityMonitorProcessesPane : DockPanel
                 Name = "ActivityMonitorProcessHeader" + column.Name,
                 Content = Cell(language[column.TitleKey], column, FontWeight.SemiBold),
                 Padding = new Thickness(0),
-                Background = Brushes.Transparent,
+                [!Button.BackgroundProperty] = new DynamicResourceExtension("HitTestTransparentBrush"),
                 BorderThickness = new Thickness(0),
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch

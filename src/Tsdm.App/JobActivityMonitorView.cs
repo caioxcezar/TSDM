@@ -6,6 +6,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Tsdm.Core;
 
@@ -62,7 +63,7 @@ internal sealed class JobActivityMonitorView : DockPanel
                 Name = "JobActivityHeader" + column.Name,
                 Content = Cell(language[column.TitleKey], FontWeight.SemiBold),
                 Padding = new Thickness(0),
-                Background = Brushes.Transparent,
+                [!Button.BackgroundProperty] = new DynamicResourceExtension("HitTestTransparentBrush"),
                 BorderThickness = new Thickness(0),
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch
