@@ -138,6 +138,9 @@ internal sealed class ShellStatusBar : Border
             ShellStatusKind.ScriptCopied => language["ScriptAsStatusCopied"],
             ShellStatusKind.SavingGridResults => language["GridExportSaving"],
             ShellStatusKind.FormatSqlSyntaxErrors => language["FormatSqlSyntaxErrorsStatus"],
+            ShellStatusKind.FindNotFound => language.Format("FindNotFoundStatus", message.SearchText ?? string.Empty),
+            ShellStatusKind.FindWrapped => language["FindWrappedStatus"],
+            ShellStatusKind.FindReplaced => language.Format("FindReplacedStatus", message.Count),
             _ => language["ReadyStatus"]
         };
     }

@@ -14486,4 +14486,100 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>Snippets</value>
     <comment>Accessible name of the inline snippet picker list.</comment>
   </data>
+  <data name="QuickFindPanelName" xml:space="preserve">
+    <value>Quick Find</value>
+    <comment>Accessible name of the in-editor find and replace panel (P2-006).</comment>
+  </data>
+  <data name="QuickFindToggleReplace" xml:space="preserve">
+    <value>Toggle Replace</value>
+    <comment>Accessible name of the button that shows or hides the Replace row in the find panel.</comment>
+  </data>
+  <data name="QuickFindToggleReplaceTip" xml:space="preserve">
+    <value>Toggle between find and replace modes</value>
+    <comment>Tooltip of the find panel button that shows or hides the Replace row.</comment>
+  </data>
+  <data name="QuickFindFindWhat" xml:space="preserve">
+    <value>Find...</value>
+    <comment>Placeholder and accessible name of the find panel search box.</comment>
+  </data>
+  <data name="QuickFindReplaceWith" xml:space="preserve">
+    <value>Replace...</value>
+    <comment>Placeholder and accessible name of the find panel replacement box.</comment>
+  </data>
+  <data name="QuickFindHistory" xml:space="preserve">
+    <value>Recent searches</value>
+    <comment>Accessible name and tooltip of the drop-down button listing recent entries of a find panel box.</comment>
+  </data>
+  <data name="QuickFindFindNext" xml:space="preserve">
+    <value>Find Next</value>
+    <comment>Accessible name of the find panel Find Next button.</comment>
+  </data>
+  <data name="QuickFindFindNextTip" xml:space="preserve">
+    <value>Find Next (Enter)</value>
+    <comment>Tooltip of the find panel Find Next button with its shortcut.</comment>
+  </data>
+  <data name="QuickFindClose" xml:space="preserve">
+    <value>Close</value>
+    <comment>Accessible name of the find panel Close button.</comment>
+  </data>
+  <data name="QuickFindCloseTip" xml:space="preserve">
+    <value>Close (Esc)</value>
+    <comment>Tooltip of the find panel Close button with its shortcut.</comment>
+  </data>
+  <data name="QuickFindReplaceNext" xml:space="preserve">
+    <value>Replace Next</value>
+    <comment>Accessible name of the find panel Replace Next button.</comment>
+  </data>
+  <data name="QuickFindReplaceNextTip" xml:space="preserve">
+    <value>Replace Next (Alt+R)</value>
+    <comment>Tooltip of the find panel Replace Next button with its shortcut.</comment>
+  </data>
+  <data name="QuickFindReplaceAll" xml:space="preserve">
+    <value>Replace All</value>
+    <comment>Accessible name of the find panel Replace All button.</comment>
+  </data>
+  <data name="QuickFindReplaceAllTip" xml:space="preserve">
+    <value>Replace All (Alt+A)</value>
+    <comment>Tooltip of the find panel Replace All button with its shortcut.</comment>
+  </data>
+  <data name="QuickFindMatchCase" xml:space="preserve">
+    <value>Match case</value>
+    <comment>Accessible name of the find panel Match case toggle.</comment>
+  </data>
+  <data name="QuickFindMatchCaseTip" xml:space="preserve">
+    <value>Match case (Alt+C)</value>
+    <comment>Tooltip of the find panel Match case toggle with its shortcut.</comment>
+  </data>
+  <data name="QuickFindMatchWholeWord" xml:space="preserve">
+    <value>Match whole word</value>
+    <comment>Accessible name of the find panel Match whole word toggle.</comment>
+  </data>
+  <data name="QuickFindMatchWholeWordTip" xml:space="preserve">
+    <value>Match whole word (Alt+W)</value>
+    <comment>Tooltip of the find panel Match whole word toggle with its shortcut.</comment>
+  </data>
+  <data name="QuickFindLookIn" xml:space="preserve">
+    <value>Look in</value>
+    <comment>Accessible name and tooltip of the find panel scope list.</comment>
+  </data>
+  <data name="QuickFindScopeCurrentDocument" xml:space="preserve">
+    <value>Current Document</value>
+    <comment>Find panel scope list entry: search the whole document.</comment>
+  </data>
+  <data name="QuickFindScopeSelection" xml:space="preserve">
+    <value>Selection</value>
+    <comment>Find panel scope list entry: search only the selected text.</comment>
+  </data>
+  <data name="FindNotFoundStatus" xml:space="preserve">
+    <value>The following specified text was not found: {0}</value>
+    <comment>Status bar message when Quick Find finds no match (P2-006 §7.3). {0} is the search text.</comment>
+  </data>
+  <data name="FindWrappedStatus" xml:space="preserve">
+    <value>Find reached the starting point of the search.</value>
+    <comment>Status bar message when Quick Find wraps around the document or selection (P2-006 §7.2).</comment>
+  </data>
+  <data name="FindReplacedStatus" xml:space="preserve">
+    <value>{0} occurrence(s) replaced.</value>
+    <comment>Status bar message after Replace All (P2-006 §7.4). {0} is the number of replacements.</comment>
+  </data>
 </root>

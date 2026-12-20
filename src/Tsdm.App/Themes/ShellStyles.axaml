@@ -356,6 +356,11 @@
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
   </Style>
+  <!-- P2-006 §7.3: the Find box turns red when the text is not found. -->
+  <Style Selector="Border.quickFindPanel TextBox.notFound /template/ Border#PART_BorderElement, Border.quickFindPanel TextBox.notFound:pointerover /template/ Border#PART_BorderElement, Border.quickFindPanel TextBox.notFound:focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource QuickFindNotFoundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ErrorIconBrush}" />
+  </Style>
   <Style Selector="DropDownButton.explorerConnectDropDown">
     <Setter Property="Padding" Value="6,1" />
   </Style>
