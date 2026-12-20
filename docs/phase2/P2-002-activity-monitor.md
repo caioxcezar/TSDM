@@ -56,17 +56,26 @@ Overview is expanded and the others collapsed on open †. Grid column sets are
 - Processes row: `Details` (last T-SQL batch text dialog with a Kill Process button) ·
   `Kill Process` (confirmation: "Are you sure you want to kill process `<id>`?") · `Show Blocking
   Sessions` † (filters to the blocking chain).
+  TSDM: Details shows the connection's most recent batch, falling back to the input buffer; Enter
+  on a row also opens it. Show Blocking Sessions is a check item, enabled on a blocked session or a
+  head blocker; the chain runs from the head blocker through every session it blocks directly or
+  not, a note above the grid says which session it follows, and choosing it again shows all
+  sessions †. The filter survives refreshes until the chain is gone.
 - Expensive query row: `Edit Query Text` (opens in a new editor) · `Show Execution Plan`
   (P2-001).
 
 ## 7. Behavior
 1. Open with Ctrl+Alt+A, the Standard toolbar button, Tools menu, or server ▸ Activity Monitor.
    Uses its own connection; requires VIEW SERVER STATE (missing → message and empty panes).
+   The polling, Details and Kill take turns on that connection: one started during a refresh
+   waits for the refresh to finish instead of failing †.
 2. Each expanded pane polls at the refresh interval; rates are differences between samples.
 3. Pause freezes all panes; a banner shows `Paused`. Connection loss pauses automatically and
    logs to the Output window channel `Activity Monitor` (documented channel).
 4. Kill requires ALTER ANY CONNECTION; errors are shown in the error box. Killing the monitor's
-   own session is refused.
+   own session is refused, and so is killing a system session (`is_user_process = 0`) †; both are
+   refused before the confirmation. A successful kill logs `Killed session <id>.` to the
+   Activity Monitor channel and refreshes at once †.
 5. Closing the tab closes the connection and stops all polling.
 6. The monitor's own queries are excluded from the expensive-query lists †.
 
@@ -79,7 +88,7 @@ cell · Alt+Down open column filter · Ctrl+Alt+Up/Down scroll.
 | Pane | Sources |
 | --- | --- |
 | Overview | `sys.dm_os_ring_buffers` / `sys.dm_os_performance_counters` (CPU, batch requests), `sys.dm_os_waiting_tasks` (count), `sys.dm_io_virtual_file_stats` (I/O rate) |
-| Processes | `sys.dm_exec_sessions` ⟕ `sys.dm_exec_requests` ⟕ `sys.dm_os_waiting_tasks`; details via `sys.dm_exec_sql_text` |
+| Processes | `sys.dm_exec_sessions` ⟕ `sys.dm_exec_requests` ⟕ `sys.dm_os_waiting_tasks` (the longest wait of each session) ⟕ `sys.dm_resource_governor_workload_groups`; Task State is the request status in upper case, blank for idle sessions †; Blocked By is the request's blocker or the waiting task's; Head Blocker marks a session that blocks another while not blocked itself; Memory Use is `memory_usage` × 8 KB. Details via `sys.dm_exec_connections.most_recent_sql_handle` → `sys.dm_exec_sql_text`, else `sys.dm_exec_input_buffer` |
 | Resource Waits | `sys.dm_os_wait_stats` grouped into categories |
 | Data File I/O | `sys.dm_io_virtual_file_stats` ⟕ `sys.master_files` |
 | Expensive queries | `sys.dm_exec_query_stats` ⨝ `sys.dm_exec_sql_text` (recent); `sys.dm_exec_requests` (active) |

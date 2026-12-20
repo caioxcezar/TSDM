@@ -22,6 +22,7 @@ internal sealed class ActivityMonitorView : DockPanel
     private readonly Dictionary<ActivityMonitorGraph, (ActivityMonitorChart Chart, TextBlock Value)> _graphs = [];
     private readonly List<MenuItem> _intervalItems = [];
     private IActivityMonitorSession? _session;
+    private int _ownSessionId;
     private bool _closed;
 
     public ActivityMonitorView(Localizer language, ObjectExplorerNode serverRoot, TimeProvider? time = null)
@@ -73,11 +74,19 @@ internal sealed class ActivityMonitorView : DockPanel
         OverviewPane.Content = BuildGraphs();
         OverviewMenu = BuildOverviewMenu();
         OverviewPane.ContextMenu = OverviewMenu;
-        OverviewPane.PropertyChanged += (_, args) =>
+        Processes = new ActivityMonitorProcessesPane(language);
+        Processes.DetailsRequested += row => _ = ShowDetailsAsync(row);
+        Processes.KillRequested += row => _ = KillAsync(row);
+        ProcessesPane.Content = Processes;
+        // Expanding a pane fetches it at once; collapsed panes stop their queries (P2-002 §5).
+        foreach (var expander in new[] { OverviewPane, ProcessesPane })
         {
-            if (args.Property == Expander.IsExpandedProperty && OverviewPane.IsExpanded && !Poller.IsPaused)
-                _ = Poller.RefreshAsync();
-        };
+            expander.PropertyChanged += (_, args) =>
+            {
+                if (args.Property == Expander.IsExpandedProperty && expander.IsExpanded && !Poller.IsPaused)
+                    _ = Poller.RefreshAsync();
+            };
+        }
         KeyDown += OnKeyDown;
 
         SetDock(PausedBanner, Avalonia.Controls.Dock.Top);
@@ -98,6 +107,15 @@ internal sealed class ActivityMonitorView : DockPanel
     internal ActivityMonitorPoller Poller { get; }
     internal List<Expander> Panes { get; } = [];
     internal Expander OverviewPane => Panes[0];
+    internal Expander ProcessesPane => Panes[1];
+    internal ActivityMonitorProcessesPane Processes { get; }
+    internal int ProcessReads { get; private set; }
+
+    /// <summary>Asks before a kill (P2-002 §6); replaceable in tests.</summary>
+    internal Func<int, Task<bool>>? ConfirmKill { get; set; }
+
+    /// <summary>Shows the Details dialog and returns true when its Kill Process button was used; replaceable in tests.</summary>
+    internal Func<ActivityMonitorProcessDetailsDialog, Task<bool>>? ShowDetails { get; set; }
     internal ContextMenu OverviewMenu { get; }
     internal Border PausedBanner { get; }
     internal TextBlock Message { get; }
@@ -140,6 +158,17 @@ internal sealed class ActivityMonitorView : DockPanel
             UpdateState();
             return;
         }
+        try
+        {
+            _ownSessionId = await session.ReadOwnSessionIdAsync();
+        }
+        catch (Exception error) when (IsConnectionError(error))
+        {
+            ShowError(error.Message);
+            return;
+        }
+        if (_closed)
+            return;
         await Poller.StartAsync();
     }
 
@@ -185,9 +214,23 @@ internal sealed class ActivityMonitorView : DockPanel
 
     private async Task PollAsync(CancellationToken cancellationToken)
     {
-        // A collapsed pane stops its queries (P2-002 §5).
-        if (_session is not { } session || !OverviewPane.IsExpanded)
+        if (_session is not { } session)
             return;
+        if (OverviewPane.IsExpanded)
+            await PollOverviewAsync(session, cancellationToken);
+        if (ProcessesPane.IsExpanded && !cancellationToken.IsCancellationRequested)
+        {
+            var rows = await session.ReadProcessesAsync(cancellationToken);
+            if (cancellationToken.IsCancellationRequested)
+                return;
+            ProcessReads++;
+            Processes.SetRows(rows);
+        }
+    }
+
+    private async Task PollOverviewAsync(IActivityMonitorSession session, CancellationToken cancellationToken)
+    {
+        // A collapsed pane stops its queries (P2-002 §5).
         var sample = await session.ReadOverviewAsync(cancellationToken);
         if (cancellationToken.IsCancellationRequested)
             return;
@@ -199,6 +242,77 @@ internal sealed class ActivityMonitorView : DockPanel
             chart.Points = [.. Overview.Series(graph)];
             value.Text = FormatValue(graph, Overview.Latest(graph));
         }
+    }
+
+    /// <summary>Details: the session's last batch, with Kill Process (P2-002 §6).</summary>
+    internal async Task ShowDetailsAsync(ActivityMonitorProcess row)
+    {
+        if (_session is not { } session || Poller.IsDisposed)
+            return;
+        string batch;
+        try
+        {
+            batch = await session.ReadLastBatchAsync(row.SessionId);
+        }
+        catch (Exception error) when (IsConnectionError(error))
+        {
+            await ShowErrorDialogAsync("ActivityMonitorProcessDetails", error.Message);
+            return;
+        }
+        var dialog = new ActivityMonitorProcessDetailsDialog(_language, row, batch);
+        var kill = ShowDetails is { } show ? await show(dialog)
+            : TopLevel.GetTopLevel(this) is Window owner && await dialog.ShowDialog<bool>(owner);
+        if (kill)
+            await KillAsync(row);
+    }
+
+    /// <summary>Kill Process: refuses the monitor's own and system sessions, asks, runs KILL, then refreshes.
+    /// Errors such as a missing ALTER ANY CONNECTION go to the error box (P2-002 §6, §7.4).</summary>
+    internal async Task KillAsync(ActivityMonitorProcess row)
+    {
+        if (_session is not { } session || Poller.IsDisposed)
+            return;
+        if (ActivityMonitorProcesses.KillRefusal(row, _ownSessionId) is { } refusal)
+        {
+            await ShowErrorDialogAsync("ActivityMonitorKillProcess", _language.Format(refusal, row.SessionId));
+            return;
+        }
+        if (!await (ConfirmKill ?? ConfirmKillAsync)(row.SessionId))
+            return;
+        try
+        {
+            await session.KillAsync(row.SessionId);
+        }
+        catch (Exception error) when (IsConnectionError(error))
+        {
+            await ShowErrorDialogAsync("ActivityMonitorKillProcess", error.Message);
+            return;
+        }
+        Logged?.Invoke(_language.Format("ActivityMonitorKilled", row.SessionId));
+        await Poller.RefreshAsync();
+    }
+
+    /// <summary>Shows an error box; replaceable in tests.</summary>
+    internal Func<string, string, Task>? ShowErrorBox { get; set; }
+
+    private Task ShowErrorDialogAsync(string titleKey, string message)
+    {
+        if (ShowErrorBox is { } show)
+            return show(_language[titleKey], message);
+        return TopLevel.GetTopLevel(this) is Window owner
+            ? new ErrorDialog(_language[titleKey], message, []).ShowDialog(owner)
+            : Task.CompletedTask;
+    }
+
+    private async Task<bool> ConfirmKillAsync(int sessionId)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner)
+            return false;
+        var message = new TextBlock { Text = _language.Format("ActivityMonitorKillConfirm", sessionId), TextWrapping = TextWrapping.Wrap };
+        var dialog = LoginDialog.CreatePicker(_language, "ActivityMonitorKillProcess", message, "ConnectionTrustYes",
+            "ConnectionTrustNo", "ConfirmKill", out var accept);
+        accept.Click += (_, _) => dialog.Close(true);
+        return await dialog.ShowDialog<bool>(owner);
     }
 
     private void OnPollFailed(Exception error)

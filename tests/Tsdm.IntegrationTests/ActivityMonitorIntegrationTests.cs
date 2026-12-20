@@ -97,4 +97,72 @@ public class ActivityMonitorIntegrationTests
                 token);
         }
     }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task P2002_3_5_ProcessesListBlockingChainDetailsAndKillTerminatesTheSession(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port, "sa", Password());
+        await using var monitor = await explorer.OpenActivityMonitorSessionAsync(token);
+        var own = await monitor.ReadOwnSessionIdAsync(token);
+        var table = $"##tsdm_am_{Guid.NewGuid():N}";
+        await using var holder = await explorer.OpenQuerySessionAsync(token);
+        await using var waiter = await explorer.OpenQuerySessionAsync(token);
+        await holder.ExecuteAsync($"CREATE TABLE [{table}] (id int); INSERT [{table}] VALUES (1);", _ => { }, token);
+        await holder.ExecuteAsync($"BEGIN TRAN; UPDATE [{table}] SET id = 2;", _ => { }, token);
+        var blocked = Task.Run(() => waiter.ExecuteAsync($"SELECT id FROM [{table}];", _ => { }, token), token);
+        try
+        {
+            IReadOnlyList<ActivityMonitorProcess> rows = [];
+            for (var attempt = 0; attempt < 50; attempt++)
+            {
+                rows = await monitor.ReadProcessesAsync(token);
+                if (rows.Any(row => row.SessionId == waiter.Spid && row.BlockedBy == holder.Spid))
+                    break;
+                await Task.Delay(100, token);
+            }
+
+            var me = Assert.Single(rows, row => row.SessionId == own);
+            Assert.True(me.IsUserProcess);
+            Assert.Equal("sa", me.Login);
+            Assert.Equal("RUNNING", me.TaskState);
+            Assert.Contains(rows, row => !row.IsUserProcess);
+            var waiting = Assert.Single(rows, row => row.SessionId == waiter.Spid);
+            Assert.Equal(holder.Spid, waiting.BlockedBy);
+            Assert.Equal("SUSPENDED", waiting.TaskState);
+            Assert.StartsWith("LCK_M_", waiting.WaitType, StringComparison.Ordinal);
+            Assert.Equal("master", waiting.Database);
+            var head = Assert.Single(rows, row => row.SessionId == holder.Spid);
+            Assert.True(head.IsHeadBlocker);
+            Assert.Null(head.BlockedBy);
+            Assert.Equal([holder.Spid, waiter.Spid], ActivityMonitorProcesses.BlockingChain(rows, waiter.Spid).Select(row => row.SessionId).Order());
+
+            // P2-002 §7.1: Details and Kill share the monitor connection with the background refresh. Started while
+            // a refresh is running, they wait for it instead of failing with "connection busy".
+            var refreshing = Task.WhenAll(monitor.ReadProcessesAsync(token), monitor.ReadOverviewAsync(token));
+            var details = monitor.ReadLastBatchAsync(holder.Spid, token);
+            await refreshing;
+            Assert.Contains($"UPDATE [{table}]", await details, StringComparison.Ordinal);
+            Assert.Equal("ActivityMonitorKillOwnSession", ActivityMonitorProcesses.KillRefusal(me, own));
+
+            refreshing = Task.WhenAll(monitor.ReadProcessesAsync(token), monitor.ReadOverviewAsync(token));
+            var kill = monitor.KillAsync(holder.Spid, token);
+            await refreshing;
+            await kill;
+            await blocked.WaitAsync(TimeSpan.FromSeconds(30), token);
+            var after = await monitor.ReadProcessesAsync(token);
+            Assert.DoesNotContain(after, row => row.SessionId == holder.Spid);
+            Assert.DoesNotContain(after, row => row.BlockedBy == holder.Spid);
+        }
+        finally
+        {
+            // Release the lock even when an assertion failed, so disposing the waiter cannot hang.
+            try { await monitor.KillAsync(holder.Spid, token); } catch (SqlException) { }
+            await blocked.WaitAsync(TimeSpan.FromSeconds(30), token);
+            await waiter.ExecuteAsync($"IF OBJECT_ID(N'tempdb..{table}') IS NOT NULL DROP TABLE [{table}];", _ => { }, token);
+        }
+    }
 }

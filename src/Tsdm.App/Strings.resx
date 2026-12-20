@@ -15091,4 +15091,104 @@ Run !! commands in this editor?</value>
     <value>Browse for the {0}</value>
     <comment>Accessible name of a [...] button. {0} is the field label in lower case.</comment>
   </data>
+  <data name="ActivityMonitorProcessSessionId" xml:space="preserve">
+    <value>Session ID</value>
+    <comment>Activity Monitor Processes column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorProcessUserProcess" xml:space="preserve">
+    <value>User Process</value>
+    <comment>Activity Monitor Processes column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorProcessLogin" xml:space="preserve">
+    <value>Login</value>
+    <comment>Activity Monitor Processes column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorProcessDatabase" xml:space="preserve">
+    <value>Database</value>
+    <comment>Activity Monitor Processes column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorProcessTaskState" xml:space="preserve">
+    <value>Task State</value>
+    <comment>Activity Monitor Processes column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorProcessCommand" xml:space="preserve">
+    <value>Command</value>
+    <comment>Activity Monitor Processes column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorProcessApplication" xml:space="preserve">
+    <value>Application</value>
+    <comment>Activity Monitor Processes column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorProcessWaitTime" xml:space="preserve">
+    <value>Wait Time (ms)</value>
+    <comment>Activity Monitor Processes column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorProcessWaitType" xml:space="preserve">
+    <value>Wait Type</value>
+    <comment>Activity Monitor Processes column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorProcessWaitResource" xml:space="preserve">
+    <value>Wait Resource</value>
+    <comment>Activity Monitor Processes column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorProcessBlockedBy" xml:space="preserve">
+    <value>Blocked By</value>
+    <comment>Activity Monitor Processes column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorProcessHeadBlocker" xml:space="preserve">
+    <value>Head Blocker</value>
+    <comment>Activity Monitor Processes column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorProcessMemoryUse" xml:space="preserve">
+    <value>Memory Use (KB)</value>
+    <comment>Activity Monitor Processes column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorProcessHostName" xml:space="preserve">
+    <value>Host Name</value>
+    <comment>Activity Monitor Processes column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorProcessWorkloadGroup" xml:space="preserve">
+    <value>Workload Group</value>
+    <comment>Activity Monitor Processes column (P2-002 §4; OQ-030).</comment>
+  </data>
+  <data name="ActivityMonitorProcessDetails" xml:space="preserve">
+    <value>Details</value>
+    <comment>Processes row menu item and dialog (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorKillProcess" xml:space="preserve">
+    <value>Kill Process</value>
+    <comment>Processes row menu item, Details button and confirmation title (P2-002 §6).</comment>
+  </data>
+  <data name="ActivityMonitorShowBlockingSessions" xml:space="preserve">
+    <value>Show Blocking Sessions</value>
+    <comment>Processes row menu item that filters to the blocking chain (P2-002 §6) †.</comment>
+  </data>
+  <data name="ActivityMonitorBlockingChainShown" xml:space="preserve">
+    <value>Showing the blocking chain of session {0}. Choose Show Blocking Sessions again to show all sessions.</value>
+    <comment>Processes filter note †. {0} session id.</comment>
+  </data>
+  <data name="ActivityMonitorKillConfirm" xml:space="preserve">
+    <value>Are you sure you want to kill process {0}?</value>
+    <comment>Kill confirmation (P2-002 §6). {0} session id.</comment>
+  </data>
+  <data name="ActivityMonitorKillOwnSession" xml:space="preserve">
+    <value>Session {0} is the Activity Monitor's own connection and cannot be killed from here.</value>
+    <comment>Kill refusal (P2-002 §7.4). {0} session id.</comment>
+  </data>
+  <data name="ActivityMonitorKillSystemSession" xml:space="preserve">
+    <value>Session {0} is a system session and cannot be killed.</value>
+    <comment>Kill refusal †. {0} session id.</comment>
+  </data>
+  <data name="ActivityMonitorKilled" xml:space="preserve">
+    <value>Killed session {0}.</value>
+    <comment>Activity Monitor output line after a kill. {0} session id.</comment>
+  </data>
+  <data name="ActivityMonitorProcessDetailsTitle" xml:space="preserve">
+    <value>Session {0} Details</value>
+    <comment>Details dialog title (P2-002 §6). {0} session id.</comment>
+  </data>
+  <data name="ActivityMonitorProcessBatchLabel" xml:space="preserve">
+    <value>Last T-SQL command batch:</value>
+    <comment>Details dialog text label (P2-002 §6).</comment>
+  </data>
 </root>
