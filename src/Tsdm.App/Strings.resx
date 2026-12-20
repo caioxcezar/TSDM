@@ -6854,10 +6854,6 @@
     <value>Options</value>
     <comment>Restore Database page name (P2-012 §4).</comment>
   </data>
-  <data name="RestoreDatabaseOptionsPlaceholder" xml:space="preserve">
-    <value>Restore options, tail-log backup and connection handling will be added in a follow-up update. The restore overwrites nothing and ends WITH RECOVERY.</value>
-    <comment>Placeholder on the Restore Database Options page before P-31 (P2-012 §4).</comment>
-  </data>
   <data name="RestoreSourceSection" xml:space="preserve">
     <value>Source</value>
     <comment>Restore Database General page section caption (P2-012 §4).</comment>
@@ -14869,5 +14865,137 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
   <data name="BackupTailLogNo" xml:space="preserve">
     <value>No</value>
     <comment>Cancels the tail-log backup.</comment>
+  </data>
+  <data name="RestoreRelocateAll" xml:space="preserve">
+    <value>Relocate all files to folder</value>
+    <comment>Restore Database Files page check box (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreDataFolderLabel" xml:space="preserve">
+    <value>Data file folder:</value>
+    <comment>Restore Database Files page relocation folder (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreLogFolderLabel" xml:space="preserve">
+    <value>Log file folder:</value>
+    <comment>Restore Database Files page relocation folder (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreBrowseFolderName" xml:space="preserve">
+    <value>Browse for {0}</value>
+    <comment>Accessible name of a [...] button. {0} is the field label.</comment>
+  </data>
+  <data name="RestoreAsPathName" xml:space="preserve">
+    <value>Restore As for {0}</value>
+    <comment>Accessible name of a Restore As box. {0} is the logical file name.</comment>
+  </data>
+  <data name="RestoreAsBrowseName" xml:space="preserve">
+    <value>Choose the folder for {0}</value>
+    <comment>Accessible name of a Restore As [...] button. {0} is the logical file name.</comment>
+  </data>
+  <data name="RestoreFilesCollideWithSource" xml:space="preserve">
+    <value>Restore As uses files of database '{0}' ({1}). The restore fails while that database is online; relocate the files or edit Restore As.</value>
+    <comment>Restore Database Files banner (P2-012 §7.2) †.</comment>
+  </data>
+  <data name="RestoreFilesFolderRequired" xml:space="preserve">
+    <value>Enter the data and log file folders to relocate all files.</value>
+    <comment>Restore Database Files validation †.</comment>
+  </data>
+  <data name="RestoreFilesRestoreAsRequired" xml:space="preserve">
+    <value>Every file needs a Restore As path.</value>
+    <comment>Restore Database Files validation †.</comment>
+  </data>
+  <data name="RestoreFilesRestoreAsDuplicate" xml:space="preserve">
+    <value>Two files cannot be restored to the same path.</value>
+    <comment>Restore Database Files validation †.</comment>
+  </data>
+  <data name="RestoreOptionsSection" xml:space="preserve">
+    <value>Restore options</value>
+    <comment>Restore Database Options page section (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreReplace" xml:space="preserve">
+    <value>Overwrite the existing database (WITH REPLACE)</value>
+    <comment>Restore Database Options check box (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreKeepReplication" xml:space="preserve">
+    <value>Preserve the replication settings (WITH KEEP_REPLICATION)</value>
+    <comment>Restore Database Options check box (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreRestrictedUser" xml:space="preserve">
+    <value>Restrict access to the restored database (WITH RESTRICTED_USER)</value>
+    <comment>Restore Database Options check box (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreRecoveryStateLabel" xml:space="preserve">
+    <value>Recovery state:</value>
+    <comment>Restore Database Options label (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreRecoveryWithRecovery" xml:space="preserve">
+    <value>RESTORE WITH RECOVERY</value>
+    <comment>Recovery state choice (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreRecoveryWithNoRecovery" xml:space="preserve">
+    <value>RESTORE WITH NORECOVERY</value>
+    <comment>Recovery state choice (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreRecoveryWithStandby" xml:space="preserve">
+    <value>RESTORE WITH STANDBY</value>
+    <comment>Recovery state choice (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreStandbyFileLabel" xml:space="preserve">
+    <value>Standby file:</value>
+    <comment>Restore Database Options label (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreStandbyFileRequired" xml:space="preserve">
+    <value>Enter a standby file for RESTORE WITH STANDBY.</value>
+    <comment>Restore Database Options validation †.</comment>
+  </data>
+  <data name="RestoreFilterStandbyFiles" xml:space="preserve">
+    <value>Standby files (*.tuf)</value>
+    <comment>Standby file picker filter †.</comment>
+  </data>
+  <data name="RestoreTailLogSection" xml:space="preserve">
+    <value>Tail-Log backup</value>
+    <comment>Restore Database Options page section (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreTailLog" xml:space="preserve">
+    <value>Take tail-log backup before restore</value>
+    <comment>Restore Database Options check box (P2-012 §4); not available yet.</comment>
+  </data>
+  <data name="RestoreTailLogUnavailable" xml:space="preserve">
+    <value>Tail-log backup before restore is not available yet. Back up the log first with Back Up Database.</value>
+    <comment>Tooltip on the disabled tail-log check box †.</comment>
+  </data>
+  <data name="RestoreConnectionsSection" xml:space="preserve">
+    <value>Server connections</value>
+    <comment>Restore Database Options page section (P2-012 §4).</comment>
+  </data>
+  <data name="RestoreCloseConnections" xml:space="preserve">
+    <value>Close existing connections to destination database</value>
+    <comment>Restore Database Options check box (P2-012 §4).</comment>
+  </data>
+  <data name="RestorePromptSection" xml:space="preserve">
+    <value>Prompt</value>
+    <comment>Restore Database Options page section (P2-012 §4).</comment>
+  </data>
+  <data name="RestorePromptEachBackup" xml:space="preserve">
+    <value>Prompt before restoring each backup</value>
+    <comment>Restore Database Options check box (P2-012 §4).</comment>
+  </data>
+  <data name="RestorePromptNextTitle" xml:space="preserve">
+    <value>Restore Database</value>
+    <comment>Title of the prompt between backup sets (P2-012 §7.3).</comment>
+  </data>
+  <data name="RestorePromptNextMessage" xml:space="preserve">
+    <value>Restore backup set '{0}' (position {1}) from {2}?</value>
+    <comment>Prompt between backup sets (P2-012 §7.3) †. {0} name, {1} position, {2} device.</comment>
+  </data>
+  <data name="RestorePromptNextYes" xml:space="preserve">
+    <value>Yes</value>
+    <comment>Prompt between backup sets: continue.</comment>
+  </data>
+  <data name="RestorePromptNextNo" xml:space="preserve">
+    <value>No</value>
+    <comment>Prompt between backup sets: stop.</comment>
+  </data>
+  <data name="RestoreDatabaseStopped" xml:space="preserve">
+    <value>The restore of database '{0}' stopped before backup set '{1}' (position {2}). The database is left in the Restoring state.</value>
+    <comment>Notice after declining the prompt between backup sets (P2-012 §7.3) †.</comment>
   </data>
 </root>

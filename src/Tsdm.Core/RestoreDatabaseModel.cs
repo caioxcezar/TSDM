@@ -135,33 +135,142 @@ public static class RestorePlan
             .ToList();
 
     /// <summary>The RESTORE statements OK runs, one batch per backup set: all but the last use
-    /// NORECOVERY and every statement reports progress with <c>STATS = 5</c> (P2-012 §7.3, §9).</summary>
-    public static IReadOnlyList<string> BuildRestoreBatches(string destinationDatabase, IEnumerable<RestoreBackupSet> sets)
+    /// NORECOVERY and every statement reports progress with <c>STATS = 5</c> (P2-012 §7.3, §9).
+    /// MOVE, REPLACE and RESTRICTED_USER go on the first statement; KEEP_REPLICATION and the chosen
+    /// recovery state go on the last (P2-012 §4 Options).</summary>
+    public static IReadOnlyList<string> BuildRestoreBatches(string destinationDatabase, IEnumerable<RestoreBackupSet> sets,
+        RestoreStatementOptions? options = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationDatabase);
+        options ??= RestoreStatementOptions.Default;
         var ordered = Order(sets);
         var batches = new List<string>(ordered.Count);
         for (var index = 0; index < ordered.Count; index++)
         {
             var set = ordered[index];
+            var first = index == 0;
+            var last = index == ordered.Count - 1;
             var builder = new StringBuilder();
             builder.Append(set.IsLog ? "RESTORE LOG " : "RESTORE DATABASE ")
                 .Append(QuoteName(destinationDatabase))
                 .Append(" FROM DISK = ").Append(QuoteString(set.DevicePath))
-                .Append(" WITH FILE = ").Append(set.Position.ToString(CultureInfo.InvariantCulture))
-                .Append(index == ordered.Count - 1 ? ", RECOVERY" : ", NORECOVERY")
-                .Append(", STATS = ").Append(StatsPercent.ToString(CultureInfo.InvariantCulture))
-                .Append(';');
+                .Append(" WITH FILE = ").Append(set.Position.ToString(CultureInfo.InvariantCulture));
+            if (first)
+            {
+                foreach (var move in options.Moves)
+                {
+                    builder.Append(',').Append(Environment.NewLine).Append("    MOVE ")
+                        .Append(QuoteString(move.LogicalName)).Append(" TO ").Append(QuoteString(move.PhysicalName));
+                }
+            }
+
+            if (last && options.KeepReplication && options.RecoveryState != RestoreRecoveryState.NoRecovery)
+                builder.Append(", KEEP_REPLICATION");
+            if (!last || options.RecoveryState == RestoreRecoveryState.NoRecovery)
+                builder.Append(", NORECOVERY");
+            else if (options.RecoveryState == RestoreRecoveryState.Standby)
+                builder.Append(", STANDBY = ").Append(QuoteString(options.StandbyFile ?? string.Empty));
+            else
+                builder.Append(", RECOVERY");
+            if (first && options.Replace)
+                builder.Append(", REPLACE");
+            if (first && options.RestrictedUser)
+                builder.Append(", RESTRICTED_USER");
+            builder.Append(", STATS = ").Append(StatsPercent.ToString(CultureInfo.InvariantCulture)).Append(';');
             batches.Add(builder.ToString());
         }
 
         return batches;
     }
 
+    /// <summary>Close existing connections (P2-012 §9): switch to master, then roll back other sessions.</summary>
+    public static string BuildCloseConnectionsBatch(string destinationDatabase) =>
+        "USE [master];" + Environment.NewLine + "ALTER DATABASE " + QuoteName(destinationDatabase) +
+        " SET SINGLE_USER WITH ROLLBACK IMMEDIATE;";
+
+    /// <summary>Undoes Close existing connections (P2-012 §9): sets the destination back to MULTI_USER when it is
+    /// still online and single-user. This happens when a RESTORE failed (for example, without REPLACE), or when the
+    /// restored backup was itself taken in SINGLE_USER mode. A database left Restoring, or one restored with
+    /// RESTRICTED_USER, is not touched.</summary>
+    public static string BuildMultiUserBatch(string destinationDatabase) =>
+        "USE [master];" + Environment.NewLine +
+        "IF EXISTS (SELECT 1 FROM sys.databases WHERE name = " + QuoteString(destinationDatabase) +
+        " AND user_access = 1 AND state = 0)" + Environment.NewLine +
+        "    ALTER DATABASE " + QuoteName(destinationDatabase) + " SET MULTI_USER;";
+
+    /// <summary>Runs the plan's steps in order on <paramref name="session"/> (P2-012 §7.3). Before each backup set
+    /// step, <paramref name="continueBefore"/> may stop the run (Prompt before restoring each backup).
+    /// <see cref="RestoreStep.Cleanup"/> steps run last, whether the run finished, stopped, failed or was
+    /// cancelled. When the run already failed, a cleanup error is dropped so the restore error is the one reported.
+    /// Returns the backup set the run stopped before, or null.</summary>
+    public static async Task<RestoreBackupSet?> RunStepsAsync(
+        IRestoreDatabaseSession session,
+        IReadOnlyList<RestoreStep> steps,
+        IProgress<int> progress,
+        Func<RestoreStep, int, Task<bool>>? continueBefore,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(steps);
+        ArgumentNullException.ThrowIfNull(progress);
+        // No ConfigureAwait(false): continueBefore shows a prompt and must run on the caller's (UI) context.
+        var main = steps.Where(step => !step.Cleanup).ToList();
+        var cleanup = steps.Where(step => step.Cleanup).ToList();
+        RestoreBackupSet? stoppedBefore = null;
+        var failed = true;
+        try
+        {
+            var restored = 0;
+            for (var index = 0; index < main.Count; index++)
+            {
+                var step = main[index];
+                if (step.Set is { } set && continueBefore != null && !await continueBefore(step, restored))
+                {
+                    stoppedBefore = set;
+                    break;
+                }
+
+                var stepIndex = index;
+                await session.RestoreAsync([step.Sql],
+                    new MappedProgress(progress, percent => OverallPercent(stepIndex, main.Count, percent)),
+                    cancellationToken);
+                if (step.Set is not null)
+                    restored++;
+            }
+
+            failed = false;
+        }
+        finally
+        {
+            foreach (var step in cleanup)
+            {
+                try
+                {
+                    // Runs even after cancellation: the database must not stay single-user.
+                    await session.RestoreAsync([step.Sql], new MappedProgress(progress, _ => 100), CancellationToken.None);
+                }
+                catch (Exception) when (failed)
+                {
+                    // The restore error is the one to show.
+                }
+            }
+        }
+
+        return stoppedBefore;
+    }
+
+    private sealed class MappedProgress(IProgress<int> inner, Func<int, int> map) : IProgress<int>
+    {
+        public void Report(int value) => inner.Report(map(value));
+    }
+
     /// <summary>Script text for the plan: the batches separated by GO.</summary>
-    public static string BuildScript(string destinationDatabase, IEnumerable<RestoreBackupSet> sets) =>
-        string.Join(Environment.NewLine, BuildRestoreBatches(destinationDatabase, sets)
-            .Select(batch => batch + Environment.NewLine + "GO"));
+    public static string BuildScript(string destinationDatabase, IEnumerable<RestoreBackupSet> sets,
+        RestoreStatementOptions? options = null) =>
+        JoinBatches(BuildRestoreBatches(destinationDatabase, sets, options));
+
+    public static string JoinBatches(IEnumerable<string> batches) =>
+        string.Join(Environment.NewLine, batches.Select(batch => batch + Environment.NewLine + "GO"));
 
     public static string BuildVerifyStatement(RestoreBackupSet set) =>
         "RESTORE VERIFYONLY FROM DISK = " + QuoteString(set.DevicePath) +
@@ -205,6 +314,11 @@ public interface IRestoreDatabaseSession : IAsyncDisposable
 
     Task<IReadOnlyList<ServerFileSystemEntry>?> ListDirectoryAsync(string path, CancellationToken cancellationToken = default);
 
+    /// <summary>Server default data and log folders: Restore As defaults for a new name and the
+    /// starting relocation folders (P2-012 §7.2).</summary>
+    Task<(string DataFolder, string LogFolder)> LoadDefaultFileFoldersAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult((string.Empty, string.Empty));
+
     /// <summary>Existing databases offered by the editable Destination ▸ Database combo.</summary>
     Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken cancellationToken = default);
 
@@ -219,7 +333,7 @@ public interface IRestoreDatabaseSession : IAsyncDisposable
 }
 
 /// <summary>State of the Restore Database dialog's device source and plan (P2-012 §4, §5, §7.1).</summary>
-public sealed class RestoreDatabaseModel
+public sealed partial class RestoreDatabaseModel
 {
     private readonly List<string> _devices = [];
     private readonly List<RestoreBackupSet> _allSets = [];
@@ -256,6 +370,7 @@ public sealed class RestoreDatabaseModel
             if (string.IsNullOrWhiteSpace(_destinationDatabase) ||
                 string.Equals(_destinationDatabase, previous, StringComparison.Ordinal))
                 _destinationDatabase = value ?? string.Empty;
+            _restoreAsEdits.Clear();
             ProposePlan();
         }
     }
@@ -269,6 +384,7 @@ public sealed class RestoreDatabaseModel
             if (string.Equals(_destinationDatabase, value, StringComparison.Ordinal))
                 return;
             _destinationDatabase = value;
+            _restoreAsEdits.Clear();
             OnChanged();
         }
     }
@@ -319,10 +435,6 @@ public sealed class RestoreDatabaseModel
             SourceDatabase = source;
     }
 
-    public IReadOnlyList<string> BuildBatches() =>
-        RestorePlan.BuildRestoreBatches(DestinationDatabase.Trim(), CheckedSets);
-
-    public string BuildScript() => RestorePlan.BuildScript(DestinationDatabase.Trim(), CheckedSets);
 
     private void ProposePlan()
     {
