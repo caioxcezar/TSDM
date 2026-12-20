@@ -15882,4 +15882,24 @@ Last executed: {3}</value>
     <value>Value</value>
     <comment>XEvent viewer Details column (P2-014 §4).</comment>
   </data>
+  <data name="ExecutionPlanZoomIn" xml:space="preserve">
+    <value>Zoom In</value>
+    <comment>Plan context menu (P2-001 §6).</comment>
+  </data>
+  <data name="ExecutionPlanZoomOut" xml:space="preserve">
+    <value>Zoom Out</value>
+    <comment>Plan context menu (P2-001 §6).</comment>
+  </data>
+  <data name="ExecutionPlanZoomToFit" xml:space="preserve">
+    <value>Zoom to Fit</value>
+    <comment>Plan context menu (P2-001 §6).</comment>
+  </data>
+  <data name="ExecutionPlanNodeLogical" xml:space="preserve">
+    <value>({0})</value>
+    <comment>Logical operation under the operator name (P2-001 §4). {0} logical operation.</comment>
+  </data>
+  <data name="ExecutionPlanNodeActualOfEstimated" xml:space="preserve">
+    <value>{0} of {1}</value>
+    <comment>Actual plan node rows †. {0} actual rows, {1} estimated rows.</comment>
+  </data>
 </root>

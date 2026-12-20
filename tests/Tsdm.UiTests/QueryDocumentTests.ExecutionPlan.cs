@@ -38,8 +38,13 @@ public partial class QueryDocumentTests
         </ShowPlanXML>
         """;
 
+    // Each section's heading and statement text, then one description per operator node (root first).
     private static string[] PlanLines(ResultsPane pane) =>
-        [.. pane.ExecutionPlan.GetLogicalDescendants().OfType<TextBlock>().Select(text => text.Text ?? string.Empty)];
+        [.. pane.ExecutionPlan.GetLogicalDescendants().OfType<StackPanel>()
+            .Where(section => section.Classes.Contains("executionPlanSection"))
+            .SelectMany(section => section.Children.OfType<TextBlock>().Select(text => text.Text ?? string.Empty)
+                .Concat(section.GetLogicalDescendants().OfType<Border>().Where(node => node.Tag is ExecutionPlanOperator)
+                    .Select(node => AutomationProperties.GetName(node) ?? string.Empty)))];
 
     [AvaloniaTheory]
     [InlineData(false)]
