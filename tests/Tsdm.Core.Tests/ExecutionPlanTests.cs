@@ -101,4 +101,108 @@ public class ExecutionPlanTests
         Assert.Throws<FormatException>(() => ExecutionPlan.Parse("<root />"));
         Assert.Throws<FormatException>(() => ExecutionPlan.Parse("not xml"));
     }
+
+    [Fact]
+    public void P2001_3_ParsesOperatorCostsRowSizePredicatesOutputListAndWarnings()
+    {
+        const string richPlan = """
+            <ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan" Version="1.5">
+              <BatchSequence><Batch><Statements>
+                <StmtSimple StatementText="SELECT c.Id, o.Total FROM dbo.Customers c JOIN dbo.Orders o ON o.CustomerId = c.Id WHERE o.Total > 10" StatementSubTreeCost="1.0">
+                  <QueryPlan>
+                    <RelOp NodeId="0" PhysicalOp="Hash Match" LogicalOp="Inner Join" EstimateRows="250" EstimateIO="0.01" EstimateCPU="0.045" AvgRowSize="64" EstimatedTotalSubtreeCost="1.0" Parallel="true" EstimateRebinds="2" EstimateRewinds="1" EstimatedExecutionMode="Batch" ActualExecutionMode="Batch">
+                      <OutputList>
+                        <ColumnReference Database="[Sales]" Schema="[dbo]" Table="[Customers]" Column="[Id]" />
+                        <ColumnReference Database="[Sales]" Schema="[dbo]" Table="[Orders]" Column="[Total]" />
+                      </OutputList>
+                      <Warnings NoJoinPredicate="true">
+                        <SpillToTempDb SpillLevel="1" />
+                      </Warnings>
+                      <RunTimeInformation>
+                        <RunTimeCountersPerThread Thread="1" ActualRows="120" ActualExecutions="1" ActualElapsedms="18" ActualCPUms="12" />
+                        <RunTimeCountersPerThread Thread="2" ActualRows="130" ActualExecutions="1" ActualElapsedms="25" ActualCPUms="15" />
+                      </RunTimeInformation>
+                      <Hash>
+                        <RelOp NodeId="1" PhysicalOp="Index Seek" LogicalOp="Index Seek" EstimateRows="500" EstimateIO="0.003125" EstimateCPU="0.000707" AvgRowSize="32" EstimatedTotalSubtreeCost="0.2" Parallel="false" EstimatedExecutionMode="Row">
+                          <OutputList>
+                            <ColumnReference Table="[Orders]" Column="[Total]" />
+                          </OutputList>
+                          <Warnings>
+                            <ColumnsWithNoStatistics>
+                              <ColumnReference Table="[Orders]" Column="[Total]" />
+                            </ColumnsWithNoStatistics>
+                            <PlanAffectingConvert ConvertIssue="Cardinality Estimate" Expression="CONVERT_IMPLICIT(int,[Orders].[Total],0)" />
+                          </Warnings>
+                          <IndexScan Ordered="true" ScanDirection="FORWARD" Storage="RowStore">
+                            <Object Database="[Sales]" Schema="[dbo]" Table="[Orders]" Index="[IX_Orders_Customer]" Storage="RowStore" />
+                            <SeekPredicates>
+                              <SeekPredicateNew>
+                                <SeekKeys>
+                                  <Prefix ScanType="EQ">
+                                    <RangeColumns>
+                                      <ColumnReference Table="[Orders]" Column="[CustomerId]" />
+                                    </RangeColumns>
+                                    <RangeExpressions>
+                                      <ScalarOperator ScalarString="[Customers].[Id]" />
+                                    </RangeExpressions>
+                                  </Prefix>
+                                </SeekKeys>
+                              </SeekPredicateNew>
+                            </SeekPredicates>
+                            <Predicate>
+                              <ScalarOperator ScalarString="[Orders].[Total]&gt;(10)" />
+                            </Predicate>
+                          </IndexScan>
+                        </RelOp>
+                      </Hash>
+                    </RelOp>
+                  </QueryPlan>
+                </StmtSimple>
+              </Statements></Batch></BatchSequence>
+            </ShowPlanXML>
+            """;
+
+        var plan = ExecutionPlan.Parse(richPlan);
+        Assert.True(plan.IsActual);
+        var root = Assert.Single(plan.Statements).Root!;
+        Assert.Equal(0.01, root.EstimatedIoCost);
+        Assert.Equal(0.045, root.EstimatedCpuCost);
+        Assert.Equal(64, root.EstimatedRowSize);
+        Assert.Equal(2, root.EstimatedRebinds);
+        Assert.Equal(1, root.EstimatedRewinds);
+        Assert.Equal(4, root.EstimatedExecutions);
+        Assert.True(root.Parallel);
+        Assert.Equal("Batch", root.EstimatedExecutionMode);
+        Assert.Equal("Batch", root.ActualExecutionMode);
+        Assert.Equal(250, root.ActualRows);
+        Assert.Equal(2, root.ActualExecutions);
+        Assert.Equal(25, root.ActualElapsedMs);
+        Assert.Equal(27, root.ActualCpuMs);
+        Assert.Equal(250 * 64, root.EstimatedDataSizeBytes);
+        Assert.Equal(250 * 64, root.ActualDataSizeBytes);
+        Assert.Equal(["[Sales].[dbo].[Customers].[Id]", "[Sales].[dbo].[Orders].[Total]"], root.OutputList);
+        Assert.True(root.HasWarnings);
+        Assert.Equal(["No Join Predicate", "Spill to TempDb (level 1)"], root.Warnings);
+        // Child operator's object and predicate must not leak onto the parent.
+        Assert.Null(root.ObjectName);
+        Assert.Null(root.FullObjectName);
+        Assert.Null(root.Predicate);
+        Assert.Null(root.SeekPredicates);
+
+        var child = Assert.Single(root.Children);
+        Assert.Equal("[Orders].[IX_Orders_Customer]", child.ObjectName);
+        Assert.Equal("[Sales].[dbo].[Orders].[IX_Orders_Customer]", child.FullObjectName);
+        Assert.Equal("RowStore", child.Storage);
+        Assert.True(child.Ordered);
+        Assert.Equal("FORWARD", child.ScanDirection);
+        Assert.Equal("[Orders].[Total]>(10)", child.Predicate);
+        Assert.Equal("Prefix: [Orders].[CustomerId] = [Customers].[Id]", child.SeekPredicates);
+        Assert.Equal(["[Orders].[Total]"], child.OutputList);
+        Assert.Equal(
+            [
+                "Columns With No Statistics: [Orders].[Total]",
+                "Type conversion in expression (CONVERT_IMPLICIT(int,[Orders].[Total],0)) may affect Cardinality Estimate"
+            ],
+            child.Warnings);
+    }
 }

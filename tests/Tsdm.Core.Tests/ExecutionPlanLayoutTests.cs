@@ -56,4 +56,31 @@ public sealed class ExecutionPlanLayoutTests
         Assert.Equal(1, ExecutionPlanZoom.Fit(200, 100, 1000, 800));
         Assert.Equal(ExecutionPlanZoom.Min, ExecutionPlanZoom.Fit(100000, 100, 1000, 800));
     }
+
+    [Fact]
+    public void P2001_8_ArrowKeyNavigationMovesAcrossTreeAndStatements()
+    {
+        var leafA = Op(3, 100);
+        var leafB = Op(4, 50);
+        var mid = Op(1, 200, null, leafA, leafB);
+        var secondChild = Op(2, 10);
+        var root1 = Op(0, 10, null, mid, secondChild);
+        var root2 = Op(0, 5, null, Op(1, 5));
+
+        var layouts = new[] { ExecutionPlanLayout.Compute(root1), ExecutionPlanLayout.Compute(root2) };
+
+        Assert.Same(root1, ExecutionPlanLayout.Navigate(layouts, null, ExecutionPlanNavigationDirection.Right));
+        Assert.Same(mid, ExecutionPlanLayout.Navigate(layouts, root1, ExecutionPlanNavigationDirection.Right));
+        Assert.Same(leafA, ExecutionPlanLayout.Navigate(layouts, mid, ExecutionPlanNavigationDirection.Right));
+        Assert.Same(leafA, ExecutionPlanLayout.Navigate(layouts, leafA, ExecutionPlanNavigationDirection.Right));
+        Assert.Same(leafB, ExecutionPlanLayout.Navigate(layouts, leafA, ExecutionPlanNavigationDirection.Down));
+        Assert.Same(leafA, ExecutionPlanLayout.Navigate(layouts, leafB, ExecutionPlanNavigationDirection.Up));
+        Assert.Same(mid, ExecutionPlanLayout.Navigate(layouts, leafB, ExecutionPlanNavigationDirection.Left));
+        Assert.Same(secondChild, ExecutionPlanLayout.Navigate(layouts, mid, ExecutionPlanNavigationDirection.Down));
+        Assert.Same(mid, ExecutionPlanLayout.Navigate(layouts, secondChild, ExecutionPlanNavigationDirection.Up));
+        Assert.Same(root1, ExecutionPlanLayout.Navigate(layouts, secondChild, ExecutionPlanNavigationDirection.Left));
+        Assert.Same(root2, ExecutionPlanLayout.Navigate(layouts, secondChild, ExecutionPlanNavigationDirection.Down));
+        Assert.Same(secondChild, ExecutionPlanLayout.Navigate(layouts, root2, ExecutionPlanNavigationDirection.Up));
+        Assert.Null(ExecutionPlanLayout.Navigate([], null, ExecutionPlanNavigationDirection.Right));
+    }
 }

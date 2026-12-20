@@ -21,6 +21,37 @@ public sealed record ExecutionPlanOperator(
     /// <summary>This operator's own share of its statement's estimated cost, 0–1 (<c>Cost: n %</c>).</summary>
     public double CostFraction { get; init; }
 
+    public double? EstimatedIoCost { get; init; }
+    public double? EstimatedCpuCost { get; init; }
+    public int? EstimatedRowSize { get; init; }
+    public double? EstimatedRebinds { get; init; }
+    public double? EstimatedRewinds { get; init; }
+    public bool Parallel { get; init; }
+    public string? EstimatedExecutionMode { get; init; }
+    public string? ActualExecutionMode { get; init; }
+    public long? ActualElapsedMs { get; init; }
+    public long? ActualCpuMs { get; init; }
+    public string? FullObjectName { get; init; }
+    public IReadOnlyList<string> OutputList { get; init; } = [];
+    public string? Predicate { get; init; }
+    public string? SeekPredicates { get; init; }
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+    public bool? Ordered { get; init; }
+    public string? ScanDirection { get; init; }
+    public string? Storage { get; init; }
+
+    /// <summary>Estimated number of executions: <c>1 + EstimateRebinds + EstimateRewinds</c>.</summary>
+    public double EstimatedExecutions => 1.0 + (EstimatedRebinds ?? 0) + (EstimatedRewinds ?? 0);
+
+    /// <summary>Estimated data size in bytes when <see cref="EstimatedRowSize"/> is known.</summary>
+    public double? EstimatedDataSizeBytes => EstimatedRowSize is { } size ? EstimatedRows * size : null;
+
+    /// <summary>Actual data size in bytes when both <see cref="ActualRows"/> and <see cref="EstimatedRowSize"/> are known.</summary>
+    public double? ActualDataSizeBytes => ActualRows is { } rows && EstimatedRowSize is { } size ? rows * (double)size : null;
+
+    /// <summary>True when the operator carries one or more plan warnings (P2-001 §5).</summary>
+    public bool HasWarnings => Warnings.Count > 0;
+
     /// <summary>The logical operation is shown in parentheses only when it differs (P2-001 §4).</summary>
     public bool ShowsLogicalOperation =>
         !string.Equals(PhysicalOperation, LogicalOperation, StringComparison.OrdinalIgnoreCase);
@@ -134,7 +165,7 @@ public sealed class ExecutionPlan
             children.Add(ReadOperator(child, statementCost, ref isActual));
         var subtree = Number(relOp, "EstimatedTotalSubtreeCost") ?? 0;
         var own = Math.Max(0, subtree - children.Sum(child => child.EstimatedSubtreeCost));
-        long? actualRows = null, actualExecutions = null;
+        long? actualRows = null, actualExecutions = null, actualElapsedMs = null, actualCpuMs = null;
         if (relOp.Element(Ns + "RunTimeInformation") is { } runtime)
         {
             isActual = true;
@@ -142,13 +173,19 @@ public sealed class ExecutionPlan
             {
                 actualRows = (actualRows ?? 0) + (Integer(thread, "ActualRows") ?? 0);
                 actualExecutions = (actualExecutions ?? 0) + (Integer(thread, "ActualExecutions") ?? 0);
+                if (Integer(thread, "ActualElapsedms") is { } elapsed)
+                    actualElapsedMs = actualElapsedMs is { } prev ? Math.Max(prev, elapsed) : elapsed;
+                if (Integer(thread, "ActualCPUms") is { } cpu)
+                    actualCpuMs = (actualCpuMs ?? 0) + cpu;
             }
         }
+        var (objectName, fullObjectName, storage) = ReadObjectInfo(relOp);
+        var (ordered, scanDirection) = ReadScanAttributes(relOp);
         return new ExecutionPlanOperator(
             (int?)Integer(relOp, "NodeId") ?? 0,
             (string?)relOp.Attribute("PhysicalOp") ?? string.Empty,
             (string?)relOp.Attribute("LogicalOp") ?? string.Empty,
-            ObjectName(relOp),
+            objectName,
             Number(relOp, "EstimateRows") ?? 0,
             subtree,
             own,
@@ -156,7 +193,25 @@ public sealed class ExecutionPlan
             actualExecutions,
             children)
         {
-            CostFraction = statementCost > 0 ? Math.Min(1, own / statementCost) : 0
+            CostFraction = statementCost > 0 ? Math.Min(1, own / statementCost) : 0,
+            EstimatedIoCost = Number(relOp, "EstimateIO"),
+            EstimatedCpuCost = Number(relOp, "EstimateCPU"),
+            EstimatedRowSize = (int?)Integer(relOp, "AvgRowSize"),
+            EstimatedRebinds = Number(relOp, "EstimateRebinds"),
+            EstimatedRewinds = Number(relOp, "EstimateRewinds"),
+            Parallel = Boolean(relOp, "Parallel") ?? false,
+            EstimatedExecutionMode = NonEmpty(relOp, "EstimatedExecutionMode"),
+            ActualExecutionMode = NonEmpty(relOp, "ActualExecutionMode"),
+            ActualElapsedMs = actualElapsedMs,
+            ActualCpuMs = actualCpuMs,
+            FullObjectName = fullObjectName,
+            OutputList = ReadOutputList(relOp),
+            Predicate = ReadPredicate(relOp),
+            SeekPredicates = ReadSeekPredicates(relOp),
+            Warnings = ReadWarnings(relOp),
+            Ordered = ordered,
+            ScanDirection = scanDirection,
+            Storage = storage
         };
     }
 
@@ -184,23 +239,241 @@ public sealed class ExecutionPlan
         }
     }
 
-    /// <summary>The operator's own object, shown as <c>[Table].[Index]</c> (P2-001 §4).</summary>
-    private static string? ObjectName(XElement relOp)
+    private static IEnumerable<XElement> DetailElements(XElement relOp) =>
+        relOp.Elements().Where(e =>
+            e.Name != Ns + "RelOp" &&
+            e.Name != Ns + "OutputList" &&
+            e.Name != Ns + "Warnings" &&
+            e.Name != Ns + "RunTimeInformation" &&
+            e.Name != Ns + "MemoryFractions" &&
+            e.Name != Ns + "RunTimePartitionSummary" &&
+            e.Name != Ns + "InternalInfo");
+
+    /// <summary>The operator's own object, shown as <c>[Table].[Index]</c> (P2-001 §4), plus its full qualified name.</summary>
+    private static (string? ShortName, string? FullName, string? Storage) ReadObjectInfo(XElement relOp)
     {
-        // The object sits on the operator-specific element (IndexScan, TableScan, ...), never on a child RelOp.
-        foreach (var detail in relOp.Elements())
+        foreach (var detail in DetailElements(relOp))
         {
-            if (detail.Name == Ns + "RelOp")
-                continue;
             if (detail.Element(Ns + "Object") is not { } target)
                 continue;
-            var table = (string?)target.Attribute("Table");
-            var index = (string?)target.Attribute("Index");
+            var database = NonEmpty(target, "Database");
+            var schema = NonEmpty(target, "Schema");
+            var table = NonEmpty(target, "Table");
+            var index = NonEmpty(target, "Index");
+            var storage = NonEmpty(target, "Storage") ?? NonEmpty(detail, "Storage");
+
+            string? shortName;
             if (string.IsNullOrEmpty(table))
-                return string.IsNullOrEmpty(index) ? null : index;
-            return string.IsNullOrEmpty(index) ? table : table + "." + index;
+                shortName = index;
+            else
+                shortName = string.IsNullOrEmpty(index) ? table : table + "." + index;
+
+            var fullParts = new[] { database, schema, table, index }.Where(p => !string.IsNullOrEmpty(p)).ToArray();
+            var fullName = fullParts.Length > 0 ? string.Join('.', fullParts) : null;
+            return (shortName, fullName, storage);
+        }
+        foreach (var detail in DetailElements(relOp))
+        {
+            if (NonEmpty(detail, "Storage") is { } storage)
+                return (null, null, storage);
+        }
+        return (null, null, null);
+    }
+
+    private static (bool? Ordered, string? ScanDirection) ReadScanAttributes(XElement relOp)
+    {
+        foreach (var detail in DetailElements(relOp))
+        {
+            var ordered = Boolean(detail, "Ordered");
+            var direction = NonEmpty(detail, "ScanDirection");
+            if (ordered is not null || direction is not null)
+                return (ordered, direction);
+        }
+        return (null, null);
+    }
+
+    private static IReadOnlyList<string> ReadOutputList(XElement relOp)
+    {
+        if (relOp.Element(Ns + "OutputList") is not { } outputList)
+            return [];
+        var columns = new List<string>();
+        foreach (var col in outputList.Elements(Ns + "ColumnReference"))
+        {
+            var formatted = FormatColumnReference(col);
+            if (!string.IsNullOrEmpty(formatted))
+                columns.Add(formatted);
+        }
+        return columns;
+    }
+
+    private static string? FormatColumnReference(XElement col)
+    {
+        var database = NonEmpty(col, "Database");
+        var schema = NonEmpty(col, "Schema");
+        var table = NonEmpty(col, "Table") ?? NonEmpty(col, "Alias");
+        var column = NonEmpty(col, "Column");
+        var parts = new[] { database, schema, table, column }.Where(p => !string.IsNullOrEmpty(p)).ToArray();
+        return parts.Length > 0 ? string.Join('.', parts) : null;
+    }
+
+    private static string? ReadPredicate(XElement relOp)
+    {
+        foreach (var detail in DetailElements(relOp))
+        {
+            if (detail.Element(Ns + "Predicate") is { } predicate)
+            {
+                var scalar = predicate.Descendants(Ns + "ScalarOperator")
+                    .Select(s => NonEmpty(s, "ScalarString"))
+                    .FirstOrDefault(s => s is not null);
+                if (scalar is not null)
+                    return scalar;
+            }
         }
         return null;
+    }
+
+    private static string? ReadSeekPredicates(XElement relOp)
+    {
+        foreach (var detail in DetailElements(relOp))
+        {
+            if (detail.Element(Ns + "SeekPredicates") is not { } seekPredicates)
+                continue;
+            var parts = new List<string>();
+            foreach (var seekKeys in seekPredicates.Descendants(Ns + "SeekKeys"))
+            {
+                foreach (var bound in seekKeys.Elements())
+                {
+                    var name = bound.Name.LocalName;
+                    if (name is not ("Prefix" or "StartRange" or "EndRange"))
+                        continue;
+                    var scanType = NonEmpty(bound, "ScanType");
+                    var columns = bound.Element(Ns + "RangeColumns")?.Elements(Ns + "ColumnReference")
+                        .Select(FormatColumnReference).Where(s => !string.IsNullOrEmpty(s)).ToArray() ?? [];
+                    var expressions = bound.Element(Ns + "RangeExpressions")?.Elements(Ns + "ScalarOperator")
+                        .Select(s => NonEmpty(s, "ScalarString")).Where(s => !string.IsNullOrEmpty(s)).ToArray() ?? [];
+                    if (columns.Length > 0 && expressions.Length > 0)
+                    {
+                        var op = scanType switch
+                        {
+                            "EQ" => "=",
+                            "GT" => ">",
+                            "GE" => ">=",
+                            "LT" => "<",
+                            "LE" => "<=",
+                            _ => scanType ?? "="
+                        };
+                        parts.Add($"{name}: {string.Join(", ", columns)} {op} {string.Join(", ", expressions)}");
+                    }
+                    else if (expressions.Length > 0)
+                    {
+                        parts.Add($"{name}: {string.Join(", ", expressions)}");
+                    }
+                }
+            }
+            if (parts.Count > 0)
+                return string.Join("; ", parts);
+
+            var fallback = seekPredicates.Descendants(Ns + "ScalarOperator")
+                .Select(s => NonEmpty(s, "ScalarString"))
+                .Where(s => !string.IsNullOrEmpty(s))
+                .ToArray();
+            if (fallback.Length > 0)
+                return string.Join("; ", fallback);
+        }
+        return null;
+    }
+
+    private static IReadOnlyList<string> ReadWarnings(XElement relOp)
+    {
+        var warningElements = new List<XElement>();
+        if (relOp.Element(Ns + "Warnings") is { } direct)
+            warningElements.Add(direct);
+        foreach (var detail in DetailElements(relOp))
+        {
+            if (detail.Element(Ns + "Warnings") is { } nested)
+                warningElements.Add(nested);
+        }
+        if (warningElements.Count == 0)
+            return [];
+
+        var warnings = new List<string>();
+        foreach (var warning in warningElements)
+        {
+            if (Boolean(warning, "NoJoinPredicate") == true)
+                warnings.Add("No Join Predicate");
+            if (Boolean(warning, "SpatialGuess") == true)
+                warnings.Add("Spatial Guess");
+            if (Boolean(warning, "FullUpdateForOnlineIndexBuild") == true)
+                warnings.Add("Full Update For Online Index Build");
+
+            foreach (var child in warning.Elements())
+            {
+                switch (child.Name.LocalName)
+                {
+                    case "ColumnsWithNoStatistics":
+                        var cols = child.Elements(Ns + "ColumnReference")
+                            .Select(FormatColumnReference)
+                            .Where(s => !string.IsNullOrEmpty(s))
+                            .ToArray();
+                        warnings.Add(cols.Length > 0
+                            ? "Columns With No Statistics: " + string.Join(", ", cols)
+                            : "Columns With No Statistics");
+                        break;
+                    case "SpillToTempDb":
+                        var level = NonEmpty(child, "SpillLevel");
+                        warnings.Add(level is not null ? $"Spill to TempDb (level {level})" : "Spill to TempDb");
+                        break;
+                    case "SortSpillDetails":
+                        warnings.Add("Sort Spill to TempDb");
+                        break;
+                    case "HashSpillDetails":
+                        warnings.Add("Hash Spill to TempDb");
+                        break;
+                    case "ExchangeSpillDetails":
+                        warnings.Add("Exchange Spill to TempDb");
+                        break;
+                    case "PlanAffectingConvert":
+                        var issue = NonEmpty(child, "ConvertIssue");
+                        var expr = NonEmpty(child, "Expression");
+                        warnings.Add(expr is not null && issue is not null
+                            ? $"Type conversion in expression ({expr}) may affect {issue}"
+                            : "Plan-affecting type conversion");
+                        break;
+                    case "MemoryGrantWarning":
+                        var kind = NonEmpty(child, "GrantWarningKind");
+                        warnings.Add(kind is not null ? $"Memory Grant Warning ({kind})" : "Memory Grant Warning");
+                        break;
+                    case "Wait":
+                        var waitType = NonEmpty(child, "WaitType");
+                        warnings.Add(waitType is not null ? $"Wait: {waitType}" : "Wait");
+                        break;
+                    case "UnmatchedIndexes":
+                        warnings.Add("Unmatched Indexes");
+                        break;
+                    default:
+                        warnings.Add(child.Name.LocalName);
+                        break;
+                }
+            }
+        }
+        return warnings;
+    }
+
+    private static string? NonEmpty(XElement element, string attribute) =>
+        element.Attribute(attribute) is { Value.Length: > 0 } attr ? attr.Value : null;
+
+    private static bool? Boolean(XElement element, string attribute)
+    {
+        if (element.Attribute(attribute) is not { } attr)
+            return null;
+        if (bool.TryParse(attr.Value, out var flag))
+            return flag;
+        return attr.Value switch
+        {
+            "1" => true,
+            "0" => false,
+            _ => null
+        };
     }
 
     private static double? Number(XElement element, string attribute) =>
