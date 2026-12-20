@@ -120,6 +120,13 @@ and Strict TLS, and smoke-tests X11 and a temporary AppImage.
   container backed by a persistent NuGet cache volume (`tsdm-ci-nuget`). Compose
   runs the SQL fixtures on a private network without host ports, stops them after
   integration tests finish, and reuses them on subsequent runs.
+- The headless UI tests run as up to four processes (`TSDM_CI_UI_SHARDS`). The
+  integration tests run in three phases: tests without a `CiGroup` trait, then the
+  SMO tests (`[SmoScripting]`) as one process per SQL Server fixture, then the
+  `HAS_DBACCESS` scans (`[DatabaseAccessScan]`) alone. Join those collections only
+  through these attributes, and give every SMO test the fixture port as its first
+  argument; `CiGroupTests` checks both. Don't run SQL tests at the same time as
+  other SQL tests on the same server: SQL-side races make them flaky.
 - Use `unit`, `integration`, or `packaging` in place of `all` to rerun one
   group, or `reset` to wipe and recreate the persisted SQL containers and TLS
   fixtures. The orchestrator saves output under `.orchestrator/logs/`.
