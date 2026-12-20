@@ -35,6 +35,11 @@ the selected event as Field/Value rows. The toolbar and the default column sets 
 `UNSPECIFIED (OQ-047)` best guess; the source names these viewer features: choose columns, merge
 columns, filters (time range and column value, combined with AND), grouping, aggregation,
 export, and context menus on cells and headers.
+The Details pane follows the grid's current row; the first row is current when events arrive.
+It lists `name`, `timestamp`, then every event field and action in the order the event carries
+them. Values wrap and can be selected. A splitter divides the two panes (3:2) †. Auto Scroll is on
+when the viewer opens †; with it on, each poll that adds rows scrolls to the newest. Turning it
+back on jumps to the newest row. Clear also empties the Details pane.
 
 ## 5. Controls
 | Control | Behavior |

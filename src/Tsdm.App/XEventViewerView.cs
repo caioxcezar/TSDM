@@ -2,7 +2,10 @@ using System.Data.Common;
 using System.Security.Authentication;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
+using Avalonia.Input;
 using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Tsdm.Core;
 using Tsdm.Data;
@@ -39,6 +42,18 @@ internal sealed class XEventViewerView : DockPanel, IDisposable
         PauseButton = ToolbarButton("XEventViewerPause", "XEventViewerPauseName", Pause);
         StopButton = ToolbarButton("XEventViewerStop", "XEventViewerStopName", () => _ = StopSessionAsync());
         ClearButton = ToolbarButton("XEventViewerClear", "XEventViewerClearName", Clear);
+        AutoScroll = new CheckBox
+        {
+            Name = "XEventViewerAutoScroll",
+            IsChecked = true,
+            Content = language["XEventViewerAutoScroll"],
+            Margin = new Avalonia.Thickness(8, 0, 0, 0)
+        };
+        AutoScroll.IsCheckedChanged += (_, _) =>
+        {
+            if (AutoScroll.IsChecked == true)
+                ScrollToNewest();
+        };
         Status = new TextBlock
         {
             Name = "XEventViewerStatus",
@@ -51,7 +66,7 @@ internal sealed class XEventViewerView : DockPanel, IDisposable
             Orientation = Orientation.Horizontal,
             Spacing = 4,
             Margin = new Avalonia.Thickness(6, 4),
-            Children = { StartButton, PauseButton, StopButton, ClearButton, Status }
+            Children = { StartButton, PauseButton, StopButton, ClearButton, AutoScroll, Status }
         };
 
         var columns = definition.DefaultColumns.Select(column => new ResultColumn(column, "nvarchar", true)).ToArray();
@@ -60,9 +75,54 @@ internal sealed class XEventViewerView : DockPanel, IDisposable
         Grid.Name = "XEventViewerEvents";
         AutomationProperties.SetName(Grid.Surface, language["XEventViewerEventsName"]);
 
+        Grid.SelectionChanged += (_, _) => ShowDetails();
+
+        // P2-014 §4: the lower Details pane lists every field of the selected event as Field / Value rows.
+        Details = new ListBox
+        {
+            Name = "XEventViewerDetails",
+            SelectionMode = SelectionMode.Single,
+            ItemTemplate = new FuncDataTemplate<KeyValuePair<string, string>>((field, _) => DetailRow(field.Key, field.Value, FontWeight.Normal))
+        };
+        AutomationProperties.SetName(Details, language["XEventViewerDetailsName"]);
+        var detailsTitle = new TextBlock
+        {
+            Text = language["XEventViewerDetails"],
+            FontWeight = FontWeight.SemiBold,
+            Margin = new Avalonia.Thickness(6, 4)
+        };
+        var detailsHeader = DetailRow(language["XEventViewerDetailsField"], language["XEventViewerDetailsValue"], FontWeight.SemiBold);
+        detailsHeader.Margin = new Avalonia.Thickness(4, 0, 0, 0);
+        var details = new DockPanel();
+        DockPanel.SetDock(detailsTitle, Avalonia.Controls.Dock.Top);
+        DockPanel.SetDock(detailsHeader, Avalonia.Controls.Dock.Top);
+        details.Children.Add(detailsTitle);
+        details.Children.Add(detailsHeader);
+        details.Children.Add(Details);
+
+        var panes = new Grid { RowDefinitions = new RowDefinitions("3*,Auto,2*") };
+        panes.Children.Add(Grid);
+        var splitter = new GridSplitter { Height = 4, ResizeDirection = GridResizeDirection.Rows };
+        Avalonia.Controls.Grid.SetRow(splitter, 1);
+        panes.Children.Add(splitter);
+        Avalonia.Controls.Grid.SetRow(details, 2);
+        panes.Children.Add(details);
+
         DockPanel.SetDock(toolbar, Avalonia.Controls.Dock.Top);
         Children.Add(toolbar);
-        Children.Add(Grid);
+        Children.Add(panes);
+
+        // P2-014 §8: F6 switches between the grid and the Details pane.
+        KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.F6 || e.KeyModifiers != KeyModifiers.None)
+                return;
+            if (Details.IsKeyboardFocusWithin)
+                Grid.Surface.Focus();
+            else
+                Details.Focus();
+            e.Handled = true;
+        };
 
         _timer = new DispatcherTimer { Interval = XEventProfiler.PollInterval };
         _timer.Tick += (_, _) => _ = PollAsync();
@@ -78,6 +138,21 @@ internal sealed class XEventViewerView : DockPanel, IDisposable
     internal Button ClearButton { get; }
     internal TextBlock Status { get; }
     internal ResultGrid Grid { get; }
+    internal CheckBox AutoScroll { get; }
+    internal ListBox Details { get; }
+
+    /// <summary>The event behind the grid's current row, or null.</summary>
+    internal XEventRecord? SelectedEvent =>
+        Grid.Surface.CurrentCell is { } cell && cell.Row >= 0 && cell.Row < Buffer.Events.Count ? Buffer.Events[cell.Row] : null;
+
+    /// <summary>Every field of <paramref name="record"/> as the Details pane lists them: name, timestamp, then the
+    /// event's fields and actions in their order.</summary>
+    internal static IReadOnlyList<KeyValuePair<string, string>> DetailFields(XEventRecord record) =>
+    [
+        new(XEventProfiler.NameColumn, record.Name),
+        new(XEventProfiler.TimestampColumn, record.GetValue(XEventProfiler.TimestampColumn)),
+        .. record.Fields
+    ];
 
     /// <summary>True while the data feed is polling the session.</summary>
     internal bool IsFeeding => _timer.IsEnabled;
@@ -133,6 +208,7 @@ internal sealed class XEventViewerView : DockPanel, IDisposable
     {
         Buffer.Clear();
         Grid.Refresh();
+        ShowDetails();
         UpdateState();
     }
 
@@ -158,6 +234,9 @@ internal sealed class XEventViewerView : DockPanel, IDisposable
             {
                 Buffer.Append(result.Events);
                 Grid.Refresh();
+                if (AutoScroll.IsChecked == true)
+                    ScrollToNewest();
+                ShowDetails();
             }
         }
         catch (OperationCanceledException) when (_closing.IsCancellationRequested)
@@ -226,6 +305,33 @@ internal sealed class XEventViewerView : DockPanel, IDisposable
             if (!_disposed)
                 UpdateState();
         }
+    }
+
+    /// <summary>Auto Scroll: keeps the newest (bottom) row visible (P2-014 §5).</summary>
+    private void ScrollToNewest()
+    {
+        if (Buffer.Events.Count > 0)
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => Grid.Surface.FirstRow = Grid.Surface.MaxFirstRow,
+                Avalonia.Threading.DispatcherPriority.Background);
+    }
+
+    private void ShowDetails()
+    {
+        var fields = SelectedEvent is { } record ? DetailFields(record) : [];
+        if (Details.ItemsSource is IReadOnlyList<KeyValuePair<string, string>> shown && shown.SequenceEqual(fields))
+            return;
+        Details.ItemsSource = fields;
+    }
+
+    private static Grid DetailRow(string field, string value, FontWeight weight)
+    {
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("200,*") };
+        var name = new TextBlock { Text = field, FontWeight = weight, Margin = new Avalonia.Thickness(4, 1), TextTrimming = TextTrimming.CharacterEllipsis };
+        var text = new SelectableTextBlock { Text = value, FontWeight = weight, Margin = new Avalonia.Thickness(4, 1), TextWrapping = TextWrapping.Wrap };
+        Avalonia.Controls.Grid.SetColumn(text, 1);
+        row.Children.Add(name);
+        row.Children.Add(text);
+        return row;
     }
 
     private IReadOnlyList<string?> ReadRow(int row)

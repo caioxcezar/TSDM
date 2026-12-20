@@ -15862,4 +15862,24 @@ Last executed: {3}</value>
     <value>Outcome:</value>
     <comment>Filter dialog field †.</comment>
   </data>
+  <data name="XEventViewerAutoScroll" xml:space="preserve">
+    <value>Auto Scroll</value>
+    <comment>XEvent viewer toolbar check box (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerDetails" xml:space="preserve">
+    <value>Details</value>
+    <comment>XEvent viewer lower pane title (P2-014 §4).</comment>
+  </data>
+  <data name="XEventViewerDetailsName" xml:space="preserve">
+    <value>Event details</value>
+    <comment>Accessible name of the XEvent viewer Details list.</comment>
+  </data>
+  <data name="XEventViewerDetailsField" xml:space="preserve">
+    <value>Field</value>
+    <comment>XEvent viewer Details column (P2-014 §4).</comment>
+  </data>
+  <data name="XEventViewerDetailsValue" xml:space="preserve">
+    <value>Value</value>
+    <comment>XEvent viewer Details column (P2-014 §4).</comment>
+  </data>
 </root>
