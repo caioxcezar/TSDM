@@ -55,7 +55,7 @@ IDs are stable; never reuse one.
 
 | ID | Spec | Question | Best guess | Why still open |
 | --- | --- | --- | --- | --- |
-| OQ-029 | P2-001 | Plan viewer details: tooltip fields, node text, context menu beyond zoom and compare, operator icon set. | P2-001 §4–6. | No execution plan was displayed. |
+| OQ-029 | P2-001 | Plan viewer details: tooltip fields, node text, context menu beyond zoom and compare, operator icon set. | P2-001 §4–6. P-04 ships TSDM's original 32×32 SVG operator icon set (31 operator families + `generic` fallback). | No execution plan was displayed. |
 | OQ-030 | P2-002 | Activity Monitor columns per pane and graph window. | Tables in P2-002; refresh 10 s. | Activity Monitor was not opened. |
 | OQ-032 | P2-015 | Full list of Query Store views and their controls. | Seven views in P2-015. | The Query Store folder was not expanded (only the database Query Store properties page was captured). |
 | OQ-033 | P2-016 | Content of each standard report. | Report set and layout in P2-016. | The report **lists** are now captured; no report was run. P-44 ships best-guess content for Activity - Top Connections and Index Usage Statistics. |
