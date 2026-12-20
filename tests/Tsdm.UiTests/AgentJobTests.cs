@@ -13,7 +13,7 @@ using Xunit;
 
 namespace Tsdm.UiTests;
 
-public class AgentJobTests
+public partial class AgentJobTests
 {
     [AvaloniaFact]
     public async Task P2013_1_TreeShowsSqlServerAgentWithJobs()
@@ -275,11 +275,33 @@ public class AgentJobTests
                 : new(requested, requested, null, null, null));
         }
 
+        public Dictionary<string, AgentJobRecord> Records { get; } = new(StringComparer.Ordinal);
+
+        public Task<AgentJobRecord?> LoadAgentJobAsync(string jobName, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Records.GetValueOrDefault(jobName));
+
         public Task<IQuerySession> OpenQuerySessionAsync(CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+            Task.FromResult<IQuerySession>(new ScriptQuerySession());
 
         public Task<IQuerySession> OpenQuerySessionAsync(string database, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+            OpenQuerySessionAsync(cancellationToken);
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class ScriptQuerySession : IQuerySession
+    {
+        public string Server => "srv01";
+        public string Login => "sa";
+        public int Spid => 60;
+        public string Database => "msdb";
+        public ConnectionProfile? Profile => new("srv01", "sa");
+
+        public Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IQuerySession>(new ScriptQuerySession());
+
+        public Task<BatchResult> ExecuteAsync(string sql, Action<BatchEvent> receive, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new BatchResult(BatchOutcome.Succeeded, true));
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

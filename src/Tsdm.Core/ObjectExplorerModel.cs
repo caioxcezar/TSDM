@@ -187,6 +187,12 @@ public interface IObjectExplorerConnection : IAsyncDisposable
         string jobName,
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Agent jobs are not supported by this connection.");
+
+    /// <summary>Reads a job with its steps and schedules for Script Job as (P2-013 #10), or null when it is gone.</summary>
+    Task<AgentJobRecord?> LoadAgentJobAsync(
+        string jobName,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Agent jobs are not supported by this connection.");
 }
 
 public enum ObjectExplorerFolderKind

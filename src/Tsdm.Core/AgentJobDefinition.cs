@@ -1,0 +1,594 @@
+using System.Globalization;
+using System.Text;
+
+namespace Tsdm.Core;
+
+/// <summary>What a job step does when it succeeds or fails (<c>on_success_action</c>, <c>on_fail_action</c>; P2-013 §4).</summary>
+public enum AgentJobStepAction
+{
+    QuitWithSuccess = 1,
+    QuitWithFailure = 2,
+    GoToNextStep = 3,
+    GoToStep = 4
+}
+
+/// <summary>Job step output options (<c>sysjobsteps.flags</c>; P2-013 §4 Advanced).</summary>
+[Flags]
+public enum AgentJobStepFlags
+{
+    None = 0,
+    AppendOutputFile = 2,
+    IncludeStepOutputInHistory = 4,
+    LogToTable = 8,
+    AppendToTableLog = 16
+}
+
+/// <summary>A job step as stored in <c>msdb.dbo.sysjobsteps</c>.</summary>
+public sealed record AgentJobStepRecord(
+    int Id,
+    string Name,
+    string Subsystem,
+    string Command,
+    string DatabaseName,
+    string DatabaseUserName,
+    string ProxyName,
+    AgentJobStepAction OnSuccessAction,
+    int OnSuccessStepId,
+    AgentJobStepAction OnFailAction,
+    int OnFailStepId,
+    int RetryAttempts,
+    int RetryInterval,
+    string OutputFileName,
+    AgentJobStepFlags Flags,
+    int CmdExecSuccessCode = 0);
+
+/// <summary>A schedule attached to a job (<c>msdb.dbo.sysschedules</c>). Scripted by Script Job as; edited
+/// by the Schedules page.</summary>
+public sealed record AgentJobScheduleRecord(
+    int Id,
+    string Name,
+    bool Enabled,
+    int FreqType,
+    int FreqInterval,
+    int FreqSubdayType,
+    int FreqSubdayInterval,
+    int FreqRelativeInterval,
+    int FreqRecurrenceFactor,
+    int ActiveStartDate,
+    int ActiveEndDate,
+    int ActiveStartTime,
+    int ActiveEndTime);
+
+/// <summary>A job as read from msdb for Job Properties and Script Job as (P2-013 §4, §9).</summary>
+public sealed record AgentJobRecord(
+    Guid JobId,
+    string Name,
+    bool Enabled,
+    string Description,
+    string Category,
+    string Owner,
+    int StartStepId,
+    int NotifyLevelEventLog,
+    int NotifyLevelEmail,
+    int NotifyLevelPage,
+    int DeleteLevel,
+    string EmailOperator,
+    string PageOperator,
+    DateTime? Created,
+    DateTime? Modified,
+    DateTime? LastExecuted,
+    IReadOnlyList<AgentJobStepRecord> Steps,
+    IReadOnlyList<AgentJobScheduleRecord> Schedules);
+
+/// <summary>Lists the New Job dialog offers: the login that becomes the default owner, job categories,
+/// databases and the proxies that may run CmdExec steps.</summary>
+public sealed record AgentJobDefaults(
+    string Owner,
+    IReadOnlyList<string> Categories,
+    IReadOnlyList<string> Databases,
+    IReadOnlyList<string> CmdExecProxies);
+
+/// <summary>Job step subsystems. New steps offer T-SQL and CmdExec; other existing types stay read-only
+/// (P2-013 §10).</summary>
+public static class AgentJobSubsystems
+{
+    public const string TSql = "TSQL";
+    public const string CmdExec = "CmdExec";
+
+    public static IReadOnlyList<string> Creatable { get; } = [TSql, CmdExec];
+
+    public static bool IsCreatable(string subsystem) =>
+        Creatable.Contains(subsystem, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The App resource with the type's display name, e.g. <c>Transact-SQL script (T-SQL)</c>.</summary>
+    public static string LabelKey(string subsystem) => subsystem.ToUpperInvariant() switch
+    {
+        "TSQL" => "AgentStepTypeTSql",
+        "CMDEXEC" => "AgentStepTypeCmdExec",
+        "POWERSHELL" => "AgentStepTypePowerShell",
+        "SSIS" => "AgentStepTypeSsis",
+        _ => "AgentStepTypeOther"
+    };
+}
+
+/// <summary>One editable job step. Go-to targets are references to other steps, so ids follow the list order.</summary>
+public sealed class AgentJobStepDefinition
+{
+    public string Name { get; set; } = "";
+    public string Subsystem { get; set; } = AgentJobSubsystems.TSql;
+    public string Command { get; set; } = "";
+    public string DatabaseName { get; set; } = "master";
+    public string DatabaseUserName { get; set; } = "";
+    public string ProxyName { get; set; } = "";
+    public AgentJobStepAction OnSuccessAction { get; set; } = AgentJobStepAction.GoToNextStep;
+    public AgentJobStepDefinition? OnSuccessStep { get; set; }
+    public AgentJobStepAction OnFailAction { get; set; } = AgentJobStepAction.QuitWithFailure;
+    public AgentJobStepDefinition? OnFailStep { get; set; }
+    public int RetryAttempts { get; set; }
+    public int RetryInterval { get; set; }
+    public string OutputFileName { get; set; } = "";
+    public AgentJobStepFlags Flags { get; set; }
+    public int CmdExecSuccessCode { get; set; }
+
+    public bool IsTSql => string.Equals(Subsystem, AgentJobSubsystems.TSql, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A step loaded from a type TSDM cannot create (PowerShell, SSIS, ...) is shown read-only (P2-013 §10).</summary>
+    public bool IsReadOnly => !AgentJobSubsystems.IsCreatable(Subsystem);
+
+    /// <summary>A copy for the step dialog; go-to targets keep pointing at the job's steps.</summary>
+    public AgentJobStepDefinition Clone() => (AgentJobStepDefinition)MemberwiseClone();
+
+    public void CopyFrom(AgentJobStepDefinition other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        Name = other.Name;
+        Subsystem = other.Subsystem;
+        Command = other.Command;
+        DatabaseName = other.DatabaseName;
+        DatabaseUserName = other.DatabaseUserName;
+        ProxyName = other.ProxyName;
+        OnSuccessAction = other.OnSuccessAction;
+        OnSuccessStep = other.OnSuccessStep;
+        OnFailAction = other.OnFailAction;
+        OnFailStep = other.OnFailStep;
+        RetryAttempts = other.RetryAttempts;
+        RetryInterval = other.RetryInterval;
+        OutputFileName = other.OutputFileName;
+        Flags = other.Flags;
+        CmdExecSuccessCode = other.CmdExecSuccessCode;
+    }
+}
+
+/// <summary>Job Properties state: General fields and the ordered step list (P2-013 §4, §7.3). Builds the
+/// script OK runs: <c>sp_add_job</c>… for a new job, only the changes for an existing one.</summary>
+public sealed class AgentJobModel
+{
+    public const string DefaultCategory = "[Uncategorized (Local)]";
+    public const int MaximumNameLength = 128;
+
+    private readonly Dictionary<AgentJobStepDefinition, (int Id, AgentJobStepDefinition Snapshot)> _original = [];
+    private AgentJobRecord? _record;
+
+    public bool IsNew => _record is null;
+    public Guid? JobId => _record?.JobId;
+    public string OriginalName => _record?.Name ?? "";
+    public AgentJobRecord? Record => _record;
+
+    public string Name { get; set; } = "";
+    public string Owner { get; set; } = "";
+    public string Category { get; set; } = DefaultCategory;
+    public string Description { get; set; } = "";
+    public bool Enabled { get; set; } = true;
+    public List<AgentJobStepDefinition> Steps { get; } = [];
+    public AgentJobStepDefinition? StartStep { get; set; }
+    public IReadOnlyList<AgentJobScheduleRecord> Schedules { get; private set; } = [];
+    public IReadOnlyList<string> Categories { get; private set; } = [DefaultCategory];
+    public IReadOnlyList<string> Databases { get; private set; } = ["master"];
+    public IReadOnlyList<string> CmdExecProxies { get; private set; } = [];
+
+    /// <summary>Fills the model for New Job (<paramref name="record"/> null) or Job Properties.</summary>
+    public void Load(AgentJobDefaults defaults, AgentJobRecord? record)
+    {
+        ArgumentNullException.ThrowIfNull(defaults);
+        _record = record;
+        Categories = defaults.Categories.Count > 0 ? defaults.Categories : [DefaultCategory];
+        Databases = defaults.Databases.Count > 0 ? defaults.Databases : ["master"];
+        CmdExecProxies = defaults.CmdExecProxies;
+        Steps.Clear();
+        _original.Clear();
+        if (record is null)
+        {
+            Name = "";
+            Owner = defaults.Owner;
+            Category = DefaultCategory;
+            Description = "";
+            Enabled = true;
+            StartStep = null;
+            Schedules = [];
+            return;
+        }
+
+        Name = record.Name;
+        Owner = record.Owner;
+        Category = string.IsNullOrEmpty(record.Category) ? DefaultCategory : record.Category;
+        Description = record.Description;
+        Enabled = record.Enabled;
+        Schedules = record.Schedules;
+        var ordered = record.Steps.OrderBy(step => step.Id).ToList();
+        var byId = new Dictionary<int, AgentJobStepDefinition>();
+        foreach (var step in ordered)
+        {
+            var definition = new AgentJobStepDefinition
+            {
+                Name = step.Name,
+                Subsystem = step.Subsystem,
+                Command = step.Command,
+                DatabaseName = step.DatabaseName,
+                DatabaseUserName = step.DatabaseUserName,
+                ProxyName = step.ProxyName,
+                OnSuccessAction = step.OnSuccessAction,
+                OnFailAction = step.OnFailAction,
+                RetryAttempts = step.RetryAttempts,
+                RetryInterval = step.RetryInterval,
+                OutputFileName = step.OutputFileName,
+                Flags = step.Flags,
+                CmdExecSuccessCode = step.CmdExecSuccessCode
+            };
+            byId[step.Id] = definition;
+            Steps.Add(definition);
+        }
+        foreach (var step in ordered)
+        {
+            var definition = byId[step.Id];
+            definition.OnSuccessStep = Target(step.OnSuccessAction, step.OnSuccessStepId);
+            definition.OnFailStep = Target(step.OnFailAction, step.OnFailStepId);
+            if (definition.OnSuccessAction == AgentJobStepAction.GoToStep && definition.OnSuccessStep is null)
+                definition.OnSuccessAction = AgentJobStepAction.GoToNextStep;
+            if (definition.OnFailAction == AgentJobStepAction.GoToStep && definition.OnFailStep is null)
+                definition.OnFailAction = AgentJobStepAction.QuitWithFailure;
+        }
+        StartStep = byId.GetValueOrDefault(record.StartStepId) ?? Steps.FirstOrDefault();
+        for (var index = 0; index < Steps.Count; index++)
+            _original[Steps[index]] = (ordered[index].Id, Steps[index].Clone());
+
+        AgentJobStepDefinition? Target(AgentJobStepAction action, int id) =>
+            action == AgentJobStepAction.GoToStep ? byId.GetValueOrDefault(id) : null;
+    }
+
+    /// <summary>The step's id: its 1-based position.</summary>
+    public int StepId(AgentJobStepDefinition step) => Steps.IndexOf(step) + 1;
+
+    /// <summary>New... adds below the selected step, or at the end without a selection (P2-013 §7.3).</summary>
+    public void AddStep(AgentJobStepDefinition step, int? selectedIndex)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        Steps.Insert(selectedIndex is { } index && index >= 0 && index < Steps.Count ? index + 1 : Steps.Count, step);
+        StartStep ??= Steps[0];
+    }
+
+    /// <summary>Insert... adds above the selected step, or first without a selection (P2-013 §7.3).</summary>
+    public void InsertStep(AgentJobStepDefinition step, int? selectedIndex)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        Steps.Insert(selectedIndex is { } index && index >= 0 && index < Steps.Count ? index : 0, step);
+        StartStep ??= Steps[0];
+    }
+
+    /// <summary>Removes a step. Steps that went to it fall back to the default actions; the start step moves
+    /// to the first step †.</summary>
+    public void DeleteStep(int index)
+    {
+        var removed = Steps[index];
+        Steps.RemoveAt(index);
+        foreach (var step in Steps)
+        {
+            if (step.OnSuccessStep == removed)
+            {
+                step.OnSuccessStep = null;
+                step.OnSuccessAction = AgentJobStepAction.GoToNextStep;
+            }
+            if (step.OnFailStep == removed)
+            {
+                step.OnFailStep = null;
+                step.OnFailAction = AgentJobStepAction.QuitWithFailure;
+            }
+        }
+        if (StartStep == removed)
+            StartStep = Steps.FirstOrDefault();
+    }
+
+    /// <summary>Move step ↑/↓; returns the new index.</summary>
+    public int MoveStep(int index, int offset)
+    {
+        var target = Math.Clamp(index + offset, 0, Steps.Count - 1);
+        if (target == index)
+            return index;
+        var step = Steps[index];
+        Steps.RemoveAt(index);
+        Steps.Insert(target, step);
+        return target;
+    }
+
+    /// <summary>True when <paramref name="name"/> is free among the other steps (case-insensitive, as msdb compares).</summary>
+    public bool IsStepNameAvailable(string name, AgentJobStepDefinition? except) =>
+        !Steps.Any(step => step != except && string.Equals(step.Name.Trim(), name.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Null when OK may run; otherwise the App resource key of the problem.</summary>
+    public string? Validate()
+    {
+        if (string.IsNullOrWhiteSpace(Name))
+            return "AgentJobNameRequired";
+        if (Name.Trim().Length > MaximumNameLength)
+            return "AgentJobNameTooLong";
+        if (string.IsNullOrWhiteSpace(Owner))
+            return "AgentJobOwnerRequired";
+        return null;
+    }
+
+    /// <summary>True when OK has something to do.</summary>
+    public bool HasChanges => IsNew || !string.IsNullOrEmpty(BuildAlterBody());
+
+    /// <summary>The script OK runs (and Script shows) for the current state.</summary>
+    public string BuildScript() => IsNew ? BuildCreateScript() : Wrap(BuildAlterBody());
+
+    /// <summary>The CREATE script for the current state: <c>sp_add_job</c>, its steps, the start step, the
+    /// schedules (<c>sp_add_schedule</c> + <c>sp_attach_schedule</c>) and <c>sp_add_jobserver</c> (P2-013 #10).</summary>
+    public string BuildCreateScript()
+    {
+        var record = _record;
+        var body = new StringBuilder();
+        body.AppendLine("DECLARE @jobId uniqueidentifier;");
+        Exec(body, "sp_add_job",
+            ("job_name", Text(Name.Trim())),
+            ("enabled", Bit(Enabled)),
+            ("notify_level_eventlog", Number(record?.NotifyLevelEventLog ?? 2)),
+            ("notify_level_email", Number(record?.NotifyLevelEmail ?? 0)),
+            ("notify_level_page", Number(record?.NotifyLevelPage ?? 0)),
+            ("delete_level", Number(record?.DeleteLevel ?? 0)),
+            ("description", Text(Description)),
+            ("category_name", Text(Category)),
+            ("owner_login_name", Text(Owner.Trim())),
+            ("notify_email_operator_name", string.IsNullOrEmpty(record?.EmailOperator) ? null : Text(record.EmailOperator)),
+            ("notify_page_operator_name", string.IsNullOrEmpty(record?.PageOperator) ? null : Text(record.PageOperator)),
+            ("job_id", "@jobId OUTPUT"));
+        foreach (var step in Steps)
+            AddStepStatement(body, step, StepId(step), withTargets: true);
+        if (StartStep is { } start && StepId(start) != 1)
+            Exec(body, "sp_update_job", ("job_id", "@jobId"), ("start_step_id", Number(StepId(start))));
+        if (Schedules.Count > 0)
+            body.AppendLine("DECLARE @scheduleId int;");
+        foreach (var schedule in Schedules)
+        {
+            Exec(body, "sp_add_schedule",
+                ("schedule_name", Text(schedule.Name)),
+                ("enabled", Bit(schedule.Enabled)),
+                ("freq_type", Number(schedule.FreqType)),
+                ("freq_interval", Number(schedule.FreqInterval)),
+                ("freq_subday_type", Number(schedule.FreqSubdayType)),
+                ("freq_subday_interval", Number(schedule.FreqSubdayInterval)),
+                ("freq_relative_interval", Number(schedule.FreqRelativeInterval)),
+                ("freq_recurrence_factor", Number(schedule.FreqRecurrenceFactor)),
+                ("active_start_date", Number(schedule.ActiveStartDate)),
+                ("active_end_date", Number(schedule.ActiveEndDate)),
+                ("active_start_time", Number(schedule.ActiveStartTime)),
+                ("active_end_time", Number(schedule.ActiveEndTime)),
+                ("schedule_id", "@scheduleId OUTPUT"));
+            Exec(body, "sp_attach_schedule", ("job_id", "@jobId"), ("schedule_id", "@scheduleId"));
+        }
+        Exec(body, "sp_add_jobserver", ("job_id", "@jobId"), ("server_name", "N'(local)'"));
+        return Wrap(body.ToString());
+    }
+
+    /// <summary>Script Job as ▸ DROP To.</summary>
+    public static string BuildDropScript(string jobName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(jobName);
+        var body = new StringBuilder();
+        Exec(body, "sp_delete_job", ("job_name", Text(jobName)), ("delete_unused_schedule", "1"));
+        return body.ToString();
+    }
+
+    /// <summary>Only the changes against the loaded job, or empty when nothing changed. Steps are diffed so
+    /// unchanged steps keep their output logs: removed (and moved) steps are deleted from the highest id
+    /// down, kept steps are updated, new steps are inserted at their final ids, and go-to targets and the
+    /// start step are set last, once every id is final.</summary>
+    private string BuildAlterBody()
+    {
+        var record = _record!;
+        var body = new StringBuilder();
+        var job = $"N'{record.JobId:D}'";
+
+        var general = new List<(string, string?)>();
+        if (!string.Equals(Name.Trim(), record.Name, StringComparison.Ordinal))
+            general.Add(("new_name", Text(Name.Trim())));
+        if (Enabled != record.Enabled)
+            general.Add(("enabled", Bit(Enabled)));
+        if (!string.Equals(Description, record.Description, StringComparison.Ordinal))
+            general.Add(("description", Text(Description)));
+        if (!string.Equals(Category, string.IsNullOrEmpty(record.Category) ? DefaultCategory : record.Category, StringComparison.Ordinal))
+            general.Add(("category_name", Text(Category)));
+        if (!string.Equals(Owner.Trim(), record.Owner, StringComparison.Ordinal))
+            general.Add(("owner_login_name", Text(Owner.Trim())));
+        if (general.Count > 0)
+            Exec(body, "sp_update_job", [("job_id", job), .. general]);
+
+        // Kept steps whose relative order did not change stay in place; the rest are removed and added again.
+        var survivors = StableSurvivors();
+        var removedIds = _original.Where(pair => !survivors.Contains(pair.Key)).Select(pair => pair.Value.Id)
+            .OrderDescending().ToList();
+        foreach (var id in removedIds)
+            Exec(body, "sp_delete_jobstep", ("job_id", job), ("step_id", Number(id)));
+
+        var structureChanged = removedIds.Count > 0 || Steps.Any(step => !survivors.Contains(step));
+        var compacted = 0;
+        foreach (var step in Steps.Where(survivors.Contains))
+        {
+            compacted++;
+            var changes = ChangedFields(_original[step].Snapshot, step);
+            if (changes.Count > 0)
+                Exec(body, "sp_update_jobstep", [("job_id", job), ("step_id", Number(compacted)), .. changes]);
+        }
+        foreach (var step in Steps.Where(step => !survivors.Contains(step)))
+            AddStepStatement(body, step, StepId(step), withTargets: false, jobReference: job);
+        foreach (var step in Steps)
+        {
+            var original = survivors.Contains(step) ? _original[step].Snapshot : null;
+            var targets = new List<(string, string?)>();
+            if (NeedsTarget(step.OnSuccessAction, step.OnSuccessStep, original?.OnSuccessAction, original?.OnSuccessStep, original is null))
+            {
+                targets.Add(("on_success_action", Number((int)step.OnSuccessAction)));
+                targets.Add(("on_success_step_id", Number(TargetId(step.OnSuccessAction, step.OnSuccessStep))));
+            }
+            if (NeedsTarget(step.OnFailAction, step.OnFailStep, original?.OnFailAction, original?.OnFailStep, original is null))
+            {
+                targets.Add(("on_fail_action", Number((int)step.OnFailAction)));
+                targets.Add(("on_fail_step_id", Number(TargetId(step.OnFailAction, step.OnFailStep))));
+            }
+            if (targets.Count > 0)
+                Exec(body, "sp_update_jobstep", [("job_id", job), ("step_id", Number(StepId(step))), .. targets]);
+        }
+
+        var startId = StartStep is { } start ? StepId(start) : 1;
+        if (Steps.Count > 0 && (structureChanged || startId != record.StartStepId))
+            Exec(body, "sp_update_job", ("job_id", job), ("start_step_id", Number(startId)));
+        return body.ToString();
+
+        bool NeedsTarget(AgentJobStepAction action, AgentJobStepDefinition? target, AgentJobStepAction? oldAction,
+            AgentJobStepDefinition? oldTarget, bool added)
+        {
+            if (added)
+                return action == AgentJobStepAction.GoToStep;
+            if (action != oldAction)
+                return true;
+            // A go-to target is re-set when it changed, or when ids moved under it.
+            return action == AgentJobStepAction.GoToStep && (target != oldTarget || structureChanged);
+        }
+    }
+
+    /// <summary>The original steps still in the list whose relative order is unchanged: the longest run of
+    /// kept steps whose original ids increase along the final order.</summary>
+    private HashSet<AgentJobStepDefinition> StableSurvivors()
+    {
+        var kept = Steps.Where(_original.ContainsKey).ToList();
+        var ids = kept.Select(step => _original[step].Id).ToList();
+        var length = new int[ids.Count];
+        var previous = new int[ids.Count];
+        var best = -1;
+        for (var i = 0; i < ids.Count; i++)
+        {
+            length[i] = 1;
+            previous[i] = -1;
+            for (var j = 0; j < i; j++)
+            {
+                if (ids[j] < ids[i] && length[j] + 1 > length[i])
+                {
+                    length[i] = length[j] + 1;
+                    previous[i] = j;
+                }
+            }
+            if (best < 0 || length[i] > length[best])
+                best = i;
+        }
+        var result = new HashSet<AgentJobStepDefinition>();
+        for (var i = best; i >= 0; i = previous[i])
+            result.Add(kept[i]);
+        return result;
+    }
+
+    private static List<(string, string?)> ChangedFields(AgentJobStepDefinition before, AgentJobStepDefinition after)
+    {
+        var changes = new List<(string, string?)>();
+        Compare("step_name", before.Name, after.Name.Trim());
+        Compare("subsystem", before.Subsystem, after.Subsystem);
+        Compare("command", before.Command, after.Command);
+        Compare("database_name", before.DatabaseName, after.DatabaseName);
+        Compare("database_user_name", before.DatabaseUserName, after.DatabaseUserName);
+        if (!string.Equals(before.ProxyName, after.ProxyName, StringComparison.Ordinal))
+            changes.Add(("proxy_name", string.IsNullOrEmpty(after.ProxyName) ? "N''" : Text(after.ProxyName)));
+        Compare("output_file_name", before.OutputFileName, after.OutputFileName);
+        if (before.RetryAttempts != after.RetryAttempts)
+            changes.Add(("retry_attempts", Number(after.RetryAttempts)));
+        if (before.RetryInterval != after.RetryInterval)
+            changes.Add(("retry_interval", Number(after.RetryInterval)));
+        if (before.Flags != after.Flags)
+            changes.Add(("flags", Number((int)after.Flags)));
+        if (before.CmdExecSuccessCode != after.CmdExecSuccessCode)
+            changes.Add(("cmdexec_success_code", Number(after.CmdExecSuccessCode)));
+        return changes;
+
+        void Compare(string parameter, string old, string value)
+        {
+            if (!string.Equals(old, value, StringComparison.Ordinal))
+                changes.Add((parameter, Text(value)));
+        }
+    }
+
+    private void AddStepStatement(StringBuilder body, AgentJobStepDefinition step, int id, bool withTargets,
+        string jobReference = "@jobId")
+    {
+        var success = withTargets || step.OnSuccessAction != AgentJobStepAction.GoToStep
+            ? step.OnSuccessAction : AgentJobStepAction.GoToNextStep;
+        var fail = withTargets || step.OnFailAction != AgentJobStepAction.GoToStep
+            ? step.OnFailAction : AgentJobStepAction.QuitWithFailure;
+        var tsql = step.IsTSql;
+        Exec(body, "sp_add_jobstep",
+            ("job_id", jobReference),
+            ("step_name", Text(step.Name.Trim())),
+            ("step_id", Number(id)),
+            ("subsystem", Text(step.Subsystem)),
+            ("command", Text(step.Command)),
+            ("database_name", tsql && !string.IsNullOrEmpty(step.DatabaseName) ? Text(step.DatabaseName) : null),
+            ("database_user_name", tsql && !string.IsNullOrEmpty(step.DatabaseUserName) ? Text(step.DatabaseUserName) : null),
+            ("proxy_name", !tsql && !string.IsNullOrEmpty(step.ProxyName) ? Text(step.ProxyName) : null),
+            ("cmdexec_success_code", !tsql ? Number(step.CmdExecSuccessCode) : null),
+            ("on_success_action", Number((int)success)),
+            ("on_success_step_id", Number(success == AgentJobStepAction.GoToStep ? TargetId(success, step.OnSuccessStep) : 0)),
+            ("on_fail_action", Number((int)fail)),
+            ("on_fail_step_id", Number(fail == AgentJobStepAction.GoToStep ? TargetId(fail, step.OnFailStep) : 0)),
+            ("retry_attempts", Number(step.RetryAttempts)),
+            ("retry_interval", Number(step.RetryInterval)),
+            ("output_file_name", string.IsNullOrEmpty(step.OutputFileName) ? null : Text(step.OutputFileName)),
+            ("flags", Number((int)step.Flags)));
+    }
+
+    private int TargetId(AgentJobStepAction action, AgentJobStepDefinition? target) =>
+        action == AgentJobStepAction.GoToStep && target is not null && Steps.Contains(target) ? StepId(target) : 0;
+
+    private static void Exec(StringBuilder body, string procedure, params (string Name, string? Value)[] parameters)
+    {
+        var present = parameters.Where(parameter => parameter.Value is not null).ToList();
+        body.Append("EXEC msdb.dbo.").Append(procedure);
+        for (var index = 0; index < present.Count; index++)
+        {
+            body.Append(index == 0 ? " " : ",\n    ");
+            body.Append('@').Append(present[index].Name).Append(" = ").Append(present[index].Value);
+        }
+        body.AppendLine(";");
+    }
+
+    /// <summary>All changes in one transaction: an error in any Agent procedure rolls back the rest.</summary>
+    private static string Wrap(string body) => string.IsNullOrEmpty(body) ? "" :
+        "SET XACT_ABORT ON;\nBEGIN TRY\nBEGIN TRANSACTION;\n" + body + "COMMIT TRANSACTION;\nEND TRY\nBEGIN CATCH\n" +
+        "IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;\nTHROW;\nEND CATCH;\n";
+
+    private static string Text(string value) => $"N'{value.Replace("'", "''", StringComparison.Ordinal)}'";
+
+    private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private static string Bit(bool value) => value ? "1" : "0";
+}
+
+/// <summary>The Job Properties dialog's dedicated connection (P2-013 §4, §9).</summary>
+public interface IAgentJobSession : IAsyncDisposable
+{
+    Task<AgentJobDefaults> LoadDefaultsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Reads a job with its steps and schedules, or null when it no longer exists.</summary>
+    Task<AgentJobRecord?> LoadJobAsync(string jobName, CancellationToken cancellationToken = default);
+
+    /// <summary>Runs the script OK built.</summary>
+    Task ExecuteAsync(string script, CancellationToken cancellationToken = default);
+
+    /// <summary>Parse in the step dialog: null when the T-SQL command parses, otherwise the error text.</summary>
+    Task<string?> ParseAsync(string command, CancellationToken cancellationToken = default);
+}
