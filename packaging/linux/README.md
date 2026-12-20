@@ -54,9 +54,13 @@ check off in Tools ▸ Options ▸ Environment ▸ General.
 
 ## Desktop integration
 
-The AppImage includes the desktop entry, icon and MIME package under `usr/share/`
-(`org.tsdm.TSDM.desktop`, `org.tsdm.TSDM.svg`, `org.tsdm.TSDM.xml`). An AppImage
-integrator can register them from there. To register TSDM yourself as a handler for
+The AppImage includes the desktop entry, icon, MIME package and AppStream metainfo under
+`usr/share/` (`org.tsdm.TSDM.desktop`, `org.tsdm.TSDM.svg`, `org.tsdm.TSDM.xml`,
+`org.tsdm.TSDM.appdata.xml`). An AppImage integrator can register them from there.
+When `appstreamcli` is installed, appimagetool validates the metainfo and stops the build
+on errors. Run `appstreamcli validate --no-net packaging/linux/org.tsdm.TSDM.appdata.xml`
+after editing it. The Linux CI image also installs `gpg`, so the packaging check prints no
+appimagetool warnings and fails if one appears. To register TSDM yourself as a handler for
 `.sql` (`application/sql`) and `.sqlplan` (`application/x-sqlplan`) files and add it
 to the application menu, run this from a repository checkout:
 
