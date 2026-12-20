@@ -68,6 +68,109 @@ internal static partial class ImportExportDataWizard
             destination.OpenCatalog(openCatalog), source.Key, destination.Key));
         var configureFlatFileDest = new ConfigureFlatFileDestinationPage(language, () => new FlatFileDestRequest(
             transfer.Transfer, query.Query, destination.FilePath, source.OpenCatalog(openCatalog), source.Key));
+        var reviewPage = new ReviewDataTypeMappingPage(language);
+        var saveAndRun = new SaveAndRunPackagePage(language);
+
+        IReadOnlyList<(ImportExportSource? SqlSource, ImportExportColumnMappings Mappings)> resolvedItems = [];
+        FlatFileDestinationSettings? resolvedFlatFileSettings = null;
+        ImportExportRunResult? lastResult = null;
+
+        bool IsReviewIncluded() =>
+            reviewPage.Review.NeedsReview ||
+            (destination.Provider == ImportExportProvider.SqlServer && tables.HasEditedWarningMappings);
+
+        async Task<bool> PrepareFromTablesAsync()
+        {
+            var resolved = await tables.ResolveSelectedMappingsAsync();
+            if (resolved is null)
+                return false;
+            resolvedItems = resolved;
+            resolvedFlatFileSettings = null;
+            var assessed = ImportExportTypeMappingReview.Assess(resolved.Select(x => x.Mappings).ToArray());
+            reviewPage.Load(assessed);
+            wizard!.RefreshPages();
+            return true;
+        }
+
+        async Task<bool> PrepareFromFlatFileAsync()
+        {
+            var resolved = await configureFlatFileDest.ResolveSettingsAsync();
+            if (resolved is null)
+                return false;
+            var (sqlSource, mappings, destSettings) = resolved.Value;
+            resolvedItems = [(sqlSource, mappings)];
+            resolvedFlatFileSettings = destSettings;
+            var assessed = ImportExportTypeMappingReview.Assess([mappings]);
+            reviewPage.Load(assessed);
+            wizard!.RefreshPages();
+            return true;
+        }
+
+        string BuildSummary()
+        {
+            var sb = new System.Text.StringBuilder();
+            var culture = CultureInfo.CurrentCulture;
+            sb.AppendLine(culture, $"Source: {source.SummaryDescription}");
+            sb.AppendLine(culture, $"Destination: {destination.SummaryDescription}");
+            if (destination.Provider == ImportExportProvider.FlatFile && resolvedFlatFileSettings is { } ff)
+            {
+                sb.AppendLine(culture, $"Row delimiter: {language[FlatFileDelimiters.LabelKey(ff.RowDelimiter)]}");
+                sb.AppendLine(culture, $"Column delimiter: {language[FlatFileDelimiters.LabelKey(ff.ColumnDelimiter)]}");
+            }
+            sb.AppendLine();
+            sb.AppendLine("Data:");
+            foreach (var (_, mappings) in resolvedItems)
+            {
+                var action = mappings.IsFlatFileDestination
+                    ? "Export to flat file"
+                    : mappings.Action switch
+                    {
+                        ImportExportTableAction.Create => "Create destination table",
+                        ImportExportTableAction.DeleteRows => "Delete rows then load",
+                        _ => "Append rows"
+                    };
+                sb.AppendLine(culture, $"  {mappings.Source} -> {mappings.DestinationDisplayName} ({mappings.Copied.Count} columns, {action})");
+            }
+            var review = reviewPage.Review;
+            sb.AppendLine();
+            sb.AppendLine(culture, $"On Error (global): {review.GlobalOnError}");
+            sb.AppendLine(culture, $"On Truncation (global): {review.GlobalOnTruncation}");
+            sb.AppendLine(culture, $"Execution: {language["ImportExportRunImmediately"]}");
+            return sb.ToString();
+        }
+
+        var completePage = new CompleteWizardPage(language, BuildSummary);
+        var performingOperation = new PerformingOperationView(language, pickers, () => wizard?.RequestStopExecution());
+
+        async Task ExecuteAsync(IProgress<WizardProgress> _, CancellationToken token)
+        {
+            performingOperation.BeginRun();
+            var review = reviewPage.Review;
+            var transferItems = new ImportExportTransferItem[resolvedItems.Count];
+            for (var i = 0; i < resolvedItems.Count; i++)
+            {
+                var (sqlSource, mappings) = resolvedItems[i];
+                var conv = i < review.Tables.Count
+                    ? review.Tables[i]
+                    : ImportExportTypeMappingReview.Assess([mappings]).Tables[0];
+                transferItems[i] = new ImportExportTransferItem(sqlSource, mappings, conv);
+            }
+
+            var plan = new ImportExportRunPlan(
+                SourceProvider: source.Provider,
+                DestinationProvider: destination.Provider,
+                SourceCatalog: source.Provider == ImportExportProvider.SqlServer ? source.OpenCatalog(openCatalog) : null,
+                DestinationCatalog: destination.Provider == ImportExportProvider.SqlServer ? destination.OpenCatalog(openCatalog) : null,
+                FlatFileSource: source.FlatFileSourceOptions,
+                FlatFileDestination: destination.FlatFileDestinationOptions,
+                FlatFileDestinationSettings: resolvedFlatFileSettings,
+                Items: transferItems,
+                GlobalOnError: review.GlobalOnError,
+                GlobalOnTruncation: review.GlobalOnTruncation);
+
+            var stepProgress = new Progress<ImportExportStepProgress>(performingOperation.Update);
+            lastResult = await Task.Run(() => ImportExportRunner.RunAsync(plan, stepProgress, token), CancellationToken.None);
+        }
 
         wizard = new WizardWindow(language["ImportExportTitle"],
         [
@@ -87,15 +190,35 @@ internal static partial class ImportExportDataWizard
                 BeforeNext: query.ParseBeforeNextAsync),
             new(language["ImportExportSelectTables"], tables, () => tables.IsValid,
                 Instruction: language["ImportExportTablesInstruction"], HelpUri: TablesHelp,
-                IsIncluded: () => destination.Provider == ImportExportProvider.SqlServer),
+                IsIncluded: () => destination.Provider == ImportExportProvider.SqlServer,
+                BeforeNext: PrepareFromTablesAsync),
             new(language["ImportExportConfigureFlatFileDest"], configureFlatFileDest, () => configureFlatFileDest.IsValid,
                 Instruction: language["ImportExportConfigureFlatFileDestInstruction"], HelpUri: ConfigureFlatFileDestHelp,
-                IsIncluded: () => destination.Provider == ImportExportProvider.FlatFile)
-        ], initialStep: skipWelcome.IsChecked == true ? 1 : 0);
+                IsIncluded: () => destination.Provider == ImportExportProvider.FlatFile,
+                BeforeNext: PrepareFromFlatFileAsync),
+            new(language["ImportExportReviewMapping"], reviewPage, () => true,
+                Instruction: language["ImportExportReviewMappingInstruction"], HelpUri: ReviewMappingHelp,
+                IsIncluded: IsReviewIncluded),
+            new(language["ImportExportSaveAndRun"], saveAndRun, () => true,
+                Instruction: language["ImportExportSaveAndRunInstruction"], HelpUri: SaveAndRunHelp),
+            new(language["ImportExportCompleteWizard"], completePage, () => true,
+                Instruction: language["ImportExportCompleteWizardInstruction"], HelpUri: CompleteHelp)
+        ],
+        executionTitle: language["ImportExportPerformingOperation"],
+        execute: ExecuteAsync,
+        executionHelp: PerformingOperationHelp,
+        initialStep: skipWelcome.IsChecked == true ? 1 : 0,
+        finishFromSummary: true,
+        executionContent: performingOperation,
+        executionInstruction: language["ImportExportPerformingOperationInstruction"],
+        keepOpenOnCancel: true,
+        hasExecutionErrors: () => performingOperation.HasErrors,
+        onExecutionCompleted: cancelled => performingOperation.Complete(lastResult, cancelled));
 
         void Refresh()
         {
             pairStatus.IsVisible = !IsSupportedPair();
+            reviewPage.Load(new([]));
             wizard.RefreshPages();
         }
 
@@ -105,7 +228,7 @@ internal static partial class ImportExportDataWizard
         destination.Changed += Refresh;
         transfer.Changed += Refresh;
         query.Changed += () => wizard.RefreshValidation();
-        tables.Changed += () => wizard.RefreshValidation();
+        tables.Changed += () => wizard.RefreshPages();
         configureFlatFileDest.Changed += () => wizard.RefreshValidation();
         pairStatus.IsVisible = !IsSupportedPair();
         wizard.Opened += (_, _) =>
@@ -209,6 +332,14 @@ internal static partial class ImportExportDataWizard
 
         /// <summary>Flat File Source options configured across the four source tabs, or null for destination.</summary>
         public FlatFileSourceOptions? FlatFileSourceOptions => _sourceFile?.Options;
+
+        /// <summary>Flat File Destination options configured on Choose a Destination, or null for source.</summary>
+        public FlatFileDestinationOptions? FlatFileDestinationOptions => _destFile?.DestinationOptions;
+
+        /// <summary>Human-readable summary line for Complete the Wizard.</summary>
+        public string SummaryDescription => Provider == ImportExportProvider.FlatFile
+            ? $"Flat File ({FilePath})"
+            : $"SQL Server ({_server.SummaryDescription})";
 
         /// <summary>Identifies the endpoint as entered, so later pages know when to read it again.</summary>
         public string Key => Provider == ImportExportProvider.FlatFile
@@ -485,6 +616,8 @@ internal static partial class ImportExportDataWizard
         public event Action? Changed;
 
         public bool IsValid => _loadedFor is not null && _loadedFor == Options() && _database.SelectedItem is string;
+
+        public string SummaryDescription => $"{Options().Server} / {Database}";
 
         private string Database => _database.SelectedItem as string ?? string.Empty;
 

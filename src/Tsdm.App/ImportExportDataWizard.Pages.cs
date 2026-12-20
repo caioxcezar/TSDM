@@ -289,6 +289,77 @@ internal static partial class ImportExportDataWizard
         public IReadOnlyList<ImportExportMapping> Mappings =>
             _sources.Select(row => new ImportExportMapping(row.Name, row.Destination, row.Selected, row.Columns)).ToArray();
 
+        public bool HasEditedWarningMappings =>
+            _sources.Any(row => row.Selected && row.Columns is { } cols &&
+                ImportExportTypeMappingReview.Assess([cols]).NeedsReview);
+
+        /// <summary>Resolves column mappings for every checked source row before advancing to Review Data Type
+        /// Mapping / Save and Run Package.</summary>
+        public async Task<IReadOnlyList<(ImportExportSource? SqlSource, ImportExportColumnMappings Mappings)>?> ResolveSelectedMappingsAsync()
+        {
+            if (_loadedRequest is not { } request)
+                return null;
+            var selected = _sources.Where(row => row.Selected).ToArray();
+            if (selected.Length == 0)
+                return null;
+
+            _readingColumns = true;
+            UpdatePreview();
+            try
+            {
+                var results = new List<(ImportExportSource?, ImportExportColumnMappings)>(selected.Length);
+                var token = _lifetime.Token;
+                foreach (var row in selected)
+                {
+                    if (ImportExportSourceSelection.TryParseTwoPart(row.Destination) is not { } parsed)
+                        return null;
+                    var existing = _destinationTables.FirstOrDefault(table => !table.IsView && SameTable(table, parsed));
+                    var destination = existing ?? parsed;
+                    var mappings = row.Columns is { } kept && SameTable(kept.Destination, destination) &&
+                                   kept.IsNewTable == (existing is null)
+                        ? kept
+                        : null;
+                    if (mappings is null)
+                    {
+                        Show(_status, _language["ImportExportReadingColumns"]);
+                        var sourceColumns = row.Data is { } source && request.SourceCatalog is { } catalog
+                            ? await catalog.DescribeAsync(source, token)
+                            : request.FlatFileSource is { } flatFile
+                                ? await Task.Run(() => FlatFileSourceReader.DescribeColumns(flatFile, token), token)
+                                : await Task.Run(() => ImportExportColumnMappings.FlatFileColumns(FlatFileSample.Read(row.Name, token)), token);
+                        var destinationColumns = existing is null
+                            ? null
+                            : await request.DestinationCatalog.DescribeAsync(ImportExportSource.FromTable(existing), token);
+                        if (token.IsCancellationRequested)
+                            return null;
+                        mappings = ImportExportColumnMappings.Create(row.Name, sourceColumns, destination, destinationColumns);
+                        row.Columns = mappings;
+                    }
+                    results.Add((row.Data, mappings));
+                }
+
+                Show(_status, null);
+                return results;
+            }
+            catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+            {
+                return null;
+            }
+            catch (Exception error) when (!_lifetime.IsCancellationRequested)
+            {
+                Show(_status, _language.Format("ImportExportColumnsFailed", error.Message));
+                return null;
+            }
+            finally
+            {
+                if (!_lifetime.IsCancellationRequested)
+                {
+                    _readingColumns = false;
+                    UpdatePreview();
+                }
+            }
+        }
+
         private async Task LoadAsync()
         {
             var request = _request();

@@ -23,6 +23,9 @@ public sealed class WizardWindow : Window
     private readonly WizardPage[] _pages;
     private readonly Func<IProgress<WizardProgress>, CancellationToken, Task>? _execute;
     private readonly WizardExecutionView? _execution;
+    private readonly bool _keepOpenOnCancel;
+    private readonly Func<bool>? _hasCustomErrors;
+    private readonly Action<bool>? _onExecutionCompleted;
     private readonly TextBlock _title = new() { FontWeight = FontWeight.Bold };
     private readonly TextBlock _instruction = new() { FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
     private readonly ContentControl _page = new();
@@ -42,10 +45,15 @@ public sealed class WizardWindow : Window
 
     public WizardWindow(string title, IEnumerable<WizardPage> pages, string? executionTitle = null,
         Func<IProgress<WizardProgress>, CancellationToken, Task>? execute = null, Uri? executionHelp = null,
-        int initialStep = 0, bool finishFromSummary = false)
+        int initialStep = 0, bool finishFromSummary = false, Control? executionContent = null,
+        string? executionInstruction = null, bool keepOpenOnCancel = false,
+        Func<bool>? hasExecutionErrors = null, Action<bool>? onExecutionCompleted = null)
     {
         Title = title;
         HasFocusOnFinish = () => IsActive;
+        _keepOpenOnCancel = keepOpenOnCancel;
+        _hasCustomErrors = hasExecutionErrors;
+        _onExecutionCompleted = onExecutionCompleted;
         Width = 740;
         Height = 640;
         MinWidth = 540;
@@ -63,8 +71,16 @@ public sealed class WizardWindow : Window
         else
         {
             ArgumentNullException.ThrowIfNull(executionTitle);
-            _execution = new WizardExecutionView(this, _language);
-            _pages = [.. setupPages, new WizardPage(executionTitle, _execution, () => true, HelpUri: executionHelp)];
+            Control content;
+            if (executionContent is not null)
+                content = executionContent;
+            else
+            {
+                _execution = new WizardExecutionView(this, _language);
+                content = _execution;
+            }
+            _pages = [.. setupPages, new WizardPage(executionTitle, content, () => true,
+                Instruction: executionInstruction, HelpUri: executionHelp)];
         }
 
         _title.Bind(TextBlock.FontSizeProperty, new DynamicResourceExtension("WizardTitleFontSize"));
@@ -245,9 +261,20 @@ public sealed class WizardWindow : Window
         RefreshValidation();
     }
 
+    /// <summary>Requests cancellation of an active execution without showing the close-confirmation dialog
+    /// (used by Performing Operation's Stop button, P2-010 §4).</summary>
+    internal void RequestStopExecution()
+    {
+        if (_run is { IsCancellationRequested: false } run)
+        {
+            run.Cancel();
+            RefreshValidation();
+        }
+    }
+
     private async Task RunAsync()
     {
-        if (_execute is null || _execution is null || !_navigation.Start())
+        if (_execute is null || !_navigation.Start())
             return;
 
         using var run = new CancellationTokenSource();
@@ -258,7 +285,7 @@ public sealed class WizardWindow : Window
             await _execute(new Progress<WizardProgress>(update =>
             {
                 if (ReferenceEquals(_run, run))
-                    _execution.Update(update);
+                    _execution?.Update(update);
             }), run.Token);
         }
         catch (OperationCanceledException) when (run.IsCancellationRequested)
@@ -266,7 +293,7 @@ public sealed class WizardWindow : Window
         }
         catch (Exception exception)
         {
-            _execution.ShowFailure(exception);
+            _execution?.ShowFailure(exception);
         }
         finally
         {
@@ -274,14 +301,21 @@ public sealed class WizardWindow : Window
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
             _navigation.Complete();
             _run = null;
-            _execution.Complete(run.IsCancellationRequested);
+            _execution?.Complete(run.IsCancellationRequested);
+            _onExecutionCompleted?.Invoke(run.IsCancellationRequested);
+            if (_keepOpenOnCancel)
+            {
+                _finish.IsVisible = false;
+                _cancel.Content = _language["Close"];
+            }
             RefreshValidation();
+            var hasErrors = _execution?.HasErrors ?? _hasCustomErrors?.Invoke() ?? false;
             if (!run.IsCancellationRequested && Owner is MainWindow main)
                 main.Notifications.AddIfUnfocused(HasFocusOnFinish(), Title ?? string.Empty,
-                    _language[_execution.HasErrors ? "WizardNotificationFailed" : "WizardNotificationSucceeded"]);
+                    _language[hasErrors ? "WizardNotificationFailed" : "WizardNotificationSucceeded"]);
         }
 
-        if (run.IsCancellationRequested)
+        if (run.IsCancellationRequested && !_keepOpenOnCancel)
             Close();
     }
 

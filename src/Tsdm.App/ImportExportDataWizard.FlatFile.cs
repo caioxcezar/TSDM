@@ -994,6 +994,55 @@ internal static partial class ImportExportDataWizard
                 _mappingsBySource.GetValueOrDefault(source.DisplayName))
             : null;
 
+        /// <summary>Ensures column mappings are resolved for the selected source before advancing.</summary>
+        public async Task<(ImportExportSource Source, ImportExportColumnMappings Mappings, FlatFileDestinationSettings Settings)?>
+            ResolveSettingsAsync()
+        {
+            if (SelectedSource is not { } source || _loadedRequest is not { } request)
+                return null;
+            _busy = true;
+            UpdateButtons();
+            try
+            {
+                if (!_mappingsBySource.TryGetValue(source.DisplayName, out var mappings))
+                {
+                    Show(_status, _language["ImportExportReadingColumns"]);
+                    var columns = await request.SourceCatalog.DescribeAsync(source, _lifetime.Token);
+                    if (_lifetime.IsCancellationRequested)
+                        return null;
+                    mappings = ImportExportColumnMappings.CreateForFlatFile(source.DisplayName, columns,
+                        request.DestinationFilePath);
+                    _mappingsBySource[source.DisplayName] = mappings;
+                }
+
+                Show(_status, null);
+                var settings = new FlatFileDestinationSettings(
+                    source,
+                    SelectedTag(_rowDelimiter, FlatFileDelimiters.DefaultDestinationRow),
+                    SelectedTag(_columnDelimiter, FlatFileDelimiters.DefaultDestinationColumn),
+                    mappings);
+                return (source, mappings, settings);
+            }
+            catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+            {
+                return null;
+            }
+            catch (Exception error) when (!_lifetime.IsCancellationRequested)
+            {
+                Show(_status, _language.Format("ImportExportColumnsFailed", error.Message));
+                return null;
+            }
+            finally
+            {
+                if (!_lifetime.IsCancellationRequested)
+                {
+                    _busy = false;
+                    UpdateButtons();
+                    Changed?.Invoke();
+                }
+            }
+        }
+
         private ImportExportSource? SelectedSource =>
             (_sourceTable.SelectedItem as ComboBoxItem)?.Tag as ImportExportSource;
 
