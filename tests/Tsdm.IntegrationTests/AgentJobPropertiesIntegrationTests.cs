@@ -6,6 +6,7 @@ using Xunit;
 namespace Tsdm.IntegrationTests;
 
 /// <summary>P2-013 Job Properties scripts against sql2022 (SQL Agent enabled; issue #185).</summary>
+[Collection(nameof(SqlAgentCollection))]
 public class AgentJobPropertiesIntegrationTests
 {
     private const int AgentPort = 15422;
