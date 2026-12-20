@@ -16006,4 +16006,220 @@ Last executed: {3}</value>
     <value></value>
     <comment>Unused: a valid snippet file has no error.</comment>
   </data>
+  <data name="ObjectExplorerScriptAlertAs" xml:space="preserve">
+    <value>Script Alert as</value>
+    <comment>P2-013 Alert context menu submenu.</comment>
+  </data>
+  <data name="AgentAlertNewTitle" xml:space="preserve">
+    <value>New Alert</value>
+    <comment>P2-013 Alert dialog title for a new alert.</comment>
+  </data>
+  <data name="AgentAlertPropertiesTitle" xml:space="preserve">
+    <value>Alert Properties - {0}</value>
+    <comment>P2-013 Alert dialog title; {0} is the alert name.</comment>
+  </data>
+  <data name="AgentAlertPageGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>P2-013 Alert dialog page.</comment>
+  </data>
+  <data name="AgentAlertPageResponse" xml:space="preserve">
+    <value>Response</value>
+    <comment>P2-013 Alert dialog page.</comment>
+  </data>
+  <data name="AgentAlertPageOptions" xml:space="preserve">
+    <value>Options</value>
+    <comment>P2-013 Alert dialog page.</comment>
+  </data>
+  <data name="AgentAlertNameLabel" xml:space="preserve">
+    <value>Name:</value>
+    <comment>P2-013 Alert General page label.</comment>
+  </data>
+  <data name="AgentAlertEnable" xml:space="preserve">
+    <value>Enable</value>
+    <comment>P2-013 Alert General page check box.</comment>
+  </data>
+  <data name="AgentAlertTypeLabel" xml:space="preserve">
+    <value>Type:</value>
+    <comment>P2-013 Alert General page label.</comment>
+  </data>
+  <data name="AgentAlertTypeEvent" xml:space="preserve">
+    <value>SQL Server event alert</value>
+    <comment>P2-013 Alert type.</comment>
+  </data>
+  <data name="AgentAlertTypePerformance" xml:space="preserve">
+    <value>SQL Server performance condition alert</value>
+    <comment>P2-013 Alert type.</comment>
+  </data>
+  <data name="AgentAlertEventDefinition" xml:space="preserve">
+    <value>Event alert definition</value>
+    <comment>P2-013 Alert General page section.</comment>
+  </data>
+  <data name="AgentAlertDatabaseLabel" xml:space="preserve">
+    <value>Database name:</value>
+    <comment>P2-013 Alert General page label.</comment>
+  </data>
+  <data name="AgentAlertAllDatabases" xml:space="preserve">
+    <value>&lt;all databases&gt;</value>
+    <comment>P2-013 Alert database choice meaning every database.</comment>
+  </data>
+  <data name="AgentAlertErrorNumber" xml:space="preserve">
+    <value>Error number:</value>
+    <comment>P2-013 Alert General page option.</comment>
+  </data>
+  <data name="AgentAlertSeverity" xml:space="preserve">
+    <value>Severity:</value>
+    <comment>P2-013 Alert General page option.</comment>
+  </data>
+  <data name="AgentAlertRaiseWhenContains" xml:space="preserve">
+    <value>Raise alert when message contains:</value>
+    <comment>P2-013 Alert General page check box.</comment>
+  </data>
+  <data name="AgentAlertMessageTextLabel" xml:space="preserve">
+    <value>Message text:</value>
+    <comment>P2-013 Alert General page label.</comment>
+  </data>
+  <data name="AgentAlertPerformanceDefinition" xml:space="preserve">
+    <value>Performance condition alert definition</value>
+    <comment>P2-013 Alert General page section.</comment>
+  </data>
+  <data name="AgentAlertObjectLabel" xml:space="preserve">
+    <value>Object:</value>
+    <comment>P2-013 Alert performance counter object label.</comment>
+  </data>
+  <data name="AgentAlertCounterLabel" xml:space="preserve">
+    <value>Counter:</value>
+    <comment>P2-013 Alert performance counter label.</comment>
+  </data>
+  <data name="AgentAlertInstanceLabel" xml:space="preserve">
+    <value>Instance:</value>
+    <comment>P2-013 Alert performance counter instance label.</comment>
+  </data>
+  <data name="AgentAlertComparisonLabel" xml:space="preserve">
+    <value>Alert if counter:</value>
+    <comment>P2-013 Alert performance comparison label.</comment>
+  </data>
+  <data name="AgentAlertFallsBelow" xml:space="preserve">
+    <value>falls below</value>
+    <comment>P2-013 Alert comparison choice.</comment>
+  </data>
+  <data name="AgentAlertBecomesEqual" xml:space="preserve">
+    <value>becomes equal to</value>
+    <comment>P2-013 Alert comparison choice.</comment>
+  </data>
+  <data name="AgentAlertRisesAbove" xml:space="preserve">
+    <value>rises above</value>
+    <comment>P2-013 Alert comparison choice.</comment>
+  </data>
+  <data name="AgentAlertValueLabel" xml:space="preserve">
+    <value>Value:</value>
+    <comment>P2-013 Alert performance threshold label.</comment>
+  </data>
+  <data name="AgentAlertExecuteJob" xml:space="preserve">
+    <value>Execute job</value>
+    <comment>P2-013 Alert Response page check box.</comment>
+  </data>
+  <data name="AgentAlertNewJob" xml:space="preserve">
+    <value>New Job...</value>
+    <comment>P2-013 Alert Response page button.</comment>
+  </data>
+  <data name="AgentAlertViewJob" xml:space="preserve">
+    <value>View Job...</value>
+    <comment>P2-013 Alert Response page button.</comment>
+  </data>
+  <data name="AgentAlertNotifyOperators" xml:space="preserve">
+    <value>Notify operators</value>
+    <comment>P2-013 Alert Response page check box.</comment>
+  </data>
+  <data name="AgentAlertOperatorList" xml:space="preserve">
+    <value>Operator list:</value>
+    <comment>P2-013 Alert Response page label.</comment>
+  </data>
+  <data name="AgentAlertOperatorColumn" xml:space="preserve">
+    <value>Operator</value>
+    <comment>P2-013 Alert operator grid column.</comment>
+  </data>
+  <data name="AgentAlertEmailColumn" xml:space="preserve">
+    <value>E-mail</value>
+    <comment>P2-013 Alert operator grid column.</comment>
+  </data>
+  <data name="AgentAlertPagerColumn" xml:space="preserve">
+    <value>Pager</value>
+    <comment>P2-013 Alert operator grid column.</comment>
+  </data>
+  <data name="AgentAlertEmailFor" xml:space="preserve">
+    <value>E-mail {0}</value>
+    <comment>P2-013 Accessible name of the e-mail check box; {0} is the operator.</comment>
+  </data>
+  <data name="AgentAlertPagerFor" xml:space="preserve">
+    <value>Pager {0}</value>
+    <comment>P2-013 Accessible name of the pager check box; {0} is the operator.</comment>
+  </data>
+  <data name="AgentAlertNewOperator" xml:space="preserve">
+    <value>New Operator...</value>
+    <comment>P2-013 Alert Response page button.</comment>
+  </data>
+  <data name="AgentAlertViewOperator" xml:space="preserve">
+    <value>View Operator...</value>
+    <comment>P2-013 Alert Response page button.</comment>
+  </data>
+  <data name="AgentAlertNoOperators" xml:space="preserve">
+    <value>No operators are defined on this server.</value>
+    <comment>P2-013 Alert operator grid placeholder.</comment>
+  </data>
+  <data name="AgentAlertIncludeTextIn" xml:space="preserve">
+    <value>Include alert error text in:</value>
+    <comment>P2-013 Alert Options page label.</comment>
+  </data>
+  <data name="AgentAlertIncludeEmail" xml:space="preserve">
+    <value>E-mail</value>
+    <comment>P2-013 Alert Options page check box.</comment>
+  </data>
+  <data name="AgentAlertIncludePager" xml:space="preserve">
+    <value>Pager</value>
+    <comment>P2-013 Alert Options page check box.</comment>
+  </data>
+  <data name="AgentAlertNotificationMessageLabel" xml:space="preserve">
+    <value>Additional notification message to send:</value>
+    <comment>P2-013 Alert Options page label.</comment>
+  </data>
+  <data name="AgentAlertDelayLabel" xml:space="preserve">
+    <value>Delay between responses:</value>
+    <comment>P2-013 Alert Options page label.</comment>
+  </data>
+  <data name="AgentAlertDelayMinutes" xml:space="preserve">
+    <value>Minutes</value>
+    <comment>P2-013 Alert Options delay unit.</comment>
+  </data>
+  <data name="AgentAlertDelaySeconds" xml:space="preserve">
+    <value>Seconds</value>
+    <comment>P2-013 Alert Options delay unit.</comment>
+  </data>
+  <data name="AgentAlertNotFound" xml:space="preserve">
+    <value>The alert '{0}' no longer exists.</value>
+    <comment>P2-013 Alert dialog load error; {0} is the alert name.</comment>
+  </data>
+  <data name="AgentAlertNameRequired" xml:space="preserve">
+    <value>Enter a name for the alert.</value>
+    <comment>P2-013 Alert validation.</comment>
+  </data>
+  <data name="AgentAlertNameTooLong" xml:space="preserve">
+    <value>The alert name can be at most 128 characters.</value>
+    <comment>P2-013 Alert validation.</comment>
+  </data>
+  <data name="AgentAlertErrorNumberRequired" xml:space="preserve">
+    <value>Enter an error number greater than 0.</value>
+    <comment>P2-013 Alert validation.</comment>
+  </data>
+  <data name="AgentAlertSeverityRange" xml:space="preserve">
+    <value>Choose a severity from 1 to 25.</value>
+    <comment>P2-013 Alert validation.</comment>
+  </data>
+  <data name="AgentAlertCounterRequired" xml:space="preserve">
+    <value>Choose a performance object and counter.</value>
+    <comment>P2-013 Alert validation.</comment>
+  </data>
+  <data name="AgentAlertDelayRange" xml:space="preserve">
+    <value>The delay must be zero or more minutes and 0 to 59 seconds.</value>
+    <comment>P2-013 Alert validation.</comment>
+  </data>
 </root>

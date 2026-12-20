@@ -32,6 +32,63 @@ public sealed partial class ObjectExplorerModel
         return true;
     }
 
+    /// <summary>Enables or disables the selected Agent alert and refreshes the Alerts folder (P2-013 §6).</summary>
+    public async Task<bool> SetAgentAlertEnabledAsync(
+        ObjectExplorerNode node,
+        bool enabled,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (!Contains(node) || !AgentAlerts.IsAlert(node) || node.ServerRoot.Connection is not { } connection)
+            return false;
+
+        var folder = node.Parent!;
+        try
+        {
+            await connection.SetAgentAlertEnabledAsync(node.ObjectName!, enabled, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await RefreshFolderOnModelThreadAsync(() => Contains(folder) ? folder : null).ConfigureAwait(false);
+        }
+        return true;
+    }
+
+    /// <summary>After New Alert / Alert Properties OK: expands SQL Server Agent ▸ Alerts, reloads it and
+    /// selects <paramref name="alertName"/> (P2-013 §4).</summary>
+    public async Task RefreshAndSelectAlertAsync(ObjectExplorerNode serverRoot, string alertName)
+    {
+        ArgumentNullException.ThrowIfNull(serverRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(alertName);
+        if (!Contains(serverRoot) || FindAgentNode(serverRoot) is not { } agent)
+            return;
+
+        serverRoot.SetExpandedSilently(true);
+        if (agent.NeedsLoadOnExpand)
+            await StartFolderLoadAsync(agent, isRefresh: false, restore: null).ConfigureAwait(false);
+        agent.SetExpandedSilently(true);
+        if (agent.Children.FirstOrDefault(child => child.FolderKind == ObjectExplorerFolderKind.AgentAlerts) is not { } alerts)
+            return;
+
+        alerts.SetExpandedSilently(true);
+        var restore = new RefreshRestoreState
+        {
+            Expanded = CaptureExpandedBranches(alerts),
+            SelectedPath = [$"Alert:{alertName}"],
+            FallbackSelectionNode = alerts,
+            RestoreSelection = true
+        };
+        SelectedNode = alerts;
+        await StartFolderLoadAsync(alerts, isRefresh: true, restore: restore).ConfigureAwait(false);
+        RunOnModelThread(() =>
+        {
+            var match = alerts.Children.FirstOrDefault(child =>
+                string.Equals(child.ObjectName, alertName, StringComparison.OrdinalIgnoreCase));
+            if (match != null)
+                SelectedNode = match;
+        });
+    }
+
     private void AddAgentNode(ObjectExplorerNode root, ServerFacts facts)
     {
         if (!ObjectExplorerAgent.HasAgentService(facts))

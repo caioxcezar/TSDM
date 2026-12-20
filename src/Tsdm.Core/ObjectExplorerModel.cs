@@ -204,6 +204,13 @@ public interface IObjectExplorerConnection : IAsyncDisposable
     /// <summary>Reads every job for the Job Activity Monitor (<c>msdb.dbo.sp_help_job</c>; P2-013 §4).</summary>
     Task<IReadOnlyList<AgentJobActivityRow>> LoadAgentJobActivityAsync(CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Agent jobs are not supported by this connection.");
+
+    /// <summary>Enables or disables Agent alert <paramref name="alertName"/> (P2-013 §6).</summary>
+    Task SetAgentAlertEnabledAsync(
+        string alertName,
+        bool enabled,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Agent alerts are not supported by this connection.");
 }
 
 public enum ObjectExplorerFolderKind

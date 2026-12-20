@@ -16,11 +16,47 @@ public sealed partial class ObjectExplorerSession
         FROM msdb.dbo.sysjobs_view;
         """;
 
+    /// <summary>Alerts folder (P2-013 §9).</summary>
+    internal const string AgentAlertsSql = """
+        SELECT name,
+               enabled
+        FROM msdb.dbo.sysalerts;
+        """;
+
+    internal const string UpdateAgentAlertProcedure = "msdb.dbo.sp_update_alert";
     internal const string StartAgentJobProcedure = "msdb.dbo.sp_start_job";
     internal const string StopAgentJobProcedure = "msdb.dbo.sp_stop_job";
     internal const string UpdateAgentJobProcedure = "msdb.dbo.sp_update_job";
     internal const string HelpJobStepProcedure = "msdb.dbo.sp_help_jobstep";
     internal const string HelpJobActivityProcedure = "msdb.dbo.sp_help_jobactivity";
+
+    private static AgentAlertCatalogEntry ReadAgentAlertEntry(SqlDataReader reader) => new(
+        Name: ReadString(reader, 0),
+        IsEnabled: !reader.IsDBNull(1) && Convert.ToInt32(reader.GetValue(1), CultureInfo.InvariantCulture) == 1);
+
+    public async Task SetAgentAlertEnabledAsync(
+        string alertName,
+        bool enabled,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(alertName);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        await using var connection = await _openPooled(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandType = CommandType.StoredProcedure;
+        command.CommandText = UpdateAgentAlertProcedure;
+        command.Parameters.Add(new SqlParameter("@name", SqlDbType.NVarChar, 128) { Value = alertName });
+        command.Parameters.Add(new SqlParameter("@enabled", SqlDbType.TinyInt) { Value = enabled ? (byte)1 : (byte)0 });
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<TaskDialogSession<IAgentAlertSession>> OpenAgentAlertSessionAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var raw = await OpenTaskSessionAsync(SqlAgentAlertSession.CanAlterAsync, cancellationToken).ConfigureAwait(false);
+        return new TaskDialogSession<IAgentAlertSession>(new SqlAgentAlertSession(raw.Connection), raw.Facts, raw.CanAlter);
+    }
 
     private static AgentJobCatalogEntry ReadAgentJobEntry(SqlDataReader reader) => new(
         Name: ReadString(reader, 0),

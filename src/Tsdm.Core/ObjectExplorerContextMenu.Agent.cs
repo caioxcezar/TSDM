@@ -13,6 +13,17 @@ public static partial class ObjectExplorerContextMenuBuilder
     public const string AgentJobPropertiesCommandName = "AgentJobProperties";
     public const string AgentJobHistoryCommandName = "ViewAgentJobHistory";
     public const string ViewJobActivityCommandName = "ViewJobActivity";
+    public const string NewAgentAlertCommandName = "AgentNewAlert";
+    public const string AgentAlertPropertiesCommandName = "AgentAlertProperties";
+    public const string EnableAgentAlertCommandName = "EnableAgentAlert";
+    public const string DisableAgentAlertCommandName = "DisableAgentAlert";
+
+    private static readonly ObjectExplorerDefaultAction AgentAlertPropertiesDefaultAction = new(
+        ObjectExplorerDefaultActionKind.Properties,
+        Name: "ObjectExplorerProperties",
+        LabelKey: "ObjectExplorerProperties",
+        DefaultLabel: "Properties",
+        CommandName: AgentAlertPropertiesCommandName);
 
     private static readonly ObjectExplorerDefaultAction AgentJobPropertiesDefaultAction = new(
         ObjectExplorerDefaultActionKind.Properties,
@@ -39,7 +50,8 @@ public static partial class ObjectExplorerContextMenuBuilder
                 or ObjectExplorerFolderKind.AgentOperators
                 or ObjectExplorerFolderKind.AgentProxies
                 or ObjectExplorerFolderKind.AgentErrorLogs
-            || ObjectExplorerAgent.IsJob(node);
+            || ObjectExplorerAgent.IsJob(node)
+            || AgentAlerts.IsAlert(node);
     }
 
     private static List<ObjectExplorerContextMenuItem> BuildAgentMenu(ObjectExplorerNode node) => node.FolderKind switch
@@ -52,7 +64,7 @@ public static partial class ObjectExplorerContextMenuBuilder
             ObjectExplorerContextMenuItem.Separator(),
             RefreshItem()
         ],
-        ObjectExplorerFolderKind.AgentAlerts => BuildAgentObjectFolderMenu("ObjectExplorerNewAlert", "New Alert...", "AgentNewAlert"),
+        ObjectExplorerFolderKind.AgentAlerts => BuildAgentObjectFolderMenu("ObjectExplorerNewAlert", "New Alert...", NewAgentAlertCommandName),
         ObjectExplorerFolderKind.AgentOperators => BuildAgentObjectFolderMenu("ObjectExplorerNewOperator", "New Operator...", "AgentNewOperator"),
         ObjectExplorerFolderKind.AgentProxies => BuildAgentObjectFolderMenu("ObjectExplorerNewProxy", "New Proxy...", "AgentNewProxy"),
         ObjectExplorerFolderKind.AgentErrorLogs =>
@@ -62,8 +74,37 @@ public static partial class ObjectExplorerContextMenuBuilder
             ObjectExplorerContextMenuItem.Separator(),
             RefreshItem()
         ],
+        _ when AgentAlerts.IsAlert(node) => BuildAgentAlertMenu(node),
         _ => BuildAgentJobMenu(node)
     };
+
+    // P2-013 §6: alert item — New Alert... · --- · Script Alert as ▸ · --- · Enable / Disable · --- · Rename ·
+    // Delete · --- · Refresh · Properties. Script, Rename and Delete stay disabled until their backlog items land.
+    private static List<ObjectExplorerContextMenuItem> BuildAgentAlertMenu(ObjectExplorerNode node)
+    {
+        var disabled = AgentAlerts.IsDisabledAlert(node);
+        return
+        [
+            Item("ObjectExplorerNewAlert", "New Alert...", NewAgentAlertCommandName),
+            ObjectExplorerContextMenuItem.Separator(),
+            ObjectExplorerContextMenuItem.Submenu("ObjectExplorerScriptAlertAs", "ObjectExplorerScriptAlertAs", "Script Alert as",
+            [
+                ObjectExplorerContextMenuItem.Action("ScriptAsCreateTo", "ScriptAsCreateTo", "CREATE To", "ScriptAgentAlertCreate"),
+                ObjectExplorerContextMenuItem.Action("ScriptAsDropTo", "ScriptAsDropTo", "DROP To", "ScriptAgentAlertDrop"),
+                ObjectExplorerContextMenuItem.Action("ScriptAsDropAndCreateTo", "ScriptAsDropAndCreateTo", "DROP And CREATE To",
+                    "ScriptAgentAlertDropAndCreate")
+            ]),
+            ObjectExplorerContextMenuItem.Separator(),
+            Item("ObjectExplorerEnable", "Enable", EnableAgentAlertCommandName, isEnabled: disabled),
+            Item("ObjectExplorerDisable", "Disable", DisableAgentAlertCommandName, isEnabled: !disabled),
+            ObjectExplorerContextMenuItem.Separator(),
+            Item("ObjectExplorerRename", "Rename", "RenameAgentAlert"),
+            Item("ObjectExplorerDelete", "Delete", "DeleteAgentAlert"),
+            ObjectExplorerContextMenuItem.Separator(),
+            RefreshItem(),
+            DefaultActionItem(AgentAlertPropertiesDefaultAction)
+        ];
+    }
 
     // OE-004 §6 (C-AGENT): New ▸, ---, Refresh, Properties. Multi Server Administration and the service
     // Start / Stop / Restart rows are dropped.
