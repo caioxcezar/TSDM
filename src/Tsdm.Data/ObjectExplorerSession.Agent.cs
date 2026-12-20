@@ -120,6 +120,37 @@ public sealed partial class ObjectExplorerSession
         }
     }
 
+    internal const string HelpJobProcedure = "msdb.dbo.sp_help_job";
+
+    /// <summary>Job Activity Monitor rows (P2-013 §4). <c>sp_help_job</c> reports the Agent's live execution status;
+    /// Runnable means the job has a step and a target server, Scheduled that it has a schedule †.</summary>
+    public async Task<IReadOnlyList<AgentJobActivityRow>> LoadAgentJobActivityAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        await using var connection = await _openPooled(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandType = CommandType.StoredProcedure;
+        command.CommandText = HelpJobProcedure;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        int Ordinal(string name) => reader.GetOrdinal(name);
+        int Int(string name) => reader.IsDBNull(Ordinal(name)) ? 0 : Convert.ToInt32(reader.GetValue(Ordinal(name)), CultureInfo.InvariantCulture);
+        var rows = new List<AgentJobActivityRow>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            rows.Add(new AgentJobActivityRow(
+                Name: ReadString(reader, Ordinal("name")),
+                Enabled: Int("enabled") == 1,
+                Status: Int("current_execution_status"),
+                LastRunOutcome: Int("last_run_outcome"),
+                LastRun: AgentJobActivityMonitor.FromAgentDateTime(Int("last_run_date"), Int("last_run_time")),
+                NextRun: AgentJobActivityMonitor.FromAgentDateTime(Int("next_run_date"), Int("next_run_time")),
+                Category: ReadString(reader, Ordinal("category")),
+                Runnable: Int("has_step") > 0 && Int("has_target") > 0,
+                Scheduled: Int("has_schedule") > 0));
+        }
+        return rows;
+    }
+
     private static SqlCommand CreateAgentProcedure(SqlConnection connection, string procedure, string jobName)
     {
         var command = connection.CreateCommand();

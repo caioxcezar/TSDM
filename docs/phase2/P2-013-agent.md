@@ -152,6 +152,17 @@ Document tab `Job Activity Monitor - <server>` with a grid (documented columns):
 (Yes/No). Toolbar: Refresh, Filter... (filter by name, category, enabled, status, outcome,
 runnable, scheduled), and auto-refresh settings †. Right-click a job: Start Job at Step...,
 Stop Job, Enable, Disable, Refresh, View History, Properties.
+TSDM reads the rows from `msdb.dbo.sp_help_job`. Status is `current_execution_status` (`Executing`,
+`Waiting for thread`, `Between retries`, `Idle`, `Suspended`, `Performing completion actions`;
+other values read as Idle). Last Run Outcome is `last_run_outcome` (`Failed`, `Succeeded`,
+`Canceled`, `Unknown` for jobs that never ran). Runnable means the job has a step and a target
+server, and Scheduled means it has a schedule †. Headers sort on click (▲/▼); rows start sorted by
+Name. Filter... opens `Filter Settings` with `Name contains`, Category, Enabled, Status, Last run
+outcome, Runnable and Scheduled, each `(All)` by default, plus `Clear Filter`. The toolbar says
+`No filter applied` or `Filter applied`. The status line shows the job count and the refresh time,
+or the read error. F5 refreshes. Stop Job is enabled while the job is not idle; Enable and Disable
+follow the row. View History and Properties stay disabled until their dialogs land. Auto-refresh
+is not offered yet †.
 
 ### Log File Viewer (job history and Agent error logs)
 Document tab `Log File Viewer - <server>`:
