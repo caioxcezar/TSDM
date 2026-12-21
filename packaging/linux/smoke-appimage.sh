@@ -128,7 +128,7 @@ for scale in 1.5 2; do
 done
 # Open a plan file through the installed entry, as a file manager would. The comma in the name
 # must not split the path (SH-001 Command line).
-printf '<?xml version="1.0" encoding="utf-8"?>\n<ShowPlanXML />\n' > 'plan, v2.sqlplan'
+printf '<?xml version="1.0" encoding="utf-8"?>\n<ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan"><BatchSequence /></ShowPlanXML>\n' > 'plan, v2.sqlplan'
 gio launch "$entry" "$profile/plan, v2.sqlplan" >app.log 2>&1
 window=$(timeout 30 xdotool search --sync --onlyvisible --all --name '^plan, v2\.sqlplan - TSDM$')
 launcher=$(xdotool getwindowpid "$window")
