@@ -110,6 +110,27 @@ explicit grant option. Effective permissions are read-only and use the selected 
 execution context on the server. When the principal cannot be impersonated, the page displays
 that the effective list is unavailable.
 
+### Query Store (could; P2-015)
+Property grid (captured rows and defaults: `Operation Mode (Actual)` Read write, `Data Flush Interval (Minutes)` 15,
+`Statistics Collection Interval` 1 Hour, `Max Plans Per Query` 200, `Max Size (MB)` 1000, `Query Store Capture Mode`
+Auto), then `Current Disk Usage` with two pie charts and `Purge Query Data` (captured). † TSDM's rows by category:
+
+| Category | Rows |
+| --- | --- |
+| General | Operation Mode (Actual) (read-only: Off, Read only, Read write, Error); Operation Mode (Requested) (Off / Read only / Read write) |
+| Monitoring | Data Flush Interval (Minutes); Statistics Collection Interval (1, 5, 10, 15, 30 Minutes, 1 Hour, 1 Day) |
+| Query Store Retention | Max Plans Per Query; Max Size (MB); Query Store Capture Mode (All / Auto / None; a Custom capture policy is shown read-only); Size Based Cleanup Mode (Off / Auto); Stale Query Threshold (Days) |
+| Wait Statistics Capture | Wait Statistics Capture Mode (On / Off) |
+
+† While the requested mode is Off only that row is editable. Numbers are whole numbers from 1 (Data Flush Interval
+up to 35791394 minutes, the others up to 2147483647); others fail validation like the Options page. master and
+tempdb, which cannot use Query Store, show every row read-only. The pies show Query Store against the rest of the
+database (caption `Database Size: <n> MB`, legend `Query Store` / `Other Data`) and the used part of the maximum
+size (caption `Query Store Size: <n> MB`, legend `Used` / `Available`), each legend row as `<slice>: <n> MB` with
+a swatch in the slice color. `Purge Query Data` is enabled while Query Store is on;
+after a Yes / No confirmation (`Do you want to delete all Query Store data of database <name>? This cannot be
+undone.`) it runs `SET QUERY_STORE CLEAR` at once, then refreshes the usage and keeps the page's other edits for OK.
+
 ## 5. Controls
 
 | Control | Type | Notes |
@@ -135,7 +156,7 @@ Script menu (DLG-002); property grid menu (SH-008); Files grid has no context me
 1. Loads General first; other pages on first visit.
 2. OK generates only statements for changed values, in this order: owner change, file/filegroup
    adds and modifications, removes, `ALTER DATABASE … SET` options, collation, scoped
-   configurations, extended properties.
+   configurations, extended properties, Query Store options.
 3. Options that need exclusive access (collation, read-only, single-user, RCSI): on failure
    because of other connections, the error box explains and offers no automatic kill †.
 4. Changing collation shows a warning that it requires exclusive access and affects only new
@@ -155,7 +176,7 @@ Read: `sys.databases` (all option columns), `sys.database_files`, `sys.filegroup
 `sys.master_files`, `FILEPROPERTY(name,'SpaceUsed')`, `msdb.dbo.backupset` (last full `D` and log
 `L` backup dates), `sys.dm_exec_sessions` (user count), `sys.database_scoped_configurations`,
 `sys.change_tracking_databases`, `sys.extended_properties WHERE class = 0`,
-`sys.fn_helpcollations()`.
+`sys.fn_helpcollations()`, `sys.database_query_store_options`.
 
 Write (examples):
 ```sql
@@ -170,6 +191,11 @@ ALTER DATABASE [Sales] SET COMPATIBILITY_LEVEL = 160;
 ALTER DATABASE [Sales] COLLATE Latin1_General_100_CI_AS;
 USE [Sales]; ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = 4;
 USE [Sales]; EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'…';
+ALTER DATABASE [Sales] SET QUERY_STORE = ON;   -- only when turning it on, then the changed options:
+ALTER DATABASE [Sales] SET QUERY_STORE (OPERATION_MODE = READ_WRITE, MAX_STORAGE_SIZE_MB = 2048,
+    CLEANUP_POLICY = (STALE_QUERY_THRESHOLD_DAYS = 60));
+ALTER DATABASE [Sales] SET QUERY_STORE = OFF;
+ALTER DATABASE [Sales] SET QUERY_STORE CLEAR;  -- Purge Query Data, run at once
 ```
 
 ## 10. Linux adaptation
