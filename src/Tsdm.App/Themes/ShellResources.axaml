@@ -34,6 +34,19 @@
       <!-- RS-001 §5: hyperlink cells, blue underlined (G-Q1). -->
       <SolidColorBrush x:Key="LinkCellBrush" Color="#0000FF" />
       <SolidColorBrush x:Key="PlanOperatorTileForegroundBrush" Color="#FFFFFF" />
+      <!-- P2-001 §7.8 †: Compare Showplan matching-region colours (border and badge, then fill); no blue, which marks the selection. -->
+      <SolidColorBrush x:Key="PlanCompareRegion1Brush" Color="#B35900" />
+      <SolidColorBrush x:Key="PlanCompareRegion1FillBrush" Color="#33B35900" />
+      <SolidColorBrush x:Key="PlanCompareRegion2Brush" Color="#2E7D32" />
+      <SolidColorBrush x:Key="PlanCompareRegion2FillBrush" Color="#332E7D32" />
+      <SolidColorBrush x:Key="PlanCompareRegion3Brush" Color="#8E24AA" />
+      <SolidColorBrush x:Key="PlanCompareRegion3FillBrush" Color="#338E24AA" />
+      <SolidColorBrush x:Key="PlanCompareRegion4Brush" Color="#C62828" />
+      <SolidColorBrush x:Key="PlanCompareRegion4FillBrush" Color="#33C62828" />
+      <SolidColorBrush x:Key="PlanCompareRegion5Brush" Color="#00796B" />
+      <SolidColorBrush x:Key="PlanCompareRegion5FillBrush" Color="#3300796B" />
+      <SolidColorBrush x:Key="PlanCompareRegion6Brush" Color="#7A6A00" />
+      <SolidColorBrush x:Key="PlanCompareRegion6FillBrush" Color="#337A6A00" />
       <SolidColorBrush x:Key="GridReadOnlyCellBrush" Color="#F0F0F0" />
       <!-- QE-002 §5: Line numbers and template parameters (teal), SQLCMD commands (black on silver). -->
       <SolidColorBrush x:Key="SqlTemplateParameterBrush" Color="#008080" />
@@ -87,6 +100,19 @@
       <!-- RS-001 §5: hyperlink cells, light blue † (not captured, OQ-048). -->
       <SolidColorBrush x:Key="LinkCellBrush" Color="#7FB2FF" />
       <SolidColorBrush x:Key="PlanOperatorTileForegroundBrush" Color="#000000" />
+      <!-- P2-001 §7.8 †: Compare Showplan matching-region colours (border and badge, then fill); no blue, which marks the selection (OQ-029). -->
+      <SolidColorBrush x:Key="PlanCompareRegion1Brush" Color="#F0A35E" />
+      <SolidColorBrush x:Key="PlanCompareRegion1FillBrush" Color="#40F0A35E" />
+      <SolidColorBrush x:Key="PlanCompareRegion2Brush" Color="#7FCB82" />
+      <SolidColorBrush x:Key="PlanCompareRegion2FillBrush" Color="#407FCB82" />
+      <SolidColorBrush x:Key="PlanCompareRegion3Brush" Color="#D191E0" />
+      <SolidColorBrush x:Key="PlanCompareRegion3FillBrush" Color="#40D191E0" />
+      <SolidColorBrush x:Key="PlanCompareRegion4Brush" Color="#F08A8A" />
+      <SolidColorBrush x:Key="PlanCompareRegion4FillBrush" Color="#40F08A8A" />
+      <SolidColorBrush x:Key="PlanCompareRegion5Brush" Color="#5FD3C4" />
+      <SolidColorBrush x:Key="PlanCompareRegion5FillBrush" Color="#405FD3C4" />
+      <SolidColorBrush x:Key="PlanCompareRegion6Brush" Color="#D4C45A" />
+      <SolidColorBrush x:Key="PlanCompareRegion6FillBrush" Color="#40D4C45A" />
       <SolidColorBrush x:Key="GridReadOnlyCellBrush" Color="#2B2B30" />
       <!-- QE-002 §5: Dark-theme teal and SQLCMD hues chosen for >= 4.5:1 contrast † (OQ-048). -->
       <SolidColorBrush x:Key="SqlTemplateParameterBrush" Color="#5FD3D3" />
@@ -130,6 +156,8 @@
   <x:Double x:Key="ProductBannerFontSize">28</x:Double>
   <x:Double x:Key="WizardTitleFontSize">22</x:Double>
   <x:Double x:Key="PlanNodeFontSize">11</x:Double>
+  <!-- P2-001 §7.8 †: the region number badge of a Compare Showplan operator. -->
+  <x:Double x:Key="PlanRegionBadgeFontSize">10</x:Double>
   <x:Double x:Key="RestoreTimelineCaptionFontSize">11</x:Double>
   <x:Double x:Key="EditorFontSize">13.333333</x:Double>
   <StaticResource x:Key="DockFontSizeNormal" ResourceKey="UiFontSize" />

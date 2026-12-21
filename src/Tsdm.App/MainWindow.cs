@@ -330,6 +330,8 @@ public sealed partial class MainWindow : Window
         AvaloniaObject? activeDocument = null;
         QueryDocument? activeQuery = null;
         ExecutionPlanDocument? activePlanDocument = null;
+        ExecutionPlanComparisonDocument? activePlanComparison = null;
+        var planComparisonNumber = 0;
         Control? focusedControl = null;
         var isNavigatingHistory = false;
         var chordFallbackTimer = new DispatcherTimer();
@@ -1364,6 +1366,11 @@ public sealed partial class MainWindow : Window
                     if (planView.Plan is { } plan)
                         OpenExecutionPlanXml(plan, queryDoc.FileName ?? query.Title ?? "ExecutionPlan");
                 };
+                planView.CompareRequested += (_, _) =>
+                {
+                    if (planView.Plan is { } plan)
+                        _ = CompareShowplanAsync(plan, queryDoc.FileName ?? query.Title ?? "ExecutionPlan");
+                };
             }
             queryDoc.Initialize(number, commands, Commands, ConnectQuery);
             query.PropertyChanged += (_, args) =>
@@ -1521,6 +1528,8 @@ public sealed partial class MainWindow : Window
             planView.SaveAsRequested += (_, _) => _ = planDoc.SaveAsync(saveAs: true);
             planView.ShowXmlRequested += (_, _) =>
                 OpenExecutionPlanXml(planDoc.Plan, planDoc.FileName ?? tab.Title ?? "ExecutionPlan");
+            planView.CompareRequested += (_, _) =>
+                _ = CompareShowplanAsync(planDoc.Plan, planDoc.FileName ?? tab.Title ?? "ExecutionPlan");
 
             var commands = new CommandScope();
             tab.SetValue(CommandScopeProperty, commands);
@@ -1538,6 +1547,64 @@ public sealed partial class MainWindow : Window
                 planView.Loaded -= FocusPlanView;
                 planView.Focus();
             }
+        }
+
+        // P2-001 §7.8: Compare Showplan chooses a second .sqlplan file and opens both plans in a comparison tab.
+        async Task CompareShowplanAsync(ExecutionPlan plan, string name)
+        {
+            var files = await PickOpenFiles(new FilePickerOpenOptions
+            {
+                Title = language["ExecutionPlanCompareOpenTitle"],
+                AllowMultiple = false,
+                SuggestedStartLocation = await GetOpenFolderAsync(),
+                FileTypeFilter =
+                [
+                    new FilePickerFileType(language["ExecutionPlanFiles"]) { Patterns = ["*.sqlplan"] },
+                    new FilePickerFileType(language["AllFiles"]) { Patterns = ["*"] }
+                ]
+            });
+            if (files.Count == 0)
+                return;
+            var file = files[0];
+            ExecutionPlan other;
+            try
+            {
+                await using var stream = await file.OpenReadAsync();
+                other = ExecutionPlan.Parse((await TextFileCodec.ReadAsync(stream, settings)).Text);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                await new ErrorDialog(language["ExecutionPlanCompareOpenTitle"], language["OpenFileFailed"],
+                    [new OperationError(ex.Message)]).ShowDialog(this);
+                return;
+            }
+            catch (FormatException ex)
+            {
+                await new ErrorDialog(language["ExecutionPlanCompareOpenTitle"],
+                    language.Format("ExecutionPlanUnreadable", ex.Message),
+                    [new OperationError(ex.Message)]).ShowDialog(this);
+                return;
+            }
+            RememberFileDirectory(file.TryGetLocalPath());
+            OpenPlanComparison(plan, Path.GetFileName(name), other, file.Name);
+        }
+
+        ExecutionPlanComparisonView OpenPlanComparison(ExecutionPlan top, string topName, ExecutionPlan bottom, string bottomName)
+        {
+            var view = new ExecutionPlanComparisonView(language, ExecutionPlanComparison.Compare(top, bottom), topName, bottomName);
+            var tab = new Document
+            {
+                Id = FormattableString.Invariant($"sqlplan-compare-{++planComparisonNumber}"),
+                Title = language.Format("ExecutionPlanCompareTitle", topName, bottomName),
+                Content = view
+            };
+            tab.SetValue(ExecutionPlanComparisonDocument.StateProperty, new ExecutionPlanComparisonDocument(view));
+            foreach (var side in new[] { view.Top, view.Bottom })
+                side.PropertiesRequested += (_, _) => Commands["PropertiesWindow"].Execute(null);
+            tab.SetValue(CaptureTabReopenProperty,
+                () => () => ReopenSynchronousTab(() => OpenPlanComparison(top, topName, bottom, bottomName)));
+            InsertNewDocument(tab);
+            return view;
         }
 
         // DLG-010 §4, §7: Tools ▸ Options opens or activates a single Options document tab on the last category.
@@ -3244,7 +3311,7 @@ public sealed partial class MainWindow : Window
 
         void PlanPropertiesChanged(object? sender, EventArgs args)
         {
-            if (ReferenceEquals(sender, activePlanDocument?.View))
+            if (ReferenceEquals(sender, activePlanDocument?.View) || ReferenceEquals(sender, activePlanComparison?.View))
                 UpdateProperties();
         }
 
@@ -3253,6 +3320,7 @@ public sealed partial class MainWindow : Window
             factory.SetProperties(
                 activeQuery?.GetProperties(key => language[key], language.Culture)
                 ?? activePlanDocument?.GetProperties(key => language[key], language.Culture)
+                ?? activePlanComparison?.GetProperties(key => language[key], language.Culture)
                 ?? []);
 
         void QueryDestinationChanged(object? sender, EventArgs args) => menuBar.SyncQueryState();
@@ -3335,9 +3403,12 @@ public sealed partial class MainWindow : Window
                 }
                 if (activePlanDocument != null)
                     activePlanDocument.View.SelectedOperatorChanged -= PlanPropertiesChanged;
+                if (activePlanComparison != null)
+                    activePlanComparison.View.SelectedOperatorChanged -= PlanPropertiesChanged;
                 activeDocument = selected;
                 activeQuery = (activeDocument as Document)?.GetValue(QueryDocument.StateProperty);
                 activePlanDocument = (activeDocument as Document)?.GetValue(ExecutionPlanDocument.StateProperty);
+                activePlanComparison = (activeDocument as Document)?.GetValue(ExecutionPlanComparisonDocument.StateProperty);
                 if (activeDocument != null)
                     activeDocument.PropertyChanged += DocumentTitleChanged;
                 if (activeQuery != null)
@@ -3349,6 +3420,8 @@ public sealed partial class MainWindow : Window
                 }
                 if (activePlanDocument != null)
                     activePlanDocument.View.SelectedOperatorChanged += PlanPropertiesChanged;
+                if (activePlanComparison != null)
+                    activePlanComparison.View.SelectedOperatorChanged += PlanPropertiesChanged;
                 sqlEditorBar.BindDocument(activeQuery, hasActiveDocument: activeDocument != null);
                 UpdateProperties();
                 if (activeDocument is Document newDoc && GetDocumentEditor(newDoc) is { } newEditor)

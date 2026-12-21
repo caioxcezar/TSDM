@@ -99,7 +99,19 @@ Right-click on the plan (documented zoom items; others †):
 8. **Compare Showplan**: choose a second `.sqlplan`; a new tab shows both plans split top/bottom
    (context menu `Toggle Splitter Orientation` → side by side); matching regions share a
    highlight color and pattern; clicking a region centers its counterpart; a Showplan Analysis
-   pane lists differing properties (documented behavior).
+   pane lists differing properties (documented behavior). TSDM †: the item is offered on the results-pane
+   Execution plan and Live Query Statistics tabs and on standalone `.sqlplan` tabs. Its file picker takes one
+   `.sqlplan` file, and the tab is titled `<this plan> vs <file name>`. Two operators match when their physical
+   operation, logical operation and object are equal. A region starts from a matching pair and grows through
+   children that match in order. Regions are taken largest first, each operator belongs to at most one, and
+   they are numbered from 1 in that order. Each region has a tinted fill and border from six theme colours
+   (none blue, which marks the selection), and a numbered badge at the top left, in place of a fill pattern, so
+   matches do not rely on colour alone. An operator's accessible name ends with `Matching region <n>`. Selecting
+   an operator on either side selects and centres its match in the other plan, or clears the other plan's
+   selection when there is none. The plan selected or focused last drives the Properties window. In the plans'
+   context menu, `Toggle Splitter Orientation` takes the place of `Compare Showplan`. The Showplan Analysis pane
+   under the plans lists, for the selected pair, each Properties window row whose value differs (Property and one
+   column per plan, `(none)` where one side lacks the row). Otherwise it shows a one-line message.
 9. Very large plans: virtualized rendering; nodes beyond 5,000 collapse by subtree †.
 
 ## 8. Keyboard shortcuts

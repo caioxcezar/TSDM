@@ -16302,6 +16302,58 @@ Last executed: {3}</value>
     <value>Execution Plan Files (*.sqlplan)</value>
     <comment>Execution plan file filter label in open and save file pickers (P2-001 §7.5).</comment>
   </data>
+  <data name="ExecutionPlanCompareShowplan" xml:space="preserve">
+    <value>Compare Showplan</value>
+    <comment>Plan context menu item that opens a second .sqlplan file and compares it with this plan (P2-001 §6, §7.8).</comment>
+  </data>
+  <data name="ExecutionPlanCompareOpenTitle" xml:space="preserve">
+    <value>Compare Showplan</value>
+    <comment>Title of the file picker that chooses the .sqlplan file to compare with (P2-001 §7.8).</comment>
+  </data>
+  <data name="ExecutionPlanCompareTitle" xml:space="preserve">
+    <value>{0} vs {1}</value>
+    <comment>Title of a Compare Showplan document tab †. {0} first plan name, {1} second plan name (P2-001 §7.8).</comment>
+  </data>
+  <data name="ExecutionPlanToggleSplitterOrientation" xml:space="preserve">
+    <value>Toggle Splitter Orientation</value>
+    <comment>Compare Showplan context menu item that switches between top/bottom and side-by-side plans (P2-001 §7.8).</comment>
+  </data>
+  <data name="ExecutionPlanCompareFirstName" xml:space="preserve">
+    <value>First plan: {0}</value>
+    <comment>Accessible name of the first plan in a Compare Showplan tab. {0} plan name.</comment>
+  </data>
+  <data name="ExecutionPlanCompareSecondName" xml:space="preserve">
+    <value>Second plan: {0}</value>
+    <comment>Accessible name of the second plan in a Compare Showplan tab. {0} plan name.</comment>
+  </data>
+  <data name="ExecutionPlanCompareRegionName" xml:space="preserve">
+    <value>Matching region {0}</value>
+    <comment>Part of an operator's accessible name in a Compare Showplan tab when it belongs to a matching region †. {0} region number.</comment>
+  </data>
+  <data name="ExecutionPlanCompareAnalysis" xml:space="preserve">
+    <value>Showplan Analysis</value>
+    <comment>Heading of the Compare Showplan pane that lists the properties that differ (P2-001 §7.8).</comment>
+  </data>
+  <data name="ExecutionPlanCompareSelectOperator" xml:space="preserve">
+    <value>Select an operator to compare its properties with its match in the other plan.</value>
+    <comment>Showplan Analysis message when no operator is selected †.</comment>
+  </data>
+  <data name="ExecutionPlanCompareNoMatch" xml:space="preserve">
+    <value>The selected operator has no match in the other plan.</value>
+    <comment>Showplan Analysis message when the selected operator is outside every matching region †.</comment>
+  </data>
+  <data name="ExecutionPlanCompareNoDifferences" xml:space="preserve">
+    <value>The selected operator and its match have the same properties.</value>
+    <comment>Showplan Analysis message when a matched pair has no differing property †.</comment>
+  </data>
+  <data name="ExecutionPlanCompareProperty" xml:space="preserve">
+    <value>Property</value>
+    <comment>Showplan Analysis column header for the property name; the other two columns show the plan names.</comment>
+  </data>
+  <data name="ExecutionPlanCompareMissingValue" xml:space="preserve">
+    <value>(none)</value>
+    <comment>Showplan Analysis value for a property one of the matched operators does not have †.</comment>
+  </data>
   <data name="ExecutionPlanDocumentTitle" xml:space="preserve">
     <value>ExecutionPlan{0}.sqlplan</value>
     <comment>Default title of a standalone execution plan document tab. {0} sequence number.</comment>
