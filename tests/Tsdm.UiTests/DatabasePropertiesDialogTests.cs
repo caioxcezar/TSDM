@@ -409,6 +409,15 @@ public class DatabasePropertiesDialogTests
                 Assert.True(extOffline.IsVisible);
                 Assert.Equal("Not available while the database is offline.", extOffline.Text);
             }
+            else if (i == 7) // Query Store
+            {
+                Assert.Equal(0, harness.Session.LoadQueryStoreCalls);
+                var queryStorePage = Assert.IsType<DatabasePropertiesQueryStorePage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+                var queryStoreOffline = Find<TextBlock>(queryStorePage, "DatabasePropertiesQueryStoreOfflineMessage");
+                Assert.True(queryStoreOffline.IsVisible);
+                Assert.False(Find<PropertyGrid>(queryStorePage, "DatabasePropertiesQueryStoreGrid").IsEffectivelyVisible);
+                Assert.Equal("Not available while the database is offline.", queryStoreOffline.Text);
+            }
             else
             {
                 var content = Assert.IsAssignableFrom<Control>(Find<ContentControl>(dialog, "TaskPageContent").Content);
@@ -536,7 +545,8 @@ public class DatabasePropertiesDialogTests
             "Options",
             "Change Tracking",
             "Permissions",
-            "Extended Properties"
+            "Extended Properties",
+            "Query Store"
         ], titles);
 
         Assert.DoesNotContain(titles, t => t.Contains("Mirroring", StringComparison.OrdinalIgnoreCase));
@@ -786,6 +796,167 @@ public class DatabasePropertiesDialogTests
         dialog.Close();
     }
 
+    private static readonly DatabaseQueryStoreSnapshot SampleQueryStore = new(
+        "Sales", "READ_WRITE", "READ_WRITE", 900, 60, 1000, 100, 200, "AUTO", "AUTO", 30, "ON", 400, CanEdit: true);
+
+    private static async Task<(TaskDialogWindow<IDatabasePropertiesSession> Dialog, DatabasePropertiesQueryStorePage Page)>
+        OpenQueryStorePageAsync(MainWindowHarness harness)
+    {
+        var dialog = Assert.IsType<TaskDialogWindow<IDatabasePropertiesSession>>(await harness.OpenDialogAsync());
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = 7;
+        await IdleAsync();
+        return (dialog, Assert.IsType<DatabasePropertiesQueryStorePage>(Find<ContentControl>(dialog, "TaskPageContent").Content));
+    }
+
+    [AvaloniaFact]
+    public async Task P2015_6_QueryStorePageShowsTheOptionsDiskUsageAndAppliesOnlyChangedOptions()
+    {
+        using var harness = new MainWindowHarness(SampleOnlineGeneral, CreateSampleFiles(), canAlter: true);
+        var (dialog, page) = await OpenQueryStorePageAsync(harness);
+        string? script = null;
+        dialog.OpenScriptInQueryWindow = (sql, _) =>
+        {
+            script = sql;
+            return Task.CompletedTask;
+        };
+
+        Assert.Equal(1, harness.Session.LoadQueryStoreCalls);
+        var entries = page.Model.Entries;
+        Assert.Equal(
+        [
+            ("General", "Operation Mode (Actual)", "Read write"),
+            ("General", "Operation Mode (Requested)", "READ_WRITE"),
+            ("Monitoring", "Data Flush Interval (Minutes)", "15"),
+            ("Monitoring", "Statistics Collection Interval", "60"),
+            ("Query Store Retention", "Max Plans Per Query", "200"),
+            ("Query Store Retention", "Max Size (MB)", "1000"),
+            ("Query Store Retention", "Query Store Capture Mode", "AUTO"),
+            ("Query Store Retention", "Size Based Cleanup Mode", "AUTO"),
+            ("Query Store Retention", "Stale Query Threshold (Days)", "30"),
+            ("Wait Statistics Capture", "Wait Statistics Capture Mode", "ON")
+        ], entries.Select(entry => (entry.Category.Label, entry.Label, entry.Value)));
+        Assert.Equal(PropertyEditorKind.ReadOnly, entries[0].Editor);
+        Assert.Equal(["Off", "Read only", "Read write"], entries[1].Choices.Select(choice => choice.Label));
+        Assert.Equal("1 Hour", entries[3].Choices.Single(choice => choice.Value == "60").Label);
+        Assert.Equal("Database Size: 400 MB (Query Store Used 100 MB, Other Data 300 MB)", page.DatabaseUsageText);
+        Assert.Equal("Query Store Size: 1,000 MB (Used 100 MB, Available 900 MB)", page.QueryStoreUsageText);
+        Assert.Equal(2, page.GetVisualDescendants().OfType<ReportPieChart>().Count());
+
+        // Script and OK send only the changed options in one SET QUERY_STORE statement.
+        entries.Single(entry => entry.Id == DatabaseQueryStoreOptionIds.MaxSize).Value = "2048";
+        entries.Single(entry => entry.Id == DatabaseQueryStoreOptionIds.CaptureMode).Value = "NONE";
+        entries.Single(entry => entry.Id == DatabaseQueryStoreOptionIds.DataFlushInterval).Value = "30";
+        await IdleAsync();
+        Find<SplitButton>(dialog, "TaskScript").RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+        await IdleAsync();
+        const string expected =
+            "ALTER DATABASE [Sales] SET QUERY_STORE (DATA_FLUSH_INTERVAL_SECONDS = 1800, MAX_STORAGE_SIZE_MB = 2048, QUERY_CAPTURE_MODE = NONE);";
+        Assert.Contains(expected, script, StringComparison.Ordinal);
+        Assert.DoesNotContain("OPERATION_MODE", script, StringComparison.Ordinal);
+        Find<Button>(dialog, "TaskOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+        Assert.False(dialog.IsVisible);
+        Assert.Equal([expected], harness.Session.AppliedBatches);
+    }
+
+    [AvaloniaFact]
+    public async Task P2015_6_QueryStorePageValidatesNumbersAndTurnsQueryStoreOnAndOff()
+    {
+        using var harness = new MainWindowHarness(SampleOnlineGeneral, CreateSampleFiles(), canAlter: true);
+        harness.Session.QueryStore = SampleQueryStore with { ActualState = "OFF", DesiredState = "OFF", CurrentStorageSizeMb = 0 };
+        var (dialog, page) = await OpenQueryStorePageAsync(harness);
+
+        // While Query Store is off only the requested mode can change, and there is nothing to purge.
+        Assert.All(page.Model.Entries.Where(entry => entry.Id != DatabaseQueryStoreOptionIds.OperationModeRequested),
+            entry => Assert.Equal(PropertyEditorKind.ReadOnly, entry.Editor));
+        Assert.False(page.PurgeButton.IsEnabled);
+
+        // Turning it on makes the other rows editable; a bad number blocks OK.
+        page.Model.Entries.Single(entry => entry.Id == DatabaseQueryStoreOptionIds.OperationModeRequested).Value = "READ_ONLY";
+        await IdleAsync();
+        var maxPlans = page.Model.Entries.Single(entry => entry.Id == DatabaseQueryStoreOptionIds.MaxPlansPerQuery);
+        Assert.Equal(PropertyEditorKind.Text, maxPlans.Editor);
+        maxPlans.Value = "0";
+        Find<Button>(dialog, "TaskOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+        Assert.True(dialog.IsVisible);
+        Assert.Equal("Max Plans Per Query must be a whole number from 1 to 2147483647.", Find<TextBlock>(dialog, "TaskValidation").Text);
+        Assert.Empty(harness.Session.AppliedBatches);
+
+        maxPlans.Value = "500";
+        Find<Button>(dialog, "TaskOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+        Assert.False(dialog.IsVisible);
+        Assert.Equal(
+        [
+            "ALTER DATABASE [Sales] SET QUERY_STORE = ON;",
+            "ALTER DATABASE [Sales] SET QUERY_STORE (OPERATION_MODE = READ_ONLY, MAX_PLANS_PER_QUERY = 500);"
+        ], harness.Session.AppliedBatches);
+    }
+
+    [AvaloniaFact]
+    public async Task P2015_6_PurgeQueryDataAsksThenClearsTheStoreAndKeepsPageEdits()
+    {
+        using var harness = new MainWindowHarness(SampleOnlineGeneral, CreateSampleFiles(), canAlter: true);
+        var (dialog, page) = await OpenQueryStorePageAsync(harness);
+        var previousConfirm = DatabasePropertiesDialog.ConfirmPurgeAsync;
+        var answers = new Queue<bool>([false, true]);
+        var asked = new List<string>();
+        DatabasePropertiesDialog.ConfirmPurgeAsync = (_, _, database) =>
+        {
+            asked.Add(database);
+            return Task.FromResult(answers.Dequeue());
+        };
+        try
+        {
+            page.Model.Entries.Single(entry => entry.Id == DatabaseQueryStoreOptionIds.StaleQueryThreshold).Value = "60";
+            await IdleAsync();
+            Assert.True(page.PurgeButton.IsEnabled);
+
+            // Declining leaves the store alone.
+            page.PurgeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await IdleAsync();
+            Assert.Equal(["Sales"], asked);
+            Assert.Empty(harness.Session.AppliedBatches);
+
+            // Yes clears the store at once and reloads the disk usage; the pending edit stays for OK.
+            harness.Session.QueryStore = SampleQueryStore with { CurrentStorageSizeMb = 0 };
+            page.PurgeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await IdleAsync();
+            Assert.Equal(["ALTER DATABASE [Sales] SET QUERY_STORE CLEAR;"], harness.Session.AppliedBatches);
+            Assert.Equal("Query Store Size: 1,000 MB (Used 0 MB, Available 1,000 MB)", page.QueryStoreUsageText);
+            Assert.Equal("60", page.Model.Value(DatabaseQueryStoreOptionIds.StaleQueryThreshold));
+            Assert.True(dialog.IsVisible);
+
+            var directory = Environment.GetEnvironmentVariable("TSDM_CAPTURE_DIR");
+            if (!string.IsNullOrWhiteSpace(directory))
+            {
+                Directory.CreateDirectory(directory);
+                var app = Assert.IsType<DesktopApp>(Application.Current);
+                var previousTheme = app.RequestedThemeVariant;
+                foreach (var (variant, suffix) in new[] { (ThemeVariant.Light, "light"), (ThemeVariant.Dark, "dark") })
+                {
+                    app.RequestedThemeVariant = variant;
+                    await IdleAsync();
+                    dialog.UpdateLayout();
+                    using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(dialog.ClientSize, 1), new Vector(96, 96));
+                    bitmap.Render(dialog);
+                    bitmap.Save(Path.Combine(directory, $"P-43-properties-{suffix}.png"), new PngBitmapEncoderOptions());
+                }
+                app.RequestedThemeVariant = previousTheme;
+            }
+
+            Find<Button>(dialog, "TaskOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await IdleAsync();
+            Assert.Equal("ALTER DATABASE [Sales] SET QUERY_STORE (CLEANUP_POLICY = (STALE_QUERY_THRESHOLD_DAYS = 60));",
+                harness.Session.AppliedBatches[^1]);
+        }
+        finally
+        {
+            DatabasePropertiesDialog.ConfirmPurgeAsync = previousConfirm;
+        }
+    }
+
     private sealed class MainWindowHarness : IDisposable
     {
         public MainWindowHarness(
@@ -889,6 +1060,15 @@ public class DatabasePropertiesDialogTests
         {
             LoadExtendedPropertiesCalls++;
             return Task.FromResult(ExtendedProperties);
+        }
+
+        public int LoadQueryStoreCalls { get; private set; }
+        public DatabaseQueryStoreSnapshot QueryStore { get; set; } = SampleQueryStore;
+
+        public Task<DatabaseQueryStoreSnapshot> LoadQueryStoreAsync(CancellationToken cancellationToken = default)
+        {
+            LoadQueryStoreCalls++;
+            return Task.FromResult(QueryStore);
         }
 
         public Task ApplyBatchesAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default)

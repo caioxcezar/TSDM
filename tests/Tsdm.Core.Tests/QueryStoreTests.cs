@@ -56,7 +56,7 @@ public class QueryStoreTests
     }
 
     [Fact]
-    public async Task P2015_6_ReportNodeOpenIsTheBoldDefaultActionAndOnlyShippedReportsOpen()
+    public async Task P2015_6_ReportNodeOpenIsTheBoldDefaultActionAndEveryReportOpens()
     {
         var (model, database) = await ExpandDatabaseAsync(queryStoreOn: true);
         var folder = database.Children.Single(node => node.FolderKind == ObjectExplorerFolderKind.QueryStore);
@@ -71,7 +71,7 @@ public class QueryStoreTests
             Assert.Equal(QueryStore.OpenReportCommandName, open.CommandName);
             var action = ObjectExplorerContextMenuBuilder.GetDefaultAction(node);
             Assert.Equal(ObjectExplorerDefaultActionKind.Open, action?.Kind);
-            Assert.Equal(node.Text is "Top Resource Consuming Queries" or "Regressed Queries", QueryStore.CanOpen(node));
+            Assert.True(QueryStore.CanOpen(node));
         }
     }
 
@@ -236,6 +236,89 @@ public class QueryStoreTests
             StringComparison.Ordinal);
         Assert.Contains("sys.sp_query_store_unforce_plan @query_id = @query_id, @plan_id = @plan_id", QueryStore.UnforcePlanSql,
             StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void P2015_5_EachReportShowsItsDocumentedParts()
+    {
+        var overall = QueryStore.LayoutFor(QueryStoreReportKind.OverallResourceConsumption);
+        Assert.False(overall.ShowsPlans || overall.ShowsQueryList || overall.ShowsMetric || overall.ShowsStatistic || overall.ConfiguresTopCount);
+        var waits = QueryStore.LayoutFor(QueryStoreReportKind.QueryWaitStatistics);
+        Assert.Equal((false, true, true, true), (waits.ShowsMetric, waits.ShowsStatistic, waits.ShowsQueryList, waits.ShowsPlans));
+        var tracked = QueryStore.LayoutFor(QueryStoreReportKind.TrackedQueries);
+        Assert.Equal((true, false, true, false), (tracked.ShowsMetric, tracked.ShowsQueryList, tracked.ShowsPlans, tracked.ConfiguresTopCount));
+        var forced = QueryStore.LayoutFor(QueryStoreReportKind.QueriesWithForcedPlans);
+        Assert.Equal((false, true, false), (forced.ShowsViewToggle, forced.ShowsQueryList, forced.ConfiguresTopCount));
+        Assert.Equal(QueryStore.LayoutFor(QueryStoreReportKind.TopResourceConsumingQueries),
+            QueryStore.LayoutFor(QueryStoreReportKind.QueriesWithHighVariation));
+        Assert.Equal("WaitTime", QueryStoreReportOptions.For(QueryStoreReportKind.QueryWaitStatistics).Metric.Key);
+    }
+
+    [Fact]
+    public void P2015_5_HighVariationOffersStdDevAndVariationAndKeepsItAcrossMetrics()
+    {
+        var options = QueryStoreReportOptions.For(QueryStoreReportKind.QueriesWithHighVariation);
+        Assert.Equal(QueryStoreStatistic.StdDev, options.Statistic);
+        Assert.Equal([QueryStoreStatistic.StdDev, QueryStoreStatistic.Variation], QueryStore.StatisticsFor(options.Kind));
+        Assert.Equal(QueryStore.Statistics, QueryStore.StatisticsFor(QueryStoreReportKind.TopResourceConsumingQueries));
+        var dop = QueryStore.Metrics.Single(metric => metric.Key == "Dop");
+        Assert.Equal(QueryStoreStatistic.StdDev, options.WithMetric(dop).Statistic);
+        Assert.Equal(QueryStoreStatistic.Avg, QueryStoreReportOptions.Default.WithMetric(dop).Statistic);
+
+        var sql = QueryStore.BuildTopQueriesSql(options with { Statistic = QueryStoreStatistic.Variation });
+        // Variation divides the pooled standard deviation by the weighted average and keeps no unit.
+        Assert.Contains("SQRT(SUM(SQUARE(CAST(s.stdev_duration AS float)) * s.count_executions) / NULLIF(SUM(s.count_executions), 0)) / " +
+            "NULLIF(SUM(CAST(s.avg_duration AS float) * s.count_executions) / NULLIF(SUM(s.count_executions), 0), 0)", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("* 0.001", sql, StringComparison.Ordinal);
+        // Only queries that ran more than once can vary.
+        Assert.Contains("HAVING COUNT(DISTINCT p.plan_id) >= @min_plans AND SUM(s.count_executions) > 1", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("SUM(s.count_executions) > 1", QueryStore.BuildTopQueriesSql(QueryStoreReportOptions.Default), StringComparison.Ordinal);
+        var waitSql = QueryStore.BuildTopQueriesSql(options with { Metric = QueryStore.WaitTimeMetric, Statistic = QueryStoreStatistic.Variation });
+        Assert.Contains("SQRT(AVG(SQUARE(CAST(s.stdev_query_wait_time_ms AS float)))) / NULLIF(AVG(CAST(s.avg_query_wait_time_ms AS float)), 0)",
+            waitSql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void P2015_5_QueryWaitStatisticsGroupsByCategoryThenFiltersQueriesOfOne()
+    {
+        var options = QueryStoreReportOptions.For(QueryStoreReportKind.QueryWaitStatistics);
+        var categories = QueryStore.BuildWaitCategoriesSql(options);
+        Assert.Contains("FROM sys.query_store_wait_stats AS s", categories, StringComparison.Ordinal);
+        Assert.Contains("SUM(CAST(s.total_query_wait_time_ms AS float))", categories, StringComparison.Ordinal);
+        Assert.Contains("GROUP BY s.wait_category_desc", categories, StringComparison.Ordinal);
+        Assert.Contains("ORDER BY metric_value DESC", categories, StringComparison.Ordinal);
+        Assert.False(QueryStore.FiltersWaitCategory(options));
+        Assert.DoesNotContain("@wait_category", QueryStore.BuildTopQueriesSql(options), StringComparison.Ordinal);
+
+        var drilled = options with { WaitCategory = "Lock" };
+        Assert.True(QueryStore.FiltersWaitCategory(drilled));
+        Assert.Contains("AND s.wait_category_desc = @wait_category", QueryStore.BuildTopQueriesSql(drilled), StringComparison.Ordinal);
+        Assert.Contains("AND s.wait_category_desc = @wait_category", QueryStore.BuildPlanSummarySql(drilled), StringComparison.Ordinal);
+        // A runtime metric never filters by wait category.
+        Assert.False(QueryStore.FiltersWaitCategory(QueryStoreReportOptions.Default with { WaitCategory = "Lock" }));
+    }
+
+    [Fact]
+    public void P2015_5_ForcedPlansAndOverallConsumptionReadTheirViews()
+    {
+        Assert.Contains("WHERE p.is_forced_plan = 1", QueryStore.ForcedPlanQueriesSql, StringComparison.Ordinal);
+        Assert.Contains("NULLIF(p.last_force_failure_reason_desc, N'NONE')", QueryStore.ForcedPlanQueriesSql, StringComparison.Ordinal);
+        Assert.DoesNotContain("@minutes", QueryStore.ForcedPlanQueriesSql, StringComparison.Ordinal);
+        Assert.Contains("SUM(CAST(s.avg_duration AS float) * s.count_executions), 0) * 0.001 AS duration_ms", QueryStore.ConsumptionSql, StringComparison.Ordinal);
+        Assert.Contains("SUM(CAST(s.avg_logical_io_reads AS float) * s.count_executions), 0) * 8 AS logical_reads_kb", QueryStore.ConsumptionSql, StringComparison.Ordinal);
+        Assert.Contains("GROUP BY i.runtime_stats_interval_id, i.start_time", QueryStore.ConsumptionSql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void P2015_5_ListedForcedPlanCountsAsForcedWithoutRuntimeStatistics()
+    {
+        var start = DateTimeOffset.UnixEpoch;
+        QueryStorePlanPoint[] points = [new(2, start, 1, 1, false)];
+        Assert.Equal([2L, 5L], QueryStore.PlanIds(points, 5));
+        Assert.True(QueryStore.CanUnforcePlan(points, 5, forcedPlanId: 5));
+        Assert.False(QueryStore.CanForcePlan(points, 5, forcedPlanId: 5));
+        Assert.True(QueryStore.CanForcePlan(points, 2, forcedPlanId: 5));
+        Assert.False(QueryStore.CanUnforcePlan(points, 5));
     }
 
     private static Task<(ObjectExplorerModel Model, ObjectExplorerNode Database)> ExpandDatabaseAsync(bool queryStoreOn) =>

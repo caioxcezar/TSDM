@@ -61,6 +61,9 @@ public interface IDatabasePropertiesSession : IAsyncDisposable, IObjectPermissio
 
     Task<DatabaseExtendedPropertiesSnapshot> LoadExtendedPropertiesAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>Query Store page (DLG-004 §4; P2-015 §6).</summary>
+    Task<DatabaseQueryStoreSnapshot> LoadQueryStoreAsync(CancellationToken cancellationToken = default);
+
     Task ApplyBatchesAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default);
 }
 
@@ -728,19 +731,22 @@ public static class DatabasePropertiesModel
         "DatabasePropertiesPageOptions",
         "DatabasePropertiesPageChangeTracking",
         "DatabasePropertiesPagePermissions",
-        "DatabasePropertiesPageExtendedProperties"
+        "DatabasePropertiesPageExtendedProperties",
+        "DatabasePropertiesPageQueryStore"
     ];
 
     /// <summary>
     /// Combines changed batches across all Database Properties pages in DLG-004 §7.2 order:
     /// owner → filegroup adds → file adds/modifications → filegroup modifications →
-    /// file removes → filegroup removes → options/collation/scoped configurations → extended properties.
+    /// file removes → filegroup removes → options/collation/scoped configurations → extended properties →
+    /// Query Store options.
     /// </summary>
     public static IReadOnlyList<string> BuildAllBatches(
         DatabasePropertiesFilesModel? files,
         DatabasePropertiesFilegroupsModel? filegroups,
         DatabasePropertiesOptionsModel? options,
-        DatabasePropertiesExtendedPropertiesModel? extendedProperties)
+        DatabasePropertiesExtendedPropertiesModel? extendedProperties,
+        DatabasePropertiesQueryStoreModel? queryStore = null)
     {
         var batches = new List<string>();
         if (files is not null)
@@ -759,6 +765,8 @@ public static class DatabasePropertiesModel
             batches.AddRange(options.BuildBatches());
         if (extendedProperties is not null)
             batches.AddRange(extendedProperties.BuildBatches());
+        if (queryStore is not null)
+            batches.AddRange(queryStore.BuildBatches());
         return batches;
     }
 

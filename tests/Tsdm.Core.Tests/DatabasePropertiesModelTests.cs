@@ -149,7 +149,8 @@ public class DatabasePropertiesModelTests
             "DatabasePropertiesPageOptions",
             "DatabasePropertiesPageChangeTracking",
             "DatabasePropertiesPagePermissions",
-            "DatabasePropertiesPageExtendedProperties"
+            "DatabasePropertiesPageExtendedProperties",
+            "DatabasePropertiesPageQueryStore"
         ], DatabasePropertiesModel.PageResourceKeys);
     }
 

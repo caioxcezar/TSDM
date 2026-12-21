@@ -24,6 +24,7 @@ internal sealed class SqlQueryStoreReportSource(
             command.Parameters.Add("@minutes", SqlDbType.Int).Value = options.Interval.Minutes;
             if (compares)
                 command.Parameters.Add("@history_minutes", SqlDbType.Int).Value = options.HistoryInterval!.Minutes;
+            BindWaitCategory(command, options);
         }, reader => new QueryStoreTopQuery(
             QueryId: Convert.ToInt64(reader.GetValue(0), CultureInfo.InvariantCulture),
             Value: Number(reader, 1) ?? 0,
@@ -45,6 +46,7 @@ internal sealed class SqlQueryStoreReportSource(
         {
             command.Parameters.Add("@query_id", SqlDbType.BigInt).Value = queryId;
             command.Parameters.Add("@minutes", SqlDbType.Int).Value = options.PlanSummaryMinutes;
+            BindWaitCategory(command, options);
         }, reader => new QueryStorePlanPoint(
             PlanId: Convert.ToInt64(reader.GetValue(0), CultureInfo.InvariantCulture),
             IntervalStart: reader.GetDateTimeOffset(1),
@@ -52,6 +54,50 @@ internal sealed class SqlQueryStoreReportSource(
             ExecutionCount: reader.IsDBNull(3) ? 0 : Convert.ToInt64(reader.GetValue(3), CultureInfo.InvariantCulture),
             IsForced: !reader.IsDBNull(4) && Convert.ToInt32(reader.GetValue(4), CultureInfo.InvariantCulture) == 1),
             cancellationToken);
+    }
+
+    public Task<IReadOnlyList<QueryStoreWaitCategory>> LoadWaitCategoriesAsync(QueryStoreReportOptions options,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return ReadAsync(QueryStore.BuildWaitCategoriesSql(options),
+            command => command.Parameters.Add("@minutes", SqlDbType.Int).Value = options.Interval.Minutes,
+            reader => new QueryStoreWaitCategory(
+                reader.IsDBNull(0) ? string.Empty : reader.GetString(0),
+                reader.IsDBNull(1) ? 0 : Convert.ToDouble(reader.GetValue(1), CultureInfo.InvariantCulture)),
+            cancellationToken);
+    }
+
+    public Task<IReadOnlyList<QueryStoreTopQuery>> LoadForcedPlanQueriesAsync(CancellationToken cancellationToken) =>
+        ReadAsync(QueryStore.ForcedPlanQueriesSql, _ => { }, reader => new QueryStoreTopQuery(
+            QueryId: Convert.ToInt64(reader.GetValue(0), CultureInfo.InvariantCulture),
+            Value: 0,
+            ExecutionCount: 0,
+            PlanCount: Convert.ToInt32(reader.GetValue(3), CultureInfo.InvariantCulture),
+            ObjectName: reader.IsDBNull(2) ? null : reader.GetString(2),
+            ForcedPlanId: Convert.ToInt64(reader.GetValue(1), CultureInfo.InvariantCulture),
+            ForceFailureCount: reader.IsDBNull(4) ? 0 : Convert.ToInt64(reader.GetValue(4), CultureInfo.InvariantCulture),
+            LastForceFailure: reader.IsDBNull(5) ? null : reader.GetString(5)), cancellationToken);
+
+    public Task<IReadOnlyList<QueryStoreConsumptionPoint>> LoadConsumptionAsync(QueryStoreReportOptions options,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return ReadAsync(QueryStore.ConsumptionSql,
+            command => command.Parameters.Add("@minutes", SqlDbType.Int).Value = options.Interval.Minutes,
+            reader => new QueryStoreConsumptionPoint(
+                IntervalStart: reader.GetDateTimeOffset(0),
+                DurationMs: Convert.ToDouble(reader.GetValue(1), CultureInfo.InvariantCulture),
+                ExecutionCount: Convert.ToInt64(reader.GetValue(2), CultureInfo.InvariantCulture),
+                CpuTimeMs: Convert.ToDouble(reader.GetValue(3), CultureInfo.InvariantCulture),
+                LogicalReadsKb: Convert.ToDouble(reader.GetValue(4), CultureInfo.InvariantCulture)),
+            cancellationToken);
+    }
+
+    private static void BindWaitCategory(SqlCommand command, QueryStoreReportOptions options)
+    {
+        if (QueryStore.FiltersWaitCategory(options))
+            command.Parameters.Add("@wait_category", SqlDbType.NVarChar, 60).Value = options.WaitCategory;
     }
 
     public async Task<string?> LoadPlanXmlAsync(long planId, CancellationToken cancellationToken)

@@ -8654,6 +8654,226 @@
     <value>Extended Properties</value>
     <comment>Extended Properties page title in the Database Properties dialog (DLG-004 §4).</comment>
   </data>
+  <data name="DatabasePropertiesPageQueryStore" xml:space="preserve">
+    <value>Query Store</value>
+    <comment>Query Store page title in the Database Properties dialog (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseQueryStoreCategoryGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>Query Store page grid category.</comment>
+  </data>
+  <data name="DatabaseQueryStoreCategoryMonitoring" xml:space="preserve">
+    <value>Monitoring</value>
+    <comment>Query Store page grid category.</comment>
+  </data>
+  <data name="DatabaseQueryStoreCategoryRetention" xml:space="preserve">
+    <value>Query Store Retention</value>
+    <comment>Query Store page grid category.</comment>
+  </data>
+  <data name="DatabaseQueryStoreCategoryWaitStatistics" xml:space="preserve">
+    <value>Wait Statistics Capture</value>
+    <comment>Query Store page grid category.</comment>
+  </data>
+  <data name="DatabaseQueryStoreOperationModeActual" xml:space="preserve">
+    <value>Operation Mode (Actual)</value>
+    <comment>Query Store page row: the state the server reports.</comment>
+  </data>
+  <data name="DatabaseQueryStoreOperationModeActualDescription" xml:space="preserve">
+    <value>The operation mode Query Store is in now. It can differ from the requested mode, for example when the store is full.</value>
+    <comment>Description of the Operation Mode (Actual) row.</comment>
+  </data>
+  <data name="DatabaseQueryStoreOperationModeRequested" xml:space="preserve">
+    <value>Operation Mode (Requested)</value>
+    <comment>Query Store page row: the requested state.</comment>
+  </data>
+  <data name="DatabaseQueryStoreOperationModeRequestedDescription" xml:space="preserve">
+    <value>Off turns Query Store off. Read Only keeps the collected data without collecting more. Read Write collects query plans and runtime statistics.</value>
+    <comment>Description of the Operation Mode (Requested) row.</comment>
+  </data>
+  <data name="DatabaseQueryStoreDataFlushInterval" xml:space="preserve">
+    <value>Data Flush Interval (Minutes)</value>
+    <comment>Query Store page row.</comment>
+  </data>
+  <data name="DatabaseQueryStoreDataFlushIntervalDescription" xml:space="preserve">
+    <value>How often the data collected in memory is written to disk.</value>
+    <comment>Description of the Data Flush Interval row.</comment>
+  </data>
+  <data name="DatabaseQueryStoreStatisticsCollectionInterval" xml:space="preserve">
+    <value>Statistics Collection Interval</value>
+    <comment>Query Store page row.</comment>
+  </data>
+  <data name="DatabaseQueryStoreStatisticsCollectionIntervalDescription" xml:space="preserve">
+    <value>The length of each runtime statistics interval.</value>
+    <comment>Description of the Statistics Collection Interval row.</comment>
+  </data>
+  <data name="DatabaseQueryStoreMaxPlansPerQuery" xml:space="preserve">
+    <value>Max Plans Per Query</value>
+    <comment>Query Store page row.</comment>
+  </data>
+  <data name="DatabaseQueryStoreMaxPlansPerQueryDescription" xml:space="preserve">
+    <value>The most plans Query Store keeps for one query.</value>
+    <comment>Description of the Max Plans Per Query row.</comment>
+  </data>
+  <data name="DatabaseQueryStoreMaxSize" xml:space="preserve">
+    <value>Max Size (MB)</value>
+    <comment>Query Store page row.</comment>
+  </data>
+  <data name="DatabaseQueryStoreMaxSizeDescription" xml:space="preserve">
+    <value>The most space Query Store may use. When it is full, Query Store switches to Read Only.</value>
+    <comment>Description of the Max Size row.</comment>
+  </data>
+  <data name="DatabaseQueryStoreCaptureMode" xml:space="preserve">
+    <value>Query Store Capture Mode</value>
+    <comment>Query Store page row.</comment>
+  </data>
+  <data name="DatabaseQueryStoreCaptureModeDescription" xml:space="preserve">
+    <value>All captures every query. Auto skips infrequent queries and queries with insignificant cost. None captures no new queries.</value>
+    <comment>Description of the Query Store Capture Mode row.</comment>
+  </data>
+  <data name="DatabaseQueryStoreSizeBasedCleanupMode" xml:space="preserve">
+    <value>Size Based Cleanup Mode</value>
+    <comment>Query Store page row.</comment>
+  </data>
+  <data name="DatabaseQueryStoreSizeBasedCleanupModeDescription" xml:space="preserve">
+    <value>Auto removes the oldest and least expensive queries when the store nears its maximum size.</value>
+    <comment>Description of the Size Based Cleanup Mode row.</comment>
+  </data>
+  <data name="DatabaseQueryStoreStaleQueryThreshold" xml:space="preserve">
+    <value>Stale Query Threshold (Days)</value>
+    <comment>Query Store page row.</comment>
+  </data>
+  <data name="DatabaseQueryStoreStaleQueryThresholdDescription" xml:space="preserve">
+    <value>How many days Query Store keeps data for a query.</value>
+    <comment>Description of the Stale Query Threshold row.</comment>
+  </data>
+  <data name="DatabaseQueryStoreWaitStatsCaptureMode" xml:space="preserve">
+    <value>Wait Statistics Capture Mode</value>
+    <comment>Query Store page row.</comment>
+  </data>
+  <data name="DatabaseQueryStoreWaitStatsCaptureModeDescription" xml:space="preserve">
+    <value>Whether Query Store collects wait statistics per query.</value>
+    <comment>Description of the Wait Statistics Capture Mode row.</comment>
+  </data>
+  <data name="DatabaseQueryStoreModeOff" xml:space="preserve">
+    <value>Off</value>
+    <comment>Query Store operation mode.</comment>
+  </data>
+  <data name="DatabaseQueryStoreModeReadOnly" xml:space="preserve">
+    <value>Read only</value>
+    <comment>Query Store operation mode.</comment>
+  </data>
+  <data name="DatabaseQueryStoreModeReadWrite" xml:space="preserve">
+    <value>Read write</value>
+    <comment>Query Store operation mode.</comment>
+  </data>
+  <data name="DatabaseQueryStoreModeError" xml:space="preserve">
+    <value>Error</value>
+    <comment>Query Store actual operation mode when the store is in an error state.</comment>
+  </data>
+  <data name="DatabaseQueryStoreInterval1Minute" xml:space="preserve">
+    <value>1 Minute</value>
+    <comment>Query Store statistics collection interval.</comment>
+  </data>
+  <data name="DatabaseQueryStoreInterval5Minutes" xml:space="preserve">
+    <value>5 Minutes</value>
+    <comment>Query Store statistics collection interval.</comment>
+  </data>
+  <data name="DatabaseQueryStoreInterval10Minutes" xml:space="preserve">
+    <value>10 Minutes</value>
+    <comment>Query Store statistics collection interval.</comment>
+  </data>
+  <data name="DatabaseQueryStoreInterval15Minutes" xml:space="preserve">
+    <value>15 Minutes</value>
+    <comment>Query Store statistics collection interval.</comment>
+  </data>
+  <data name="DatabaseQueryStoreInterval30Minutes" xml:space="preserve">
+    <value>30 Minutes</value>
+    <comment>Query Store statistics collection interval.</comment>
+  </data>
+  <data name="DatabaseQueryStoreInterval1Hour" xml:space="preserve">
+    <value>1 Hour</value>
+    <comment>Query Store statistics collection interval.</comment>
+  </data>
+  <data name="DatabaseQueryStoreInterval1Day" xml:space="preserve">
+    <value>1 Day</value>
+    <comment>Query Store statistics collection interval.</comment>
+  </data>
+  <data name="DatabaseQueryStoreCaptureAll" xml:space="preserve">
+    <value>All</value>
+    <comment>Query Store capture mode.</comment>
+  </data>
+  <data name="DatabaseQueryStoreCaptureAuto" xml:space="preserve">
+    <value>Auto</value>
+    <comment>Query Store capture mode.</comment>
+  </data>
+  <data name="DatabaseQueryStoreCaptureNone" xml:space="preserve">
+    <value>None</value>
+    <comment>Query Store capture mode.</comment>
+  </data>
+  <data name="DatabaseQueryStoreCaptureCustom" xml:space="preserve">
+    <value>Custom</value>
+    <comment>Query Store capture mode set by a custom capture policy; shown read-only.</comment>
+  </data>
+  <data name="DatabaseQueryStoreCleanupAuto" xml:space="preserve">
+    <value>Auto</value>
+    <comment>Query Store size based cleanup mode.</comment>
+  </data>
+  <data name="DatabaseQueryStoreValueOn" xml:space="preserve">
+    <value>On</value>
+    <comment>Query Store On value.</comment>
+  </data>
+  <data name="DatabaseQueryStoreValueOff" xml:space="preserve">
+    <value>Off</value>
+    <comment>Query Store Off value.</comment>
+  </data>
+  <data name="DatabaseQueryStoreCurrentDiskUsage" xml:space="preserve">
+    <value>Current Disk Usage</value>
+    <comment>Heading of the Query Store page disk usage pies.</comment>
+  </data>
+  <data name="DatabaseQueryStoreUsedSlice" xml:space="preserve">
+    <value>Used</value>
+    <comment>Query Store pie slice: the space Query Store uses.</comment>
+  </data>
+  <data name="DatabaseQueryStoreQueryStoreSlice" xml:space="preserve">
+    <value>Query Store</value>
+    <comment>Database pie slice: the space Query Store uses in the database.</comment>
+  </data>
+  <data name="DatabaseQueryStoreOtherDataSlice" xml:space="preserve">
+    <value>Other Data</value>
+    <comment>Database pie slice: the rest of the database.</comment>
+  </data>
+  <data name="DatabaseQueryStoreAvailableSlice" xml:space="preserve">
+    <value>Available</value>
+    <comment>Query Store pie slice: the space left up to the Query Store maximum size.</comment>
+  </data>
+  <data name="DatabaseQueryStoreDatabaseUsageText" xml:space="preserve">
+    <value>Database Size: {0} MB (Query Store Used {1} MB, Other Data {2} MB)</value>
+    <comment>Text beside the database pie. {0} total, {1} Query Store, {2} rest, in megabytes.</comment>
+  </data>
+  <data name="DatabaseQueryStoreUsageText" xml:space="preserve">
+    <value>Query Store Size: {0} MB (Used {1} MB, Available {2} MB)</value>
+    <comment>Text beside the Query Store pie. {0} maximum, {1} used, {2} available, in megabytes.</comment>
+  </data>
+  <data name="DatabaseQueryStoreDatabaseSizeTitle" xml:space="preserve">
+    <value>Database Size: {0} MB</value>
+    <comment>Caption of the database pie on the Query Store page. {0} is the database size in megabytes.</comment>
+  </data>
+  <data name="DatabaseQueryStoreSizeTitle" xml:space="preserve">
+    <value>Query Store Size: {0} MB</value>
+    <comment>Caption of the Query Store pie. {0} is the Query Store maximum size in megabytes.</comment>
+  </data>
+  <data name="DatabaseQueryStoreSliceLegend" xml:space="preserve">
+    <value>{0}: {1} MB</value>
+    <comment>Legend row of a Query Store page pie. {0} is the slice name, {1} its size in megabytes.</comment>
+  </data>
+  <data name="DatabaseQueryStorePurge" xml:space="preserve">
+    <value>Purge Query Data</value>
+    <comment>Query Store page button that deletes all Query Store data of the database.</comment>
+  </data>
+  <data name="DatabaseQueryStorePurgeConfirm" xml:space="preserve">
+    <value>Do you want to delete all Query Store data of database {0}? This cannot be undone.</value>
+    <comment>Purge Query Data confirmation. {0} is the database name.</comment>
+  </data>
   <data name="DatabasePropertiesCategoryBackup" xml:space="preserve">
     <value>Backup</value>
     <comment>Backup category on the Database Properties General page (DLG-004 §4).</comment>
@@ -18710,6 +18930,10 @@ Last executed: {3}</value>
     <value>No queries were recorded in the selected time interval.</value>
     <comment>Shown when the Query Store report has no rows.</comment>
   </data>
+  <data name="QueryStoreNoForcedPlans" xml:space="preserve">
+    <value>No query has a forced plan.</value>
+    <comment>Queries With Forced Plans status when no plan is forced.</comment>
+  </data>
   <data name="QueryStorePlanUnavailable" xml:space="preserve">
     <value>The plan is no longer available in Query Store.</value>
     <comment>Shown when the selected plan cannot be read.</comment>
@@ -18837,5 +19061,97 @@ Last executed: {3}</value>
   <data name="QueryStoreGridHistory" xml:space="preserve">
     <value>History</value>
     <comment>Regressed Queries grid column: the statistic in the history interval.</comment>
+  </data>
+  <data name="QueryStoreStatisticVariation" xml:space="preserve">
+    <value>Variation</value>
+    <comment>Query Store statistic: the standard deviation divided by the average (Queries With High Variation).</comment>
+  </data>
+  <data name="QueryStoreTrackingQueryLabel" xml:space="preserve">
+    <value>Tracking query:</value>
+    <comment>Tracked Queries toolbar label of the query id box.</comment>
+  </data>
+  <data name="QueryStoreTrackingQueryName" xml:space="preserve">
+    <value>Tracking query</value>
+    <comment>Accessible name of the Tracked Queries query id box.</comment>
+  </data>
+  <data name="QueryStoreTrack" xml:space="preserve">
+    <value>Track</value>
+    <comment>Tracked Queries button that shows the plan summary of the query id in the box.</comment>
+  </data>
+  <data name="QueryStoreTrackingPrompt" xml:space="preserve">
+    <value>Enter a query id in Tracking query and choose Track.</value>
+    <comment>Tracked Queries status before a query is tracked.</comment>
+  </data>
+  <data name="QueryStoreTrackingNoData" xml:space="preserve">
+    <value>Query {0} has no runtime statistics in the selected interval.</value>
+    <comment>Tracked Queries status when the tracked query did not run. {0} is the query id.</comment>
+  </data>
+  <data name="QueryStoreWaitChartName" xml:space="preserve">
+    <value>Wait categories</value>
+    <comment>Accessible name of the Query Wait Statistics category chart.</comment>
+  </data>
+  <data name="QueryStoreViewCategoryQueries" xml:space="preserve">
+    <value>View Queries</value>
+    <comment>Query Wait Statistics button that lists the queries waiting on the selected category.</comment>
+  </data>
+  <data name="QueryStoreBackToCategories" xml:space="preserve">
+    <value>Back to Categories</value>
+    <comment>Query Wait Statistics button that returns to the wait categories.</comment>
+  </data>
+  <data name="QueryStoreCategoryBarName" xml:space="preserve">
+    <value>{0}: {1}</value>
+    <comment>Accessible name of one wait category. {0} is the server's wait category name, {1} the wait time value.</comment>
+  </data>
+  <data name="QueryStoreWaitCategoriesHeader" xml:space="preserve">
+    <value>Wait categories: Wait Time (ms), {0}</value>
+    <comment>Heading of the Query Wait Statistics categories pane. {0} is the statistic.</comment>
+  </data>
+  <data name="QueryStoreWaitQueriesHeader" xml:space="preserve">
+    <value>Top {0} queries waiting on {1}: Wait Time (ms), {2}</value>
+    <comment>Heading of the queries of one wait category. {0} is the number of queries, {1} the wait category, {2} the statistic.</comment>
+  </data>
+  <data name="QueryStoreForcedPlansHeader" xml:space="preserve">
+    <value>Queries with forced plans</value>
+    <comment>Heading of the Queries With Forced Plans pane.</comment>
+  </data>
+  <data name="QueryStoreHighVariationHeader" xml:space="preserve">
+    <value>Top {0} queries with high variation: {1}, {2}</value>
+    <comment>Heading of the Queries With High Variation pane. {0} is the number of queries, {1} the metric, {2} the statistic.</comment>
+  </data>
+  <data name="QueryStoreGridWaitCategory" xml:space="preserve">
+    <value>Wait Category</value>
+    <comment>Query Wait Statistics grid column: the wait category.</comment>
+  </data>
+  <data name="QueryStoreGridForcedPlan" xml:space="preserve">
+    <value>Forced Plan</value>
+    <comment>Queries With Forced Plans grid column: the id of the forced plan.</comment>
+  </data>
+  <data name="QueryStoreGridForceFailures" xml:space="preserve">
+    <value>Failures</value>
+    <comment>Queries With Forced Plans grid column: how often forcing the plan failed.</comment>
+  </data>
+  <data name="QueryStoreGridLastForceFailure" xml:space="preserve">
+    <value>Last Failure</value>
+    <comment>Queries With Forced Plans grid column: the server's reason for the last forcing failure.</comment>
+  </data>
+  <data name="QueryStoreForcedRowName" xml:space="preserve">
+    <value>Query {0}, forced plan {1}</value>
+    <comment>Accessible name of one Queries With Forced Plans row. {0} is the query id, {1} the forced plan id.</comment>
+  </data>
+  <data name="QueryStoreConsumptionExecutions" xml:space="preserve">
+    <value>Execution Count</value>
+    <comment>Overall Resource Consumption chart: executions of all queries per interval.</comment>
+  </data>
+  <data name="QueryStoreConsumptionHeader" xml:space="preserve">
+    <value>{0} (total {1})</value>
+    <comment>Heading of one Overall Resource Consumption chart. {0} is the chart name, {1} the total over the shown intervals.</comment>
+  </data>
+  <data name="QueryStoreConsumptionBarName" xml:space="preserve">
+    <value>{1} at {0}: {2}</value>
+    <comment>Accessible name of one Overall Resource Consumption bar. {0} is the interval start, {1} the chart name, {2} the value.</comment>
+  </data>
+  <data name="QueryStoreConsumptionDetail" xml:space="preserve">
+    <value>{0}: Duration (ms) {1}, Execution Count {2}, CPU Time (ms) {3}, Logical Reads (KB) {4}</value>
+    <comment>Overall Resource Consumption line for the selected interval. {0} is the interval start, {1}-{4} the values.</comment>
   </data>
 </root>
