@@ -323,9 +323,251 @@ public class XEventProfilerUiTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task P2014_5_FilterOnDatabaseNameSalesHidesEventsFromOtherDatabases()
+    {
+        var session = new XEventServerSession();
+        var window = new MainWindow { Width = 1100, Height = 640 };
+        window.Show();
+        try
+        {
+            var folder = await ExpandProfilerAsync(window, session);
+            window.Explorer.SelectedNode = folder.Children[0];
+            session.Pending.Enqueue([
+                DbEvent(1, "sql_batch_completed", "SELECT * FROM dbo.Orders", "1200", "Sales"),
+                DbEvent(2, "sql_batch_completed", "SELECT name FROM sys.databases", "45", "master"),
+                DbEvent(3, "rpc_completed", "", "310", "Analytics", statement: "EXEC dbo.Rebuild")]);
+            window.Commands[XEventProfiler.LaunchSessionCommandName].Execute(null);
+            var view = await WaitForViewerAsync(window);
+            await WaitUntilAsync(window, () => view.Grid.RowCount == 3);
+
+            // Open the Filters dialog via Ctrl+R (P2-014 §8), add database_name = Sales, and confirm.
+            var dialogTask = view.ShowFiltersDialogAsync();
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<XEventFiltersDialog>().Any());
+            var dialog = Assert.Single(window.OwnedWindows.OfType<XEventFiltersDialog>());
+            dialog.AddClause(new XEventFilterClause("database_name", XEventFilterOperator.Equals, "Sales"));
+            var ok = Assert.Single(dialog.GetVisualDescendants().OfType<Button>(), b => b.Name == "XEventFiltersOkButton");
+            ok.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            await dialogTask;
+            Update(window);
+
+            Assert.Equal(1, view.Grid.RowCount);
+            Assert.Equal("SELECT * FROM dbo.Orders", view.Projection.GetEvent(0)!.GetValue("batch_text"));
+            Assert.Contains("(filtered: 1 of 3)", view.Status.Text, StringComparison.Ordinal);
+
+            // Newly polled events from other databases stay hidden while Sales events appear.
+            session.Pending.Enqueue([
+                DbEvent(4, "sql_batch_completed", "SELECT 1", "10", "master"),
+                DbEvent(5, "sql_batch_completed", "SELECT * FROM dbo.Invoices", "850", "Sales")]);
+            await view.PollAsync();
+            Update(window);
+
+            Assert.Equal(2, view.Grid.RowCount);
+            Assert.Contains("(filtered: 2 of 5)", view.Status.Text, StringComparison.Ordinal);
+            Assert.All(Enumerable.Range(0, view.Grid.RowCount), r =>
+                Assert.Equal("Sales", view.Projection.GetEvent(r)!.GetValue("database_name")));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2014_6_ChooseColumnsAddsRemovesAndMergesGridColumns()
+    {
+        var session = new XEventServerSession();
+        var window = new MainWindow { Width = 1100, Height = 640 };
+        window.Show();
+        try
+        {
+            var folder = await ExpandProfilerAsync(window, session);
+            window.Explorer.SelectedNode = folder.Children[0];
+            session.Pending.Enqueue([
+                DbEvent(1, "sql_batch_completed", "SELECT * FROM dbo.Customers", "1532", "Sales"),
+                DbEvent(2, "rpc_completed", "", "210", "Sales", statement: "EXEC dbo.GetOrders"),
+                DbEvent(3, "sql_batch_completed", "SELECT name FROM sys.databases", "42", "master")]);
+            window.Commands[XEventProfiler.LaunchSessionCommandName].Execute(null);
+            var view = await WaitForViewerAsync(window);
+            await WaitUntilAsync(window, () => view.Grid.RowCount == 3);
+
+            Assert.DoesNotContain("database_name", view.Grid.Columns);
+            Assert.Contains("cpu_time", view.Grid.Columns);
+
+            var dialogTask = view.ShowChooseColumnsDialogAsync();
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<XEventChooseColumnsDialog>().Any());
+            var dialog = Assert.Single(window.OwnedWindows.OfType<XEventChooseColumnsDialog>());
+
+            // Add database_name from Available to Selected.
+            dialog.AvailableList.SelectedItem = "database_name";
+            var addBtn = Assert.Single(dialog.GetVisualDescendants().OfType<Button>(), b => b.Name == "XEventColumnsAddButton");
+            addBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+
+            // Remove cpu_time from Selected.
+            dialog.SelectedList.SelectedItem = "cpu_time";
+            var removeBtn = Assert.Single(dialog.GetVisualDescendants().OfType<Button>(), b => b.Name == "XEventColumnsRemoveButton");
+            removeBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+
+            // Create a merged column combining batch_text and statement.
+            dialog.MergeNameInput.Text = "command";
+            dialog.MergeSourceInput.Text = "batch_text, statement";
+            var mergeBtn = Assert.Single(dialog.GetVisualDescendants().OfType<Button>(), b => b.Name == "XEventColumnsMergeButton");
+            mergeBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+
+            var ok = Assert.Single(dialog.GetVisualDescendants().OfType<Button>(), b => b.Name == "XEventChooseColumnsOkButton");
+            ok.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            await dialogTask;
+            Update(window);
+
+            Assert.Contains("database_name", view.Grid.Columns);
+            Assert.DoesNotContain("cpu_time", view.Grid.Columns);
+            Assert.Contains("command", view.Grid.Columns);
+
+            var commandCol = view.Grid.Columns.ToList().IndexOf("command");
+            var dbCol = view.Grid.Columns.ToList().IndexOf("database_name");
+            Assert.Equal("Sales", view.Projection.GetRowValues(0)[dbCol]);
+            Assert.Equal("SELECT * FROM dbo.Customers", view.Projection.GetRowValues(0)[commandCol]);
+            Assert.Equal("EXEC dbo.GetOrders", view.Projection.GetRowValues(1)[commandCol]);
+
+            var captureDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_DIR");
+            if (!string.IsNullOrWhiteSpace(captureDir))
+            {
+                view.ApplyFilter(new XEventFilter(XEventTimeRange.None,
+                    [new XEventFilterClause("database_name", XEventFilterOperator.Equals, "Sales")]));
+                Update(window);
+                Capture(window, captureDir, "P-40");
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2014_GroupingAndExportCsv_GroupsEventsAndExportsVisibleAndSelectedRows()
+    {
+        var session = new XEventServerSession();
+        var window = new MainWindow { Width = 1100, Height = 640 };
+        var tempDir = Path.Combine(Path.GetTempPath(), $"tsdm-xevent-export-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        window.Show();
+        try
+        {
+            var folder = await ExpandProfilerAsync(window, session);
+            window.Explorer.SelectedNode = folder.Children[0];
+            session.Pending.Enqueue([
+                DbEvent(1, "sql_batch_completed", "SELECT 1", "100", "Sales"),
+                DbEvent(2, "sql_batch_completed", "SELECT 2", "300", "Sales"),
+                DbEvent(3, "sql_batch_completed", "SELECT 3", "50", "master")]);
+            window.Commands[XEventProfiler.LaunchSessionCommandName].Execute(null);
+            var view = await WaitForViewerAsync(window);
+            await WaitUntilAsync(window, () => view.Grid.RowCount == 3);
+
+            // Configure grouping via the Grouping dialog.
+            var dialogTask = view.ShowGroupingDialogAsync();
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<XEventGroupingDialog>().Any());
+            var dialog = Assert.Single(window.OwnedWindows.OfType<XEventGroupingDialog>());
+            dialog.AvailableList.SelectedItem = "database_name";
+            Assert.Single(dialog.GetVisualDescendants().OfType<Button>(), b => b.Name == "XEventGroupingAddButton")
+                .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            dialog.FunctionBox.SelectedIndex = 0; // SUM
+            dialog.FieldBox.SelectedItem = "duration";
+            Assert.Single(dialog.GetVisualDescendants().OfType<Button>(), b => b.Name == "XEventAddAggregationButton")
+                .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Assert.Single(dialog.GetVisualDescendants().OfType<Button>(), b => b.Name == "XEventGroupingOkButton")
+                .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            await dialogTask;
+            Update(window);
+
+            Assert.Equal(["database_name", "Count", "SUM(duration)"], view.Grid.Columns);
+            Assert.Equal(2, view.Grid.RowCount);
+            Assert.Equal(["Sales", "2", "400"], view.Projection.GetRowValues(0));
+            Assert.Equal(["master", "1", "50"], view.Projection.GetRowValues(1));
+            Assert.Contains("(2 groups)", view.Status.Text, StringComparison.Ordinal);
+
+            // Export all visible grouped rows to CSV.
+            var allPath = Path.Combine(tempDir, "all.csv");
+            view.PickExportPathOverride = _ => Task.FromResult<string?>(allPath);
+            Assert.True(await view.ExportCsvAsync(selectedOnly: false));
+            var allLines = File.ReadAllLines(allPath);
+            Assert.Equal(3, allLines.Length);
+            Assert.Equal("database_name,Count,SUM(duration)", allLines[0]);
+            Assert.Equal("Sales,2,400", allLines[1]);
+            Assert.Equal("master,1,50", allLines[2]);
+
+            // Select only row 1 ("master") and export selected rows.
+            view.Grid.Surface.MoveCurrentCell(1, 0);
+            Update(window);
+            var selectedPath = Path.Combine(tempDir, "selected.csv");
+            view.PickExportPathOverride = _ => Task.FromResult<string?>(selectedPath);
+            Assert.True(await view.ExportCsvAsync(selectedOnly: true));
+            var selectedLines = File.ReadAllLines(selectedPath);
+            Assert.Equal(2, selectedLines.Length);
+            Assert.Equal("database_name,Count,SUM(duration)", selectedLines[0]);
+            Assert.Equal("master,1,50", selectedLines[1]);
+        }
+        finally
+        {
+            window.Close();
+            try { Directory.Delete(tempDir, recursive: true); } catch { /* best effort */ }
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2014_ColumnHeaderSortPausesAutoScroll_AndFindBarJumpsToMatch()
+    {
+        var session = new XEventServerSession();
+        var window = new MainWindow { Width = 1100, Height = 640 };
+        window.Show();
+        try
+        {
+            var folder = await ExpandProfilerAsync(window, session);
+            window.Explorer.SelectedNode = folder.Children[0];
+            session.Pending.Enqueue([
+                DbEvent(1, "sql_batch_completed", "SELECT first", "500", "Sales"),
+                DbEvent(2, "sql_batch_completed", "SELECT target_needle", "100", "master"),
+                DbEvent(3, "sql_batch_completed", "SELECT third", "900", "Sales")]);
+            window.Commands[XEventProfiler.LaunchSessionCommandName].Execute(null);
+            var view = await WaitForViewerAsync(window);
+            await WaitUntilAsync(window, () => view.Grid.RowCount == 3);
+
+            Assert.True(view.AutoScroll.IsChecked);
+
+            // Clicking the duration column header sorts ascending and pauses Auto Scroll.
+            var durationCol = view.Grid.Columns.ToList().IndexOf("duration");
+            Assert.True(view.Grid.Surface.InterceptColumnHeaderClick!(durationCol));
+            Update(window);
+
+            Assert.False(view.AutoScroll.IsChecked);
+            Assert.Equal("100", view.Projection.GetEvent(0)!.GetValue("duration"));
+            Assert.Equal("500", view.Projection.GetEvent(1)!.GetValue("duration"));
+            Assert.Equal("900", view.Projection.GetEvent(2)!.GetValue("duration"));
+
+            // Find bar jumps to the row containing "third".
+            view.OpenFindBar(column: null);
+            Assert.True(view.IsFindBarOpen);
+            view.FindInput.Text = "third";
+            Assert.True(view.FindNext());
+            Assert.Equal(2, view.Grid.Surface.CurrentCell?.Row);
+            Assert.Equal("SELECT third", view.SelectedEvent?.GetValue("batch_text"));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private static XEventRecord Event(long sequence, string name, string batchText, string duration) => new(
         sequence, name, new DateTime(2026, 11, 15, 14, 2, 11).AddSeconds(sequence),
         [new("batch_text", batchText), new("duration", duration), new("cpu_time", "0"),
+            new("client_app_name", "TSDM"), new("session_id", "57")]);
+
+    private static XEventRecord DbEvent(long sequence, string name, string batchText, string duration,
+        string databaseName, string statement = "") => new(
+        sequence, name, new DateTime(2026, 11, 15, 14, 2, 11).AddSeconds(sequence),
+        [new("batch_text", batchText), new("statement", statement), new("database_name", databaseName),
+            new("duration", duration), new("cpu_time", "0"),
             new("client_app_name", "TSDM"), new("session_id", "57")]);
 
     private static async Task<ObjectExplorerNode> ExpandProfilerAsync(MainWindow window, XEventServerSession session)

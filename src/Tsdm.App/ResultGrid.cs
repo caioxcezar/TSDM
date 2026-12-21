@@ -428,16 +428,18 @@ internal sealed class ResultGrid : Grid, IDisposable
     public int RowCount => Surface.RowCount;
 
     /// <summary>Shows rows appended to the store and optionally displays the Edit Rows placeholder.</summary>
-    public void Refresh(bool showPlaceholder = false)
+    public void Refresh(bool showPlaceholder = false, bool force = false)
     {
         if (_disposed)
             return;
         int count = _rowCountOverride?.Invoke() ?? Store.Count;
-        if (count == Surface.RowCount && showPlaceholder == Surface.PlaceholderRow.HasValue)
+        if (!force && count == Surface.RowCount && showPlaceholder == Surface.PlaceholderRow.HasValue)
             return;
         FitColumns(remeasure: false, count);
         _layout.FitRowHeader(count, Surface.MeasureText("0"));
         Surface.SetRowCount(count, showPlaceholder);
+        if (force)
+            Surface.InvalidateVisual();
         SyncBars();
     }
 

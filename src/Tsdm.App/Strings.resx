@@ -18110,4 +18110,256 @@ Last executed: {3}</value>
     <value>Could not recycle the SQL Server Agent error log.</value>
     <comment>Error dialog heading when sp_cycle_agent_errorlog fails (P2-013 §6).</comment>
   </data>
+  <data name="XEventViewerFilters" xml:space="preserve">
+    <value>Filters...</value>
+    <comment>Viewer toolbar button that opens the Filters dialog (P2-014 §4, §5).</comment>
+  </data>
+  <data name="XEventViewerFiltersName" xml:space="preserve">
+    <value>Open event filters</value>
+    <comment>Accessible name of the viewer Filters button (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerChooseColumns" xml:space="preserve">
+    <value>Choose Columns...</value>
+    <comment>Viewer toolbar button that opens the Choose Columns dialog (P2-014 §4, §5).</comment>
+  </data>
+  <data name="XEventViewerChooseColumnsName" xml:space="preserve">
+    <value>Choose visible columns</value>
+    <comment>Accessible name of the viewer Choose Columns button (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerGrouping" xml:space="preserve">
+    <value>Grouping...</value>
+    <comment>Viewer toolbar button that opens the Grouping and Aggregation dialog (P2-014 §4, §5).</comment>
+  </data>
+  <data name="XEventViewerGroupingName" xml:space="preserve">
+    <value>Configure grouping and aggregation</value>
+    <comment>Accessible name of the viewer Grouping button (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerFind" xml:space="preserve">
+    <value>Find</value>
+    <comment>Viewer toolbar button that opens the Find bar (P2-014 §4, §8).</comment>
+  </data>
+  <data name="XEventViewerFindName" xml:space="preserve">
+    <value>Find in events</value>
+    <comment>Accessible name of the viewer Find button (P2-014 §4).</comment>
+  </data>
+  <data name="XEventViewerExport" xml:space="preserve">
+    <value>Export ▾</value>
+    <comment>Viewer toolbar button that opens the Export menu (P2-014 §4, §5).</comment>
+  </data>
+  <data name="XEventViewerExportName" xml:space="preserve">
+    <value>Export events</value>
+    <comment>Accessible name of the viewer Export button (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerExportCsv" xml:space="preserve">
+    <value>CSV file...</value>
+    <comment>Export menu item that saves all visible viewer rows to a CSV file (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerExportSelectedCsv" xml:space="preserve">
+    <value>Selected rows to CSV...</value>
+    <comment>Export menu item that saves only the selected viewer rows to a CSV file (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerExportDialogTitle" xml:space="preserve">
+    <value>Export Events to CSV</value>
+    <comment>Save file dialog title when exporting XEvent viewer rows (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerExportCsvFileType" xml:space="preserve">
+    <value>CSV files</value>
+    <comment>File type filter label for CSV exports in the XEvent viewer (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerExportErrorHeading" xml:space="preserve">
+    <value>Unable to export events to '{0}'.</value>
+    <comment>Error heading when CSV export fails. {0} is the file path (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerStatusFiltered" xml:space="preserve">
+    <value>(filtered: {0:N0} of {1:N0})</value>
+    <comment>Appended to the viewer status when a filter hides events. {0} is matching count; {1} is total count (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerStatusGrouped" xml:space="preserve">
+    <value>({0:N0} groups)</value>
+    <comment>Appended to the viewer status when grouping is active. {0} is group count (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerFindPlaceholder" xml:space="preserve">
+    <value>Find in events...</value>
+    <comment>Watermark in the XEvent viewer Find input box (P2-014 §4, §8).</comment>
+  </data>
+  <data name="XEventViewerFindInColumnPlaceholder" xml:space="preserve">
+    <value>Find in '{0}'...</value>
+    <comment>Watermark when searching a specific column. {0} is the column name (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerFindNext" xml:space="preserve">
+    <value>Next</value>
+    <comment>Button in the viewer Find bar to jump to the next matching row (P2-014 §4).</comment>
+  </data>
+  <data name="XEventViewerFindPrevious" xml:space="preserve">
+    <value>Previous</value>
+    <comment>Button in the viewer Find bar to jump to the previous matching row (P2-014 §4).</comment>
+  </data>
+  <data name="XEventViewerFindClose" xml:space="preserve">
+    <value>Close</value>
+    <comment>Button that closes the viewer Find bar (P2-014 §4).</comment>
+  </data>
+  <data name="XEventViewerSortAscending" xml:space="preserve">
+    <value>Sort Ascending</value>
+    <comment>Column header context menu item (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerSortDescending" xml:space="preserve">
+    <value>Sort Descending</value>
+    <comment>Column header context menu item (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerClearSort" xml:space="preserve">
+    <value>Clear Sort</value>
+    <comment>Column header context menu item to remove active sorting (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerGroupByColumn" xml:space="preserve">
+    <value>Group by this Column</value>
+    <comment>Column header context menu item (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerFindInColumn" xml:space="preserve">
+    <value>Find in Column</value>
+    <comment>Column header context menu item (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerFilterByValue" xml:space="preserve">
+    <value>Filter by this Value</value>
+    <comment>Cell and Details pane context menu item (P2-014 §5).</comment>
+  </data>
+  <data name="XEventViewerShowColumnInTable" xml:space="preserve">
+    <value>Show Column in Table</value>
+    <comment>Details pane context menu item that adds the field to the event grid (P2-014 §5).</comment>
+  </data>
+  <data name="XEventFiltersDialogTitle" xml:space="preserve">
+    <value>Filters</value>
+    <comment>Title of the XEvent viewer Filters dialog (P2-014 §5).</comment>
+  </data>
+  <data name="XEventFiltersTimeRangeHeading" xml:space="preserve">
+    <value>Time range</value>
+    <comment>Section heading for the time range filter (P2-014 §5).</comment>
+  </data>
+  <data name="XEventFiltersTimeRangeNone" xml:space="preserve">
+    <value>All times</value>
+    <comment>Time range mode option: no time filter (P2-014 §5).</comment>
+  </data>
+  <data name="XEventFiltersTimeRangeLastMinutes" xml:space="preserve">
+    <value>Last minutes</value>
+    <comment>Time range mode option: last N minutes (P2-014 §5).</comment>
+  </data>
+  <data name="XEventFiltersTimeRangeLastHours" xml:space="preserve">
+    <value>Last hours</value>
+    <comment>Time range mode option: last N hours (P2-014 §5).</comment>
+  </data>
+  <data name="XEventFiltersTimeRangeBetween" xml:space="preserve">
+    <value>From - To</value>
+    <comment>Time range mode option: explicit start and end timestamps (P2-014 §5).</comment>
+  </data>
+  <data name="XEventFiltersTimeRangeFrom" xml:space="preserve">
+    <value>From:</value>
+    <comment>Label for the From timestamp field (P2-014 §5).</comment>
+  </data>
+  <data name="XEventFiltersTimeRangeTo" xml:space="preserve">
+    <value>To:</value>
+    <comment>Label for the To timestamp field (P2-014 §5).</comment>
+  </data>
+  <data name="XEventFiltersClausesHeading" xml:space="preserve">
+    <value>Field filters (combined with time range using AND)</value>
+    <comment>Section heading for field filter clauses (P2-014 §4, §5).</comment>
+  </data>
+  <data name="XEventFiltersColumnAndOr" xml:space="preserve">
+    <value>And/Or</value>
+    <comment>Header for the logical combinator column in Filters dialog (P2-014 §5).</comment>
+  </data>
+  <data name="XEventFiltersColumnField" xml:space="preserve">
+    <value>Field</value>
+    <comment>Header for the field column in Filters dialog (P2-014 §5).</comment>
+  </data>
+  <data name="XEventFiltersColumnOperator" xml:space="preserve">
+    <value>Operator</value>
+    <comment>Header for the operator column in Filters dialog (P2-014 §5).</comment>
+  </data>
+  <data name="XEventFiltersColumnValue" xml:space="preserve">
+    <value>Value</value>
+    <comment>Header for the value column in Filters dialog (P2-014 §5).</comment>
+  </data>
+  <data name="XEventFiltersAddClause" xml:space="preserve">
+    <value>Add Filter</value>
+    <comment>Button that appends a filter clause row (P2-014 §5).</comment>
+  </data>
+  <data name="XEventFiltersClearAll" xml:space="preserve">
+    <value>Clear All</value>
+    <comment>Button that clears all filter clauses and time range (P2-014 §5).</comment>
+  </data>
+  <data name="XEventFiltersRemoveClause" xml:space="preserve">
+    <value>Remove</value>
+    <comment>Button that removes a single filter clause row (P2-014 §5).</comment>
+  </data>
+  <data name="XEventFiltersInvalidTimeRange" xml:space="preserve">
+    <value>Enter valid timestamps for the From - To time range (yyyy-MM-dd HH:mm:ss).</value>
+    <comment>Validation message when From or To cannot be parsed (P2-014 §5).</comment>
+  </data>
+  <data name="XEventChooseColumnsDialogTitle" xml:space="preserve">
+    <value>Choose Columns</value>
+    <comment>Title of the XEvent viewer Choose Columns dialog (P2-014 §5).</comment>
+  </data>
+  <data name="XEventChooseColumnsAvailable" xml:space="preserve">
+    <value>Available columns:</value>
+    <comment>Label above the Available columns list (P2-014 §5).</comment>
+  </data>
+  <data name="XEventChooseColumnsSelected" xml:space="preserve">
+    <value>Selected columns:</value>
+    <comment>Label above the Selected columns list (P2-014 §5).</comment>
+  </data>
+  <data name="XEventChooseColumnsMoveUp" xml:space="preserve">
+    <value>Move Up</value>
+    <comment>Button that moves the selected column up in display order (P2-014 §5).</comment>
+  </data>
+  <data name="XEventChooseColumnsMoveDown" xml:space="preserve">
+    <value>Move Down</value>
+    <comment>Button that moves the selected column down in display order (P2-014 §5).</comment>
+  </data>
+  <data name="XEventChooseColumnsReset" xml:space="preserve">
+    <value>Reset Defaults</value>
+    <comment>Button that restores the session's default columns (P2-014 §5).</comment>
+  </data>
+  <data name="XEventChooseColumnsMergeHeading" xml:space="preserve">
+    <value>Merge columns</value>
+    <comment>Section heading for creating a merged display column from multiple fields (P2-014 §5).</comment>
+  </data>
+  <data name="XEventChooseColumnsMergeNamePlaceholder" xml:space="preserve">
+    <value>Merged column name</value>
+    <comment>Watermark for the merged column name input (P2-014 §5).</comment>
+  </data>
+  <data name="XEventChooseColumnsMergeButton" xml:space="preserve">
+    <value>Merge</value>
+    <comment>Button that creates a merged column from the selected fields (P2-014 §5).</comment>
+  </data>
+  <data name="XEventChooseColumnsRemoveMerge" xml:space="preserve">
+    <value>Remove Merge</value>
+    <comment>Button that deletes a merged column definition (P2-014 §5).</comment>
+  </data>
+  <data name="XEventGroupingDialogTitle" xml:space="preserve">
+    <value>Grouping and Aggregation</value>
+    <comment>Title of the XEvent viewer Grouping dialog (P2-014 §5).</comment>
+  </data>
+  <data name="XEventGroupingAvailable" xml:space="preserve">
+    <value>Available columns:</value>
+    <comment>Label above the available columns list in Grouping dialog (P2-014 §5).</comment>
+  </data>
+  <data name="XEventGroupingSelected" xml:space="preserve">
+    <value>Group by:</value>
+    <comment>Label above the group-by columns list in Grouping dialog (P2-014 §5).</comment>
+  </data>
+  <data name="XEventGroupingClear" xml:space="preserve">
+    <value>Clear Grouping</value>
+    <comment>Button that removes all group-by columns and aggregations (P2-014 §5).</comment>
+  </data>
+  <data name="XEventGroupingAggregationsHeading" xml:space="preserve">
+    <value>Aggregations (Count is always shown per group):</value>
+    <comment>Section heading for numeric group aggregations (P2-014 §5).</comment>
+  </data>
+  <data name="XEventGroupingAddAggregation" xml:space="preserve">
+    <value>Add</value>
+    <comment>Button that adds a numeric aggregation column (P2-014 §5).</comment>
+  </data>
+  <data name="XEventGroupingRemoveAggregation" xml:space="preserve">
+    <value>Remove</value>
+    <comment>Button that removes the selected aggregation column (P2-014 §5).</comment>
+  </data>
 </root>
