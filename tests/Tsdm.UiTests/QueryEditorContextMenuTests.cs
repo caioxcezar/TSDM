@@ -109,7 +109,8 @@ public class QueryEditorContextMenuTests
             // P-01 (#201) implements the estimated plan and the actual plan toggle.
             Assert.True(Find(contextMenu, "EstimatedPlan").Command!.CanExecute(null));
             Assert.True(Find(contextMenu, "ActualPlan").Command!.CanExecute(null));
-            Assert.False(Find(contextMenu, "LiveStatistics").Command!.CanExecute(null));
+            // P-07 (#265) implements the live query statistics toggle.
+            Assert.True(Find(contextMenu, "LiveStatistics").Command!.CanExecute(null));
         }
         finally
         {

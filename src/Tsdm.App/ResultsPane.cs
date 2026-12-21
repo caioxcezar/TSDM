@@ -26,6 +26,7 @@ internal sealed class ResultsPane : DockPanel
     private const string StatisticsIcon = "M1,11 H11 M3,11 V6 M6,11 V2 M9,11 V4";
     // Original icon: three linked operator boxes, root on the left (P2-001 §4).
     private const string PlanIcon = "M1,4.5 H4 V7.5 H1 Z M8,1 H11 V4 H8 Z M8,8 H11 V11 H8 Z M4,6 H6 V2.5 H8 M6,6 V9.5 H8";
+    private const string LiveIcon = "M1,6.5 H3.5 L5,2.5 L7,10 L8.5,5 L11,6.5";
     private const double DefaultMinimumGridHeight = 120;
     private const double GridSplitterHeight = 4;
 
@@ -37,6 +38,7 @@ internal sealed class ResultsPane : DockPanel
     private readonly DropDownButton _gridZoomButton;
     private readonly ClientStatisticsView _statistics;
     private readonly ExecutionPlanView _plan;
+    private readonly ExecutionPlanView _live;
     private readonly List<ResultGrid> _gridList = [];
     private readonly StringBuilder _messages = new();
     private readonly StringBuilder _pendingText = new();
@@ -141,6 +143,16 @@ internal sealed class ResultsPane : DockPanel
             Header = Header(PlanIcon, "ExecutionPlanTab")
         };
         ExecutionPlanTab.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ExecutionPlanTab"));
+        _live = new ExecutionPlanView(language) { Name = "LiveQueryStatisticsView" };
+        _live.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "LiveQueryStatisticsTab"));
+        LiveStatisticsTab = new TabItem
+        {
+            Name = "LiveQueryStatisticsTab",
+            IsVisible = false,
+            Content = _live,
+            Header = Header(LiveIcon, "LiveQueryStatisticsTab")
+        };
+        LiveStatisticsTab.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "LiveQueryStatisticsTab"));
         ResultsTab.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ResultsTab"));
         MessagesTab.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "MessagesTab"));
         ClientStatisticsTab.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ClientStatisticsTab"));
@@ -149,7 +161,7 @@ internal sealed class ResultsPane : DockPanel
             Name = "ResultTabs",
             TabStripPlacement = Avalonia.Controls.Dock.Top,
             Classes = { "resultTabs" },
-            Items = { ResultsTab, MessagesTab, ExecutionPlanTab, ClientStatisticsTab }
+            Items = { ResultsTab, MessagesTab, ExecutionPlanTab, ClientStatisticsTab, LiveStatisticsTab }
         };
         Tabs.SelectionChanged += (_, _) =>
         {
@@ -157,6 +169,7 @@ internal sealed class ResultsPane : DockPanel
             PlanSelectionChanged?.Invoke(this, EventArgs.Empty);
         };
         _plan.SelectedOperatorChanged += (_, _) => PlanSelectionChanged?.Invoke(this, EventArgs.Empty);
+        _live.SelectedOperatorChanged += (_, _) => PlanSelectionChanged?.Invoke(this, EventArgs.Empty);
         Children.Add(_gridZoomBar);
         Children.Add(Tabs);
         language.PropertyChanged += (_, args) =>
@@ -166,6 +179,7 @@ internal sealed class ResultsPane : DockPanel
                 UpdateHeaders();
                 _statistics.Refresh();
                 _plan.Refresh();
+                _live.Refresh();
             }
         };
         UpdateHeaders();
@@ -182,7 +196,14 @@ internal sealed class ResultsPane : DockPanel
     /// <summary>The selected execution plan operator when the Execution plan tab is active and visible,
     /// or null otherwise (P2-001 §5, SH-008 §7).</summary>
     public ExecutionPlanOperator? SelectedPlanOperator =>
-        ExecutionPlanTab.IsVisible && Tabs.SelectedItem == ExecutionPlanTab ? _plan.SelectedOperator : null;
+        ExecutionPlanTab.IsVisible && Tabs.SelectedItem == ExecutionPlanTab ? _plan.SelectedOperator
+        : LiveStatisticsTab.IsVisible && Tabs.SelectedItem == LiveStatisticsTab ? _live.SelectedOperator
+        : null;
+
+    /// <summary>The Live Query Statistics tab (P2-001 §7.3, QE-006 §4); shown after a run with Include Live Query
+    /// Statistics on once the server reported a plan.</summary>
+    public TabItem LiveStatisticsTab { get; }
+    public ExecutionPlanView LiveStatistics => _live;
 
     /// <summary>Raised when the active execution plan operator selection changes or the user switches tabs.</summary>
     public event EventHandler? PlanSelectionChanged;
@@ -362,6 +383,7 @@ internal sealed class ResultsPane : DockPanel
         }
         ResultsTab.Content = destination == ResultDestination.Text ? TextView : _gridScroll;
         ShowExecutionPlan(null);
+        ShowLiveStatistics(null);
         UpdateHeaders();
         UpdateGridZoomBarVisibility();
     }
@@ -476,7 +498,9 @@ internal sealed class ResultsPane : DockPanel
     {
         ResultsTab.IsVisible = layout.Visible.HasFlag(ResultTab.Results);
         MessagesTab.IsVisible = layout.Visible.HasFlag(ResultTab.Messages);
-        Tabs.SelectedItem = layout.Active == ResultTab.Results ? ResultsTab : MessagesTab;
+        // Someone watching a run's live statistics keeps watching when results arrive or the run ends (P2-001 §7.3).
+        if (!(LiveStatisticsTab.IsVisible && Tabs.SelectedItem == LiveStatisticsTab))
+            Tabs.SelectedItem = layout.Active == ResultTab.Results ? ResultsTab : MessagesTab;
         UpdateGridZoomBarVisibility();
     }
 
@@ -499,6 +523,24 @@ internal sealed class ResultsPane : DockPanel
         ExecutionPlanTab.IsVisible = visible;
         if (visible && activate)
             Tabs.SelectedItem = ExecutionPlanTab;
+        UpdateGridZoomBarVisibility();
+    }
+
+    /// <summary>Shows <paramref name="plan"/> in the Live Query Statistics tab, or hides the tab for null. A newer
+    /// snapshot of the same run keeps the zoom, scroll position and selection; <paramref name="activate"/> selects the
+    /// tab (P2-001 §7.3).</summary>
+    public void ShowLiveStatistics(ExecutionPlan? plan, bool activate = false)
+    {
+        var visible = plan is { Statements.Count: > 0 };
+        if (visible && LiveStatisticsTab.IsVisible)
+            _live.UpdatePlan(plan);
+        else
+            _live.ShowPlan(visible ? plan : null);
+        if (!visible && Tabs.SelectedItem == LiveStatisticsTab)
+            Tabs.SelectedItem = ResultsTab.IsVisible ? ResultsTab : MessagesTab;
+        LiveStatisticsTab.IsVisible = visible;
+        if (visible && activate)
+            Tabs.SelectedItem = LiveStatisticsTab;
         UpdateGridZoomBarVisibility();
     }
 
@@ -537,6 +579,10 @@ internal sealed class ResultsPane : DockPanel
         else if (Tabs.SelectedItem == ExecutionPlanTab)
         {
             return _plan.Focus();
+        }
+        else if (Tabs.SelectedItem == LiveStatisticsTab)
+        {
+            return _live.Focus();
         }
 
         return Tabs.Focus();

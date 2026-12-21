@@ -118,6 +118,15 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     // P2-001 §7.2: per-editor Include Actual Execution Plan toggle, defaulted from Options at creation.
     private bool _includeActualPlan = settings?.Get(SettingsStore.QueryIncludeActualExecutionPlan)
         ?? SettingsStore.QueryIncludeActualExecutionPlan.DefaultValue;
+    // P2-001 §7.3: per-editor Include Live Query Statistics toggle, defaulted from Options at creation.
+    private bool _includeLiveStatistics = settings?.Get(SettingsStore.QueryIncludeLiveQueryStatistics)
+        ?? SettingsStore.QueryIncludeLiveQueryStatistics.DefaultValue;
+    // The current run's choices: plans for the Execution plan tab, and live statistics samples.
+    private bool _runActualPlan;
+    private LiveQueryStatisticsTracker? _liveTracker;
+    private bool _liveShown;
+    /// <summary>How often a run with Include Live Query Statistics samples the session (P2-001 §9).</summary>
+    internal TimeSpan LiveStatisticsPollInterval { get; set; } = LiveQueryStatistics.PollInterval;
     // Showplan documents of the current run, grouped by the batch that returned them.
     private readonly List<IReadOnlyList<string>> _planBatches = [];
     private List<string> _planBatch = [];
@@ -213,6 +222,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         "SqlCmdMode" => _sqlCmdMode,
         "ClientStatistics" => _includeClientStatistics,
         "ActualPlan" => _includeActualPlan,
+        "LiveStatistics" => _includeLiveStatistics,
         "WordWrap" => ActiveEditor.WordWrap,
         _ => false
     };
@@ -376,6 +386,11 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             _includeActualPlan = !_includeActualPlan;
             ToggleStateChanged?.Invoke(this, EventArgs.Empty);
         }, () => !IsExecuting && !_preparing && !IsClosed);
+        commands.Register("LiveStatistics", () =>
+        {
+            _includeLiveStatistics = !_includeLiveStatistics;
+            ToggleStateChanged?.Invoke(this, EventArgs.Empty);
+        }, () => !IsExecuting && !_preparing && !IsClosed);
         commands.Register("ListMembers", () => ActiveEditor.TriggerCompletion(), () => IsIntelliSenseActive);
         commands.Register("CompleteWord", () => ActiveEditor.TriggerCompletion(completeWord: true), () => IsIntelliSenseActive);
         commands.Register("QuickInfo", () => ActiveEditor.ShowQuickInfoAtCaret(), () => IsIntelliSenseActive);
@@ -437,6 +452,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _pane.GridSelectionChanged += (_, _) => _refreshCommands();
         _pane.PlanSelectionChanged += (_, _) => PropertiesChanged?.Invoke(this, EventArgs.Empty);
         _pane.ExecutionPlan.PropertiesRequested += (_, _) => registry["PropertiesWindow"].Execute(null);
+        _pane.LiveStatistics.PropertiesRequested += (_, _) => registry["PropertiesWindow"].Execute(null);
         commands.Register("CancelQuery", CancelExecution,
             () => _execution != null && !_userCancellationRequested && !IsClosed);
         _gridRefresh.Tick += (_, _) =>
@@ -696,6 +712,9 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _gridColumnTypes = [];
         _planBatches.Clear();
         _planBatch = [];
+        _runActualPlan = kind == RunKind.Execute && _includeActualPlan;
+        _liveTracker = null;
+        _liveShown = false;
         _pane.JsonInTextAsLink = _runGridOptions.DisplayJsonAsHyperlink;
         _pane.RetainLineBreaksOnCopy = _runGridOptions.RetainLineBreaksOnCopyOrSave;
         _pane.QuoteCsvOnSave = _runGridOptions.QuoteCsvStrings;
@@ -1537,6 +1556,21 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         BatchResult result;
         var sqlCmdMode = _sqlCmdMode;
         SqlCmdRunState? sqlCmdRun = null;
+        var actualPlan = _runActualPlan;
+        // P2-001 §7.3, §9: a live run executes with STATISTICS XML ON, which also turns on the server's operator
+        // profiling, and samples the session from a second connection until the run ends.
+        var liveSource = kind == RunKind.Execute && _includeLiveStatistics
+            ? current.CreateLiveQueryStatisticsSource()
+            : null;
+        using var liveStop = liveSource is null
+            ? null
+            : CancellationTokenSource.CreateLinkedTokenSource(execution.Token);
+        var livePoll = Task.CompletedTask;
+        if (liveSource is not null)
+        {
+            var tracker = _liveTracker = new LiveQueryStatisticsTracker();
+            livePoll = PollLiveStatisticsAsync(liveSource, tracker, current.Spid, run, liveStop!.Token);
+        }
         try
         {
             var cancellationToken = execution.Token;
@@ -1564,7 +1598,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                     return session.ParseAsync(segment, receive, firstLine, cancellationToken);
                 if (kind == RunKind.EstimatedPlan)
                     return session.DisplayEstimatedPlanAsync(segment, receive, firstLine, cancellationToken);
-                if (_includeActualPlan)
+                if (actualPlan || liveSource is not null)
                     return session.ExecuteWithActualPlanAsync(segment, receive, _includeClientStatistics, firstLine, cancellationToken);
                 if (_includeClientStatistics)
                     return session.ExecuteWithStatisticsAsync(segment, receive, firstLine, cancellationToken);
@@ -1595,9 +1629,68 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         {
             // P2-008 §7.3: :out and :error files close when the run ends.
             sqlCmdRun?.Dispose();
+            if (liveStop is not null)
+            {
+                // Every sample is posted before the run's completion.
+                await liveStop.CancelAsync();
+                await livePoll;
+            }
         }
         // Posted after every event of this run, so the status is applied last.
         PostRunCompletion(() => FinishRunAsync(run, execution, result, kind));
+    }
+
+    /// <summary>Samples <paramref name="spid"/> every poll interval and shows the live plan while the run lasts
+    /// (P2-001 §7.3, §9). A failed sample is reported once in Messages and ends sampling for the run.</summary>
+    private async Task PollLiveStatisticsAsync(ILiveQueryStatisticsSource source, LiveQueryStatisticsTracker tracker,
+        int spid, long run, CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                var sample = await source.SampleAsync(spid, cancellationToken);
+                if (cancellationToken.IsCancellationRequested)
+                    break;
+                Dispatcher.UIThread.Post(() => ShowLiveSample(run, tracker, sample));
+                await Task.Delay(LiveStatisticsPollInterval, cancellationToken);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        // Any sampling failure (permissions, sign-in, a lost sampling connection) must leave the run itself alone.
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (_gate.Accepts(run) && ReferenceEquals(_liveTracker, tracker))
+                        Message(language.Format("LiveQueryStatisticsUnavailable", ex.Message), isError: true);
+                });
+            }
+        }
+        finally
+        {
+            try
+            {
+                await source.DisposeAsync();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                // Closing the sampling connection must not fail the run.
+            }
+        }
+    }
+
+    private void ShowLiveSample(long run, LiveQueryStatisticsTracker tracker, LiveQuerySample? sample)
+    {
+        if (IsClosed || !_gate.Accepts(run) || !ReferenceEquals(_liveTracker, tracker) || !tracker.Apply(sample))
+            return;
+        // The plan appears when the statement starts and becomes the selected tab once per run.
+        _pane.ShowLiveStatistics(tracker.Build(), activate: !_liveShown);
+        _liveShown = true;
     }
 
     private void CancelExecution()
@@ -1802,7 +1895,9 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         }
     }
 
-    /// <summary>Shows the plans this run captured in the Execution plan tab (P2-001 §4, §7).</summary>
+    /// <summary>Shows the plans this run captured in the Execution plan tab (P2-001 §4, §7). After a live run the
+    /// Live Query Statistics tab shows the actual plan, or its last sample when the server returned no plan
+    /// (P2-001 §7.3); the Execution plan tab appears only with Include Actual Execution Plan on.</summary>
     private void ShowCapturedPlan(bool activate)
     {
         if (_planBatch.Count > 0)
@@ -1810,16 +1905,30 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             _planBatches.Add(_planBatch);
             _planBatch = [];
         }
-        if (_planBatches.Count == 0)
-            return;
-        try
+        var live = _liveTracker;
+        _liveTracker = null;
+        ExecutionPlan? plan = null;
+        if (_planBatches.Count > 0)
         {
-            _pane.ShowExecutionPlan(ExecutionPlan.Parse(_planBatches), activate);
+            try
+            {
+                plan = ExecutionPlan.Parse(_planBatches);
+            }
+            catch (FormatException ex)
+            {
+                _pane.AppendMessage(language.Format("ExecutionPlanUnreadable", ex.Message), isError: true);
+            }
         }
-        catch (FormatException ex)
+        if (live is not null)
         {
-            _pane.AppendMessage(language.Format("ExecutionPlanUnreadable", ex.Message), isError: true);
+            live.CompleteAll();
+            var final = plan is { Statements.Count: > 0 } ? plan : live.Build();
+            _pane.ShowLiveStatistics(final, activate: false);
+            if (!_runActualPlan)
+                return;
         }
+        if (plan is not null)
+            _pane.ShowExecutionPlan(plan, activate);
     }
 
     /// <summary>Shows a SQLCMD-mode issue in Messages (P2-008 §7); errors link to their editor line.</summary>

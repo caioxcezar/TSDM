@@ -588,6 +588,11 @@ public partial class QueryDocumentTests
 
         public IIntelliSenseMetadataSource? CreateMetadataSource() => MetadataSource;
 
+        /// <summary>The Live Query Statistics sampler each live run gets; null means live statistics are unsupported.</summary>
+        public Func<ILiveQueryStatisticsSource>? LiveSource { get; init; }
+
+        public ILiveQueryStatisticsSource? CreateLiveQueryStatisticsSource() => LiveSource?.Invoke();
+
         public Task ChangeDatabaseAsync(string database, CancellationToken cancellationToken = default)
         {
             if (ChangeDatabaseError is { } error)

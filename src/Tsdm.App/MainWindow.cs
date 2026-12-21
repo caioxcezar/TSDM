@@ -1347,16 +1347,19 @@ public sealed partial class MainWindow : Window
                     }
                 }
             };
-            view.ResultsPane.ExecutionPlan.SaveAsRequested += (_, _) =>
+            foreach (var planView in new[] { view.ResultsPane.ExecutionPlan, view.ResultsPane.LiveStatistics })
             {
-                if (view.ResultsPane.ExecutionPlan.Plan is { } plan)
-                    _ = SaveExecutionPlanAsAsync(plan, queryDoc.FileName ?? query.Title ?? "ExecutionPlan");
-            };
-            view.ResultsPane.ExecutionPlan.ShowXmlRequested += (_, _) =>
-            {
-                if (view.ResultsPane.ExecutionPlan.Plan is { } plan)
-                    OpenExecutionPlanXml(plan, queryDoc.FileName ?? query.Title ?? "ExecutionPlan");
-            };
+                planView.SaveAsRequested += (_, _) =>
+                {
+                    if (planView.Plan is { } plan)
+                        _ = SaveExecutionPlanAsAsync(plan, queryDoc.FileName ?? query.Title ?? "ExecutionPlan");
+                };
+                planView.ShowXmlRequested += (_, _) =>
+                {
+                    if (planView.Plan is { } plan)
+                        OpenExecutionPlanXml(plan, queryDoc.FileName ?? query.Title ?? "ExecutionPlan");
+                };
+            }
             queryDoc.Initialize(number, commands, Commands, ConnectQuery);
             query.PropertyChanged += (_, args) =>
             {
