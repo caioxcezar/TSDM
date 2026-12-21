@@ -100,7 +100,7 @@ public class ExecutionPlanViewTests
         var (window, view) = Open(dark: false);
         try
         {
-            var items = view.ContextMenu!.Items.OfType<MenuItem>().ToDictionary(item => item.Name!);
+            var items = view.ContextMenu!.Items.OfType<MenuItem>().Where(item => item.IsVisible).ToDictionary(item => item.Name!);
             Assert.Equal(["ExecutionPlanSaveAs", "ExecutionPlanShowXml", "ExecutionPlanZoomIn", "ExecutionPlanZoomOut", "ExecutionPlanZoomToFit", "ExecutionPlanProperties"], items.Keys);
             Assert.Equal(["Save Execution Plan As...", "Show Execution Plan XML...", "Zoom In", "Zoom Out", "Zoom to Fit", "Properties"], items.Values.Select(item => (string)item.Header!));
 

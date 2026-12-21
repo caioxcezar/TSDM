@@ -26,6 +26,7 @@ internal sealed class ExecutionPlanView : ScrollViewer
     private readonly LayoutTransformControl _zoomHost;
     private readonly MenuItem _saveAsItem;
     private readonly MenuItem _showXmlItem;
+    private readonly MenuItem _compareItem;
     private readonly Dictionary<ExecutionPlanOperator, Border> _nodeBoxes = new(ReferenceEqualityComparer.Instance);
     private readonly List<ExecutionPlanLayout> _layouts = [];
     private ExecutionPlan? _plan;
@@ -34,6 +35,7 @@ internal sealed class ExecutionPlanView : ScrollViewer
     private Point? _dragStart;
     private Vector _dragOffset;
     private bool _panMoved;
+    private Func<ExecutionPlanOperator, ExecutionPlanComparisonRegion?>? _regionOf;
 
     public ExecutionPlanView(Localizer language)
     {
@@ -49,8 +51,11 @@ internal sealed class ExecutionPlanView : ScrollViewer
 
         _saveAsItem = MenuItem("ExecutionPlanSaveAs", () => SaveAsRequested?.Invoke(this, EventArgs.Empty), null);
         _showXmlItem = MenuItem("ExecutionPlanShowXml", () => ShowXmlRequested?.Invoke(this, EventArgs.Empty), null);
+        _compareItem = MenuItem("ExecutionPlanCompareShowplan", () => _compareRequested?.Invoke(this, EventArgs.Empty), null);
         _saveAsItem.IsEnabled = false;
         _showXmlItem.IsEnabled = false;
+        _compareItem.IsEnabled = false;
+        _compareItem.IsVisible = false;
 
         ContextMenu = new ContextMenu
         {
@@ -59,6 +64,7 @@ internal sealed class ExecutionPlanView : ScrollViewer
             {
                 _saveAsItem,
                 _showXmlItem,
+                _compareItem,
                 new Separator(),
                 MenuItem("ExecutionPlanZoomIn", ZoomIn, "Ctrl++"),
                 MenuItem("ExecutionPlanZoomOut", ZoomOut, "Ctrl+-"),
@@ -88,6 +94,24 @@ internal sealed class ExecutionPlanView : ScrollViewer
     /// <summary>Raised when the user invokes Show Execution Plan XML... from the plan context menu (P2-001 §6, §7.6).</summary>
     public event EventHandler? ShowXmlRequested;
 
+    /// <summary>Raised when the user invokes Compare Showplan from the plan context menu (P2-001 §6, §7.8). The
+    /// item is offered only while a host handles this event.</summary>
+    public event EventHandler? CompareRequested
+    {
+        add
+        {
+            _compareRequested += value;
+            _compareItem.IsVisible = _compareRequested is not null;
+        }
+        remove
+        {
+            _compareRequested -= value;
+            _compareItem.IsVisible = _compareRequested is not null;
+        }
+    }
+
+    private EventHandler? _compareRequested;
+
     /// <summary>The current scale, 1 = 100 %.</summary>
     internal double Zoom => _zoom;
 
@@ -102,6 +126,7 @@ internal sealed class ExecutionPlanView : ScrollViewer
         var hasPlan = plan is not null;
         _saveAsItem.IsEnabled = hasPlan;
         _showXmlItem.IsEnabled = hasPlan;
+        _compareItem.IsEnabled = hasPlan;
         var hadSelection = _selectedOperator is not null;
         _selectedOperator = null;
         Refresh();
@@ -185,6 +210,41 @@ internal sealed class ExecutionPlanView : ScrollViewer
                 nextBox.BringIntoView();
         }
         SelectedOperatorChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Puts this view in a Compare Showplan tab (P2-001 §7.8): operators in a matching region are drawn
+    /// in its colour with its number, and <paramref name="extraItems"/> take the place of Compare Showplan in the
+    /// context menu.</summary>
+    internal void ShowComparison(ExecutionPlan plan, Func<ExecutionPlanOperator, ExecutionPlanComparisonRegion?> regionOf,
+        params MenuItem[] extraItems)
+    {
+        _regionOf = regionOf;
+        var index = ContextMenu!.Items.IndexOf(_compareItem);
+        ContextMenu.Items.Remove(_compareItem);
+        foreach (var item in extraItems)
+            ContextMenu.Items.Insert(index++, item);
+        ShowPlan(plan);
+    }
+
+    /// <summary>The matching region an operator node is drawn in, or null outside a comparison.</summary>
+    internal ExecutionPlanComparisonRegion? RegionOf(ExecutionPlanOperator op) => _regionOf?.Invoke(op);
+
+    /// <summary>The node box drawn for <paramref name="op"/>, or null when it is not in this view.</summary>
+    internal Border? NodeBox(ExecutionPlanOperator op) => _nodeBoxes.GetValueOrDefault(op);
+
+    /// <summary>Selects <paramref name="op"/> and scrolls so its node is centred in the view, as far as the scroll
+    /// range allows (P2-001 §7.8).</summary>
+    internal void CenterOn(ExecutionPlanOperator op)
+    {
+        SelectOperator(op);
+        if (!_nodeBoxes.TryGetValue(op, out var box))
+            return;
+        UpdateLayout();
+        if (box.TranslatePoint(new Point(box.Bounds.Width / 2, box.Bounds.Height / 2), _zoomHost) is not { } center)
+            return;
+        Offset = new Vector(
+            Math.Clamp(center.X - Viewport.Width / 2, 0, Math.Max(0, Extent.Width - Viewport.Width)),
+            Math.Clamp(center.Y - Viewport.Height / 2, 0, Math.Max(0, Extent.Height - Viewport.Height)));
     }
 
     internal void ZoomIn() => SetZoom(ExecutionPlanZoom.In(_zoom));
@@ -352,11 +412,50 @@ internal sealed class ExecutionPlanView : ScrollViewer
         return null;
     }
 
-    private static void ApplySelectionStyle(Border box, bool selected)
+    private void ApplySelectionStyle(Border box, bool selected)
     {
+        var op = (ExecutionPlanOperator)box.Tag!;
         box.Classes.Set("selected", selected);
-        box.BorderThickness = new Thickness(selected ? 2 : 1);
-        box.Bind(Border.BorderBrushProperty, box.GetResourceObservable(selected ? "LinkCellBrush" : "QuickInfoBorderBrush"));
+        box.BorderThickness = new Thickness(selected ? 3 : RegionOf(op) is null ? 1 : 2);
+        box.Bind(Border.BorderBrushProperty, box.GetResourceObservable(BorderBrushKey(op, selected)));
+    }
+
+    private string BorderBrushKey(ExecutionPlanOperator op, bool selected) =>
+        selected ? "LinkCellBrush"
+        : RegionOf(op) is { } region ? RegionBrushKey(region, fill: false)
+        : "QuickInfoBorderBrush";
+
+    /// <summary>Regions cycle through the theme's comparison colours; the badge number tells them apart †.</summary>
+    internal static string RegionBrushKey(ExecutionPlanComparisonRegion region, bool fill) =>
+        FormattableString.Invariant($"PlanCompareRegion{(region.Number - 1) % RegionColorCount + 1}{(fill ? "FillBrush" : "Brush")}");
+
+    internal const int RegionColorCount = 6;
+
+    // P2-001 §7.8 †: the region number in the region colour, top left, so matches do not rely on colour alone.
+    private Border RegionBadge(ExecutionPlanComparisonRegion region)
+    {
+        var badge = new Border
+        {
+            Name = "ExecutionPlanRegionBadge",
+            MinWidth = 16,
+            Height = 16,
+            Padding = new Thickness(3, 0),
+            CornerRadius = new CornerRadius(8),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            IsHitTestVisible = false,
+            Child = new TextBlock
+            {
+                Text = region.Number.ToString(_language.Culture),
+                [!TextBlock.FontSizeProperty] = new DynamicResourceExtension("PlanRegionBadgeFontSize"),
+                FontWeight = FontWeight.Bold,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                [!TextBlock.ForegroundProperty] = new DynamicResourceExtension("PlanOperatorTileForegroundBrush")
+            }
+        };
+        badge.Bind(Border.BackgroundProperty, badge.GetResourceObservable(RegionBrushKey(region, fill: false)));
+        return badge;
     }
 
     private MenuItem MenuItem(string key, Action run, string? gesture)
@@ -447,16 +546,22 @@ internal sealed class ExecutionPlanView : ScrollViewer
                 actual.ToString("N0", CultureInfo.CurrentCulture), Rows(node.EstimatedRows)), FontWeight.Normal));
         }
 
+        var region = RegionOf(node);
         Control content = lines;
-        if (node.HasWarnings)
+        if (node.HasWarnings || region is not null)
         {
             var overlay = new Grid();
             overlay.Children.Add(lines);
-            overlay.Children.Add(WarningBadge());
+            if (node.HasWarnings)
+                overlay.Children.Add(WarningBadge());
+            if (region is not null)
+                overlay.Children.Add(RegionBadge(region));
             content = overlay;
         }
 
         var description = Description(node);
+        if (region is not null)
+            description += _language["ExecutionPlanPartSeparator"] + _language.Format("ExecutionPlanCompareRegionName", region.Number);
         var box = new Border
         {
             Name = "ExecutionPlanNode",
@@ -469,8 +574,14 @@ internal sealed class ExecutionPlanView : ScrollViewer
             Tag = node,
             Child = content
         };
-        box.Bind(Border.BackgroundProperty, box.GetResourceObservable("QuickInfoBackgroundBrush"));
-        box.Bind(Border.BorderBrushProperty, box.GetResourceObservable("QuickInfoBorderBrush"));
+        box.Bind(Border.BackgroundProperty, box.GetResourceObservable(
+            region is null ? "QuickInfoBackgroundBrush" : RegionBrushKey(region, fill: true)));
+        box.Bind(Border.BorderBrushProperty, box.GetResourceObservable(BorderBrushKey(node, selected: false)));
+        if (region is not null)
+        {
+            box.Classes.Add("comparisonRegion");
+            box.BorderThickness = new Thickness(2);
+        }
         AutomationProperties.SetName(box, description);
         ToolTip.SetTip(box, BuildOperatorTooltipControl(node));
         return box;
