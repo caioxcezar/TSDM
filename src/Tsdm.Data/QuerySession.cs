@@ -72,6 +72,10 @@ public interface IQuerySession : IAsyncDisposable
     /// (QE-004 §7, §9), or <see langword="null"/> when unsupported.</summary>
     IIntelliSenseMetadataSource? CreateMetadataSource() => null;
 
+    /// <summary>Creates a Live Query Statistics sampler on a separate connection with the same parameters
+    /// (P2-001 §7.3, §9), or <see langword="null"/> when unsupported.</summary>
+    ILiveQueryStatisticsSource? CreateLiveQueryStatisticsSource() => null;
+
     Task<BatchResult> ExecuteAsync(string sql, Action<BatchEvent> receive,
         CancellationToken cancellationToken = default);
 
@@ -359,6 +363,8 @@ public sealed class QuerySession : IQuerySession
 
     public IIntelliSenseMetadataSource CreateMetadataSource() =>
         new SqlIntelliSenseMetadataSource(_open, EngineMajorVersion);
+
+    public ILiveQueryStatisticsSource CreateLiveQueryStatisticsSource() => new SqlLiveQueryStatisticsSource(_open);
 
     public Task<BatchResult> ExecuteAsync(string sql, Action<BatchEvent> receive,
         CancellationToken cancellationToken = default) =>
