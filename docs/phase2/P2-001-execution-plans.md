@@ -76,7 +76,20 @@ Right-click on the plan (documented zoom items; others †):
    one plan per statement.
 3. **Live Query Statistics** (toggle, could): plan appears at start with per-operator progress,
    elapsed time and animated dashed arrows until the query finishes, then becomes the actual
-   plan.
+   plan. TSDM †: the toggle is per editor, defaulted from DLG-010 `Include live query statistics by
+   default`, and a run with it on executes with `SET STATISTICS XML ON` (which also starts the
+   server's operator profiling). The plan is drawn in a `Live Query Statistics` results tab after the
+   other tabs (QE-006 §4). The tab becomes active when the first statement's plan is drawn; later
+   result sets and the run's end leave it selected. One section per statement appears in run order;
+   statements the session has moved past are complete. Each operator replaces `Cost: n %` with its
+   elapsed time (`0.123 s`) and `<rows> of <estimated> (<p>%)`. Its accessible name adds the
+   elapsed time, the progress and `Running`. An operator that has opened and not closed has a dashed
+   arrow whose dashes move toward its parent. Later samples keep the zoom, the scroll position and
+   the selected operator, so the Properties window follows its counters. At the end the tab shows the
+   actual plan, or after a cancel or failure without one, the last sample with every arrow solid.
+   The Execution plan tab appears only with Include Actual Execution Plan on. A sample that fails
+   (for example without VIEW SERVER STATE) writes `Live query statistics could not be read: <message>`
+   to Messages once and stops sampling for that run.
 4. Navigation: scrollbars, drag on empty area to pan (documented), Ctrl+wheel zoom.
 5. **Save**: writes the plan XML with extension `.sqlplan`. **Open**: File ▸ Open or drag a
    `.sqlplan` file; no connection needed.
@@ -97,7 +110,13 @@ Ctrl+ +/- zoom † · F4 Properties.
 - Estimated: `SET SHOWPLAN_XML ON;` → batches → `SET SHOWPLAN_XML OFF;`
 - Actual: `SET STATISTICS XML ON;` before the batches, `OFF` after.
 - Live: `SET STATISTICS PROFILE`-free polling of `sys.dm_exec_query_profiles` for the session on
-  a second connection, every 500 ms.
+  a second connection, every 500 ms. TSDM †: each sample reads the session's current statement
+  (`plan_handle` and statement offsets) from `sys.dm_exec_requests`. It reads the per-node counters
+  for that plan, summing rows and CPU over threads and taking the longest elapsed time. An operator
+  has started when any thread opened it and is complete when every thread closed it. The statement's
+  plan comes from `sys.dm_exec_text_query_plan` once per statement. The interval is one constant;
+  the reference app's separate node (250 ms) and compilation (500 ms) polling options are not
+  offered.
 
 ## 10. Linux adaptation
 None.
@@ -110,6 +129,8 @@ None.
 - [ ] A plan can be saved as `.sqlplan` and reopened without a connection.
 - [ ] A batch with two statements shows two plan sections with relative costs summing to 100 %.
 - [ ] Compare Showplan shows two plans with matching regions highlighted.
+- [ ] With Include Live Query Statistics on, a running query shows its plan with per-operator
+  progress, elapsed time and animated dashed arrows, then the actual plan when it finishes.
 
 ## 12. Dependencies
 QE-003, QE-006, SH-008, SH-004.

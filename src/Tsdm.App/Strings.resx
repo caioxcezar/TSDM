@@ -18410,4 +18410,32 @@ Last executed: {3}</value>
     <value>Aggregate field</value>
     <comment>Accessible name for the field the aggregate function is applied to (P2-014 §5).</comment>
   </data>
+  <data name="LiveQueryStatisticsTab" xml:space="preserve">
+    <value>Live Query Statistics</value>
+    <comment>Results pane tab that shows a running query's plan with per-operator progress (P2-001 §7.3, QE-006 §4).</comment>
+  </data>
+  <data name="LiveQueryStatisticsUnavailable" xml:space="preserve">
+    <value>Live query statistics could not be read: {0}</value>
+    <comment>Messages tab error when the live statistics poll fails. {0} is the server's message.</comment>
+  </data>
+  <data name="ExecutionPlanNodeLiveElapsed" xml:space="preserve">
+    <value>{0} s</value>
+    <comment>Live Query Statistics node line †. {0} is the operator's elapsed time in seconds with three decimals.</comment>
+  </data>
+  <data name="ExecutionPlanNodeLiveProgress" xml:space="preserve">
+    <value>{0} of {1} ({2}%)</value>
+    <comment>Live Query Statistics node line †. {0} rows so far, {1} estimated rows, {2} progress percentage.</comment>
+  </data>
+  <data name="ExecutionPlanLiveElapsed" xml:space="preserve">
+    <value>Elapsed: {0} s</value>
+    <comment>Accessible description part of a live operator. {0} is the elapsed time in seconds.</comment>
+  </data>
+  <data name="ExecutionPlanLiveProgress" xml:space="preserve">
+    <value>Progress: {0}%</value>
+    <comment>Accessible description part of a live operator. {0} is rows so far over estimated rows, as a percentage.</comment>
+  </data>
+  <data name="ExecutionPlanLiveRunning" xml:space="preserve">
+    <value>Running</value>
+    <comment>Accessible description part of a live operator that has opened and not yet closed.</comment>
+  </data>
 </root>

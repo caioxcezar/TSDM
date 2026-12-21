@@ -8,6 +8,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Tsdm.Core;
 
 namespace Tsdm.App;
@@ -108,6 +109,41 @@ internal sealed class ExecutionPlanView : ScrollViewer
         Offset = default;
         if (hadSelection)
             SelectedOperatorChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Replaces the plan with a newer snapshot of the same run (P2-001 §7.3), keeping the zoom, the scroll
+    /// position and the selected operator, matched by statement and node id.</summary>
+    public void UpdatePlan(ExecutionPlan? plan)
+    {
+        if (_plan is null || plan is null)
+        {
+            ShowPlan(plan);
+            return;
+        }
+        var selected = _selectedOperator is { } current ? Locate(_plan, current) : null;
+        var offset = Offset;
+        _plan = plan;
+        _selectedOperator = selected is var (statement, nodeId) ? Find(plan, statement, nodeId) : null;
+        Refresh();
+        Offset = offset;
+        if (selected is not null)
+            SelectedOperatorChanged?.Invoke(this, EventArgs.Empty);
+
+        static (int Statement, int NodeId)? Locate(ExecutionPlan plan, ExecutionPlanOperator op)
+        {
+            for (var i = 0; i < plan.Statements.Count; i++)
+            {
+                if (plan.Statements[i].Root?.Flatten().Any(item => ReferenceEquals(item.Operator, op)) == true)
+                    return (i, op.NodeId);
+            }
+            return null;
+        }
+
+        static ExecutionPlanOperator? Find(ExecutionPlan plan, int statement, int nodeId) =>
+            statement < plan.Statements.Count
+                ? plan.Statements[statement].Root?.Flatten().Select(item => item.Operator)
+                    .FirstOrDefault(item => item.NodeId == nodeId)
+                : null;
     }
 
     public void Refresh()
@@ -395,8 +431,17 @@ internal sealed class ExecutionPlanView : ScrollViewer
             lines.Children.Add(NodeText(_language.Format("ExecutionPlanNodeLogical", node.LogicalOperation), FontWeight.Normal));
         if (!string.IsNullOrEmpty(node.ObjectName))
             lines.Children.Add(NodeText(node.ObjectName, FontWeight.Normal));
-        lines.Children.Add(NodeText(_language.Format("ExecutionPlanOperatorCost", Percent(node.CostFraction)), FontWeight.Normal));
-        if (node.ActualRows is { } actual)
+        if (node.Live is { } live)
+        {
+            // P2-001 §7.3: a live operator shows its elapsed time and its rows so far against the estimate.
+            lines.Children.Add(NodeText(_language.Format("ExecutionPlanNodeLiveElapsed", Seconds(live.ElapsedMs)), FontWeight.Normal));
+            lines.Children.Add(NodeText(_language.Format("ExecutionPlanNodeLiveProgress",
+                live.Rows.ToString("N0", _language.Culture), live.EstimatedRows.ToString("N0", _language.Culture),
+                LivePercent(live)), FontWeight.Normal));
+        }
+        else
+            lines.Children.Add(NodeText(_language.Format("ExecutionPlanOperatorCost", Percent(node.CostFraction)), FontWeight.Normal));
+        if (node.Live is null && node.ActualRows is { } actual)
         {
             lines.Children.Add(NodeText(_language.Format("ExecutionPlanNodeActualOfEstimated",
                 actual.ToString("N0", CultureInfo.CurrentCulture), Rows(node.EstimatedRows)), FontWeight.Normal));
@@ -568,6 +613,13 @@ internal sealed class ExecutionPlanView : ScrollViewer
         parts.Add(_language.Format("ExecutionPlanEstimatedRows", Rows(node.EstimatedRows)));
         if (node.ActualRows is { } actual)
             parts.Add(_language.Format("ExecutionPlanActualRows", actual.ToString("N0", CultureInfo.CurrentCulture)));
+        if (node.Live is { } live)
+        {
+            parts.Add(_language.Format("ExecutionPlanLiveElapsed", Seconds(live.ElapsedMs)));
+            parts.Add(_language.Format("ExecutionPlanLiveProgress", LivePercent(live)));
+            if (live.IsRunning)
+                parts.Add(_language["ExecutionPlanLiveRunning"]);
+        }
         return string.Join(_language["ExecutionPlanPartSeparator"], parts);
     }
 
@@ -601,6 +653,12 @@ internal sealed class ExecutionPlanView : ScrollViewer
     private static string Percent(double fraction) =>
         Math.Round(fraction * 100, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.CurrentCulture);
 
+    private string Seconds(long milliseconds) =>
+        (milliseconds / 1000.0).ToString("0.000", _language.Culture);
+
+    private static string LivePercent(ExecutionPlanLiveStatus live) =>
+        live.Progress is { } progress ? Percent(progress) : "0";
+
     private static string Rows(double rows) =>
         rows.ToString(rows == Math.Floor(rows) ? "N0" : "N1", CultureInfo.CurrentCulture);
 }
@@ -619,11 +677,49 @@ internal sealed class ExecutionPlanArrows : Control
         AffectsRender<ExecutionPlanArrows>(ArrowBrushProperty);
     }
 
+    /// <summary>Dash and gap lengths of a running operator's arrow in pixels, whatever its thickness (P2-001 §7.3 †).</summary>
+    internal const double DashLength = 6;
+    internal const double GapLength = 4;
+    /// <summary>How often the dashes of running arrows advance.</summary>
+    internal static readonly TimeSpan AnimationInterval = TimeSpan.FromMilliseconds(100);
+
+    private readonly DispatcherTimer? _animation;
+
     internal ExecutionPlanArrows(ExecutionPlanLayout layout)
     {
         Layout = layout;
         IsHitTestVisible = false;
         this[!ArrowBrushProperty] = new DynamicResourceExtension("SqlLineNumberBrush");
+        if (layout.Edges.Any(IsDashed))
+        {
+            _animation = new DispatcherTimer { Interval = AnimationInterval };
+            _animation.Tick += (_, _) =>
+            {
+                // The dashes move from the producing child toward its parent, the direction rows flow.
+                DashOffset = (DashOffset - 2) % (DashLength + GapLength);
+                InvalidateVisual();
+            };
+        }
+    }
+
+    /// <summary>True while a live operator is still producing rows: its arrow is drawn dashed and animated.</summary>
+    internal static bool IsDashed(ExecutionPlanEdgeLayout edge) => edge.Child.Operator.Live is { IsRunning: true };
+
+    /// <summary>True while the dashes of running arrows are moving.</summary>
+    internal bool IsDashAnimationRunning => _animation?.IsEnabled == true;
+
+    internal double DashOffset { get; private set; }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _animation?.Start();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        _animation?.Stop();
+        base.OnDetachedFromVisualTree(e);
     }
 
     internal ExecutionPlanLayout Layout { get; }
@@ -654,7 +750,12 @@ internal sealed class ExecutionPlanArrows : Control
             var points = Path(edge);
             var tip = points[^1];
             var shaft = new List<Point>(points) { [^1] = new Point(tip.X + HeadLength, tip.Y) };
-            var pen = new Pen(brush, edge.Thickness, lineJoin: PenLineJoin.Miter);
+            var pen = IsDashed(edge)
+                // Avalonia measures dashes in multiples of the pen thickness.
+                ? new Pen(brush, edge.Thickness, new DashStyle(
+                    [DashLength / edge.Thickness, GapLength / edge.Thickness], DashOffset / edge.Thickness),
+                    lineJoin: PenLineJoin.Miter)
+                : new Pen(brush, edge.Thickness, lineJoin: PenLineJoin.Miter);
             for (var i = 0; i < shaft.Count - 1; i++)
                 context.DrawLine(pen, shaft[i], shaft[i + 1]);
             var half = Math.Max(4, edge.Thickness / 2 + 3);

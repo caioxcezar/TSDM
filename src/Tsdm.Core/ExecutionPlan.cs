@@ -40,6 +40,10 @@ public sealed record ExecutionPlanOperator(
     public string? ScanDirection { get; init; }
     public string? Storage { get; init; }
 
+    /// <summary>Live Query Statistics progress while the statement runs (P2-001 §7.3); null in estimated,
+    /// actual and saved plans.</summary>
+    public ExecutionPlanLiveStatus? Live { get; init; }
+
     /// <summary>Estimated number of executions: <c>1 + EstimateRebinds + EstimateRewinds</c>.</summary>
     public double EstimatedExecutions => 1.0 + (EstimatedRebinds ?? 0) + (EstimatedRewinds ?? 0);
 
@@ -68,6 +72,17 @@ public sealed record ExecutionPlanOperator(
     }
 }
 
+/// <summary>Live Query Statistics counters of one operator (P2-001 §7.3, §9): rows produced so far, the
+/// estimate they are measured against, the elapsed time, and whether the operator has opened and closed.</summary>
+public sealed record ExecutionPlanLiveStatus(long Rows, double EstimatedRows, long ElapsedMs, bool Started, bool Completed)
+{
+    /// <summary>Rows so far over the estimate (may exceed 1), or null when the estimate is zero.</summary>
+    public double? Progress => EstimatedRows > 0 ? Rows / EstimatedRows : null;
+
+    /// <summary>True while the operator has opened and not yet closed: its outgoing arrow is animated.</summary>
+    public bool IsRunning => Started && !Completed;
+}
+
 /// <summary>One statement section of a plan: its text, its estimated cost relative to the batch and
 /// its operator tree (P2-001 §4). <paramref name="Root"/> is null for a statement without a query plan.</summary>
 public sealed record ExecutionPlanStatement(
@@ -87,8 +102,9 @@ public sealed class ExecutionPlan
     private readonly IReadOnlyList<IReadOnlyList<string>> _documentBatches;
 
     private ExecutionPlan(IReadOnlyList<ExecutionPlanStatement> statements, IReadOnlyList<string> documents,
-        IReadOnlyList<IReadOnlyList<string>> documentBatches, bool isActual)
+        IReadOnlyList<IReadOnlyList<string>> documentBatches, bool isActual, bool isLive = false)
     {
+        IsLive = isLive;
         Statements = statements;
         Documents = documents;
         _documentBatches = documentBatches;
@@ -103,6 +119,18 @@ public sealed class ExecutionPlan
 
     /// <summary>True when any operator carries run-time counters.</summary>
     public bool IsActual { get; }
+
+    /// <summary>True for an in-progress Live Query Statistics snapshot (P2-001 §7.3).</summary>
+    public bool IsLive { get; }
+
+    /// <summary>Builds a Live Query Statistics snapshot from statements whose operators carry
+    /// <see cref="ExecutionPlanOperator.Live"/> counters, and the statement plan documents they came from.</summary>
+    public static ExecutionPlan Live(IReadOnlyList<ExecutionPlanStatement> statements, IReadOnlyList<string> documents)
+    {
+        ArgumentNullException.ThrowIfNull(statements);
+        ArgumentNullException.ThrowIfNull(documents);
+        return new ExecutionPlan(statements, documents, [documents], isActual: false, isLive: true);
+    }
 
     /// <summary>Cheap check that rules out non-showplan strings before full XML parsing.</summary>
     public static bool LooksLikeShowplanXml(string? value)
