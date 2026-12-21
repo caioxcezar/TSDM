@@ -71,6 +71,11 @@ public interface IServerSession : IObjectExplorerConnection
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Agent proxy session is not supported by this session.");
 
+    /// <summary>Opens a dedicated connection for SQL Server Agent Properties and Configure Agent Error Logs (P2-013 §4, §9).</summary>
+    Task<TaskDialogSession<IAgentPropertiesSession>> OpenAgentPropertiesSessionAsync(
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Agent properties session is not supported by this session.");
+
     /// <summary>Opens a dedicated connection in <paramref name="databaseName"/> for Table Designer saves
     /// (DLG-008 §7 Save and change script 10).</summary>
     Task<ITableDesignerSession> OpenTableDesignerSessionAsync(
@@ -933,6 +938,13 @@ public sealed partial class ObjectExplorerSession : IServerSession
                 AgentProxiesSql,
                 ReadAgentProxyEntry,
                 AgentProxies.CreateFolders,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.AgentErrorLogs => LoadServerScopedGroupAsync(
+                node,
+                AgentErrorLogsSql,
+                reader => Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture),
+                AgentProperties.CreateErrorLogNodes,
                 onChild,
                 cancellationToken),
             ObjectExplorerFolderKind.ErrorLogs => LoadServerScopedGroupAsync(

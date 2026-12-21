@@ -50,6 +50,16 @@ public sealed record AgentJobHistoryFilter(
                 run.Steps.Prepend(outcome).Any(entry => entry.Message.Contains(Message.Trim(), StringComparison.OrdinalIgnoreCase))) &&
             (Outcome is null || outcome.RunStatus == Outcome);
     }
+
+    public bool Matches(AgentErrorLogEntry entry, string serverName)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return (From is not { } from || entry.LogDate >= from) &&
+            (To is not { } to || entry.LogDate <= to) &&
+            (string.IsNullOrWhiteSpace(Server) || serverName.Contains(Server.Trim(), StringComparison.OrdinalIgnoreCase)) &&
+            (string.IsNullOrWhiteSpace(Message) || entry.Text.Contains(Message.Trim(), StringComparison.OrdinalIgnoreCase)) &&
+            Outcome is null;
+    }
 }
 
 /// <summary>Log File Viewer rules for job history (P2-013 §4, §7.7).</summary>

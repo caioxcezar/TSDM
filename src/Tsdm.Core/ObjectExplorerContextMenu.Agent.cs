@@ -21,6 +21,17 @@ public static partial class ObjectExplorerContextMenuBuilder
     public const string AgentOperatorPropertiesCommandName = "AgentOperatorProperties";
     public const string NewAgentProxyCommandName = "AgentNewProxy";
     public const string AgentProxyPropertiesCommandName = "AgentProxyProperties";
+    public const string AgentPropertiesCommandName = "AgentProperties";
+    public const string ConfigureAgentErrorLogsCommandName = "ConfigureAgentErrorLogs";
+    public const string RecycleAgentErrorLogCommandName = "RecycleAgentErrorLog";
+    public const string ViewAgentLogCommandName = "ViewAgentLog";
+
+    private static readonly ObjectExplorerDefaultAction ViewAgentLogDefaultAction = new(
+        ObjectExplorerDefaultActionKind.ViewLog,
+        Name: "ObjectExplorerViewAgentLog",
+        LabelKey: "ObjectExplorerViewAgentLog",
+        DefaultLabel: "View Agent Log",
+        CommandName: ViewAgentLogCommandName);
 
     private static readonly ObjectExplorerDefaultAction AgentProxyPropertiesDefaultAction = new(
         ObjectExplorerDefaultActionKind.Properties,
@@ -73,7 +84,8 @@ public static partial class ObjectExplorerContextMenuBuilder
             || ObjectExplorerAgent.IsJob(node)
             || AgentAlerts.IsAlert(node)
             || AgentOperators.IsOperator(node)
-            || AgentProxies.IsProxy(node);
+            || AgentProxies.IsProxy(node)
+            || AgentProperties.IsAgentErrorLog(node);
     }
 
     private static List<ObjectExplorerContextMenuItem> BuildAgentMenu(ObjectExplorerNode node) => node.FolderKind switch
@@ -93,8 +105,14 @@ public static partial class ObjectExplorerContextMenuBuilder
             or ObjectExplorerFolderKind.AgentUnassignedProxies => BuildAgentObjectFolderMenu("ObjectExplorerNewProxy", "New Proxy...", NewAgentProxyCommandName),
         ObjectExplorerFolderKind.AgentErrorLogs =>
         [
-            Item("ObjectExplorerConfigureAgentErrorLogs", "Configure", "ConfigureAgentErrorLogs"),
-            Item("ObjectExplorerRecycleAgentErrorLog", "Recycle", "RecycleAgentErrorLog"),
+            Item("ObjectExplorerConfigureAgentErrorLogs", "Configure", ConfigureAgentErrorLogsCommandName),
+            Item("ObjectExplorerRecycleAgentErrorLog", "Recycle", RecycleAgentErrorLogCommandName),
+            ObjectExplorerContextMenuItem.Separator(),
+            RefreshItem()
+        ],
+        _ when AgentProperties.IsAgentErrorLog(node) =>
+        [
+            DefaultActionItem(ViewAgentLogDefaultAction),
             ObjectExplorerContextMenuItem.Separator(),
             RefreshItem()
         ],
@@ -145,7 +163,7 @@ public static partial class ObjectExplorerContextMenuBuilder
         ]),
         ObjectExplorerContextMenuItem.Separator(),
         RefreshItem(),
-        Item("ObjectExplorerProperties", "Properties", "AgentProperties")
+        Item("ObjectExplorerProperties", "Properties", AgentPropertiesCommandName)
     ];
 
     // P2-013 §6 (C-JOBS): New Job... · Manage Job Categories · --- · View History · --- · Filter ▸ · --- · Refresh.

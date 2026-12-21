@@ -63,8 +63,7 @@ public static class ObjectExplorerAgent
             : (AgentLabelKey, AgentDefaultLabel);
 
     /// <summary>Children of the Agent node in P2-013 §4 order: Jobs, Job Activity Monitor, Alerts,
-    /// Operators, Proxies, Error Logs. Jobs, Alerts, Operators and Proxies load contents; the other folders are filled by
-    /// their own backlog items.</summary>
+    /// Operators, Proxies, Error Logs.</summary>
     public static IReadOnlyList<ObjectExplorerNodeDescriptor> CreateAgentChildren() =>
     [
         new("Folder:Jobs", "Jobs", ObjectExplorerNodeKind.Folder, ObjectExplorerFolderKind.Jobs,
@@ -77,7 +76,8 @@ public static class ObjectExplorerAgent
             ObjectExplorerFolderKind.AgentOperators, LabelKey: "ObjectExplorerAgentOperators", HasLazyChildren: true),
         new($"Folder:{ObjectExplorerFolderKind.AgentProxies}", "Proxies", ObjectExplorerNodeKind.Folder,
             ObjectExplorerFolderKind.AgentProxies, LabelKey: "ObjectExplorerAgentProxies", HasLazyChildren: true),
-        Folder(ObjectExplorerFolderKind.AgentErrorLogs, "ObjectExplorerAgentErrorLogs", "Error Logs")
+        new($"Folder:{ObjectExplorerFolderKind.AgentErrorLogs}", "Error Logs", ObjectExplorerNodeKind.Folder,
+            ObjectExplorerFolderKind.AgentErrorLogs, LabelKey: "ObjectExplorerAgentErrorLogs", HasLazyChildren: true)
     ];
 
     public static ObjectExplorerNodeDescriptor CreateJobNode(AgentJobCatalogEntry entry)
@@ -122,9 +122,6 @@ public static class ObjectExplorerAgent
             _ => AgentJobRunOutcome.Failed
         };
     }
-
-    private static ObjectExplorerNodeDescriptor Folder(ObjectExplorerFolderKind kind, string labelKey, string text) =>
-        new($"Folder:{kind}", text, ObjectExplorerNodeKind.Folder, kind, LabelKey: labelKey);
 }
 
 /// <summary>Progress of one action row in the Start Job dialog (P2-013 §7.6).</summary>

@@ -56,6 +56,9 @@ public sealed partial class ObjectExplorerSession
     internal const string UpdateAgentJobProcedure = "msdb.dbo.sp_update_job";
     internal const string HelpJobStepProcedure = "msdb.dbo.sp_help_jobstep";
     internal const string HelpJobActivityProcedure = "msdb.dbo.sp_help_jobactivity";
+    internal const string AgentErrorLogsSql = "EXEC master.sys.xp_enumerrorlogs 2;";
+    internal const string ReadAgentErrorLogSqlFormat = "EXEC master.sys.xp_readerrorlog {0}, 2;";
+    internal const string RecycleAgentErrorLogProcedure = "msdb.dbo.sp_cycle_agent_errorlog";
 
     private static AgentAlertCatalogEntry ReadAgentAlertEntry(SqlDataReader reader) => new(
         Name: ReadString(reader, 0),
@@ -110,6 +113,53 @@ public sealed partial class ObjectExplorerSession
         var raw = await OpenTaskSessionAsync(SqlAgentAlertSession.CanAlterAsync, cancellationToken).ConfigureAwait(false);
         return new TaskDialogSession<IAgentAlertSession>(new SqlAgentAlertSession(raw.Connection), raw.Facts, raw.CanAlter);
     }
+
+    public async Task<TaskDialogSession<IAgentPropertiesSession>> OpenAgentPropertiesSessionAsync(
+        CancellationToken cancellationToken = default)
+    {
+        // Agent properties are changed by sysadmin only (sp_set_sqlagent_properties, sp_MSsetalertinfo).
+        var raw = await OpenTaskSessionAsync(SqlAgentAlertSession.CanAlterAsync, cancellationToken).ConfigureAwait(false);
+        return new TaskDialogSession<IAgentPropertiesSession>(new SqlAgentPropertiesSession(raw.Connection), raw.Facts, raw.CanAlter);
+    }
+
+    public async Task<IReadOnlyList<int>> LoadAgentErrorLogArchivesAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var archives = await ReadServerScopedEntriesAsync(
+            AgentErrorLogsSql,
+            reader => Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture),
+            cancellationToken).ConfigureAwait(false);
+        return AgentProperties.NormalizeArchiveNumbers(archives);
+    }
+
+    public async Task<IReadOnlyList<AgentErrorLogEntry>> ReadAgentErrorLogAsync(
+        int archiveNumber,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(archiveNumber);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var sql = string.Format(CultureInfo.InvariantCulture, ReadAgentErrorLogSqlFormat, archiveNumber);
+        return await ReadServerScopedEntriesAsync(
+            sql,
+            reader => ReadAgentErrorLogEntry(reader, archiveNumber),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task RecycleAgentErrorLogAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        await using var connection = await _openPooled(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandType = CommandType.StoredProcedure;
+        command.CommandText = RecycleAgentErrorLogProcedure;
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static AgentErrorLogEntry ReadAgentErrorLogEntry(SqlDataReader reader, int archiveNumber) => new(
+        LogDate: reader.IsDBNull(0) ? DateTime.MinValue : reader.GetDateTime(0),
+        ErrorLevel: reader.IsDBNull(1) ? 3 : Convert.ToInt32(reader.GetValue(1), CultureInfo.InvariantCulture),
+        Text: reader.IsDBNull(2) ? string.Empty : ReadString(reader, 2).TrimEnd('\r', '\n'),
+        ArchiveNumber: archiveNumber);
 
     private static AgentJobCatalogEntry ReadAgentJobEntry(SqlDataReader reader) => new(
         Name: ReadString(reader, 0),

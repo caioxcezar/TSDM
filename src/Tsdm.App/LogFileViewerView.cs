@@ -13,29 +13,43 @@ using Tsdm.Core;
 
 namespace Tsdm.App;
 
-/// <summary>One visible Log File Viewer row: a run (job outcome) or, when the run is expanded, one of its steps.</summary>
-internal sealed record LogFileViewerRow(AgentJobHistoryRun Run, AgentJobHistoryEntry Entry, bool IsRun);
+/// <summary>One visible Log File Viewer row: a job run (outcome), one of its steps, or a SQL Server Agent error log entry.</summary>
+internal sealed record LogFileViewerRow(
+    AgentJobHistoryRun? Run,
+    AgentJobHistoryEntry Entry,
+    bool IsRun,
+    AgentErrorLogEntry? AgentLogEntry = null);
 
-/// <summary>Log File Viewer document tab for job history (P2-013 §4, §7.7): Select logs, Refresh, Filter..., the
-/// history grid with runs expandable to their steps, and the selected row details.</summary>
+/// <summary>Log File Viewer document tab for job history and SQL Server Agent error logs (P2-013 §4, §7.7):
+/// Select logs, Refresh, Filter..., the history grid with runs expandable to their steps, and the selected row details.</summary>
 internal sealed class LogFileViewerView : DockPanel
 {
     private readonly Localizer _language;
+    private readonly string _serverName;
     private readonly Func<IReadOnlyList<string>, CancellationToken, Task<IReadOnlyList<AgentJobHistoryEntry>>> _load;
+    private readonly Func<int, CancellationToken, Task<IReadOnlyList<AgentErrorLogEntry>>>? _loadAgentLog;
     private readonly StackPanel _jobs = new() { Name = "LogFileViewerJobs", Margin = new Thickness(18, 0, 0, 0) };
+    private readonly StackPanel _agentLogs = new() { Name = "LogFileViewerAgentLogArchives", Margin = new Thickness(18, 0, 0, 0) };
     private readonly HashSet<long> _expanded = [];
     private IReadOnlyList<AgentJobHistoryRun> _runs = [];
+    private IReadOnlyList<AgentErrorLogEntry> _agentEntries = [];
     private CancellationTokenSource? _loading;
 
-    internal LogFileViewerView(Localizer language, ObjectExplorerNode serverRoot,
-        Func<IReadOnlyList<string>, CancellationToken, Task<IReadOnlyList<AgentJobHistoryEntry>>> load)
+    internal LogFileViewerView(
+        Localizer language,
+        ObjectExplorerNode serverRoot,
+        Func<IReadOnlyList<string>, CancellationToken, Task<IReadOnlyList<AgentJobHistoryEntry>>> load,
+        Func<int, CancellationToken, Task<IReadOnlyList<AgentErrorLogEntry>>>? loadAgentLog = null,
+        string? serverName = null)
     {
         _language = language;
         _load = load;
+        _loadAgentLog = loadAgentLog;
+        _serverName = !string.IsNullOrWhiteSpace(serverName) ? serverName : serverRoot.BaseText;
         ServerRoot = serverRoot;
         Name = "LogFileViewer";
 
-        // Select logs: Job History with one check box per job.
+        // Select logs: Job History with one check box per job, and SQL Server Agent with one check box per error log archive.
         JobHistory = new CheckBox { Name = "LogFileViewerJobHistory", IsThreeState = true };
         JobHistory.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "JobHistoryLogGroup"));
         JobHistory.Click += (_, _) =>
@@ -46,9 +60,19 @@ internal sealed class LogFileViewerView : DockPanel
             SyncGroup();
             _ = RefreshAsync();
         };
+        AgentLogs = new CheckBox { Name = "LogFileViewerAgentLogs", IsThreeState = true, IsChecked = false };
+        AgentLogs.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "AgentErrorLogLogGroup"));
+        AgentLogs.Click += (_, _) =>
+        {
+            var check = AgentLogs.IsChecked != false;
+            foreach (var box in AgentLogBoxes)
+                box.IsChecked = check;
+            SyncAgentLogGroup();
+            _ = RefreshAsync();
+        };
         var selectTitle = new TextBlock { FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 0, 0, 4) };
         selectTitle.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "JobHistorySelectLogs"));
-        var select = new StackPanel { Margin = new Thickness(6), Children = { selectTitle, JobHistory, _jobs } };
+        var select = new StackPanel { Margin = new Thickness(6), Children = { selectTitle, JobHistory, _jobs, AgentLogs, _agentLogs } };
         var left = new Border
         {
             Width = 220,
@@ -93,9 +117,9 @@ internal sealed class LogFileViewerView : DockPanel
         List.SelectionChanged += (_, _) => Details!.Text = List.SelectedItem is LogFileViewerRow selected ? selected.Entry.Message : "";
         List.KeyDown += (_, e) =>
         {
-            if (List.SelectedItem is LogFileViewerRow { IsRun: true } row && e.Key is Key.Add or Key.Right or Key.Subtract or Key.Left)
+            if (List.SelectedItem is LogFileViewerRow { IsRun: true, Run: { } run } && e.Key is Key.Add or Key.Right or Key.Subtract or Key.Left)
             {
-                SetExpanded(row.Run, e.Key is Key.Add or Key.Right);
+                SetExpanded(run, e.Key is Key.Add or Key.Right);
                 e.Handled = true;
             }
         };
@@ -154,6 +178,8 @@ internal sealed class LogFileViewerView : DockPanel
     internal ObjectExplorerNode ServerRoot { get; }
     internal CheckBox JobHistory { get; }
     internal IEnumerable<CheckBox> JobBoxes => _jobs.Children.OfType<CheckBox>();
+    internal CheckBox AgentLogs { get; }
+    internal IEnumerable<CheckBox> AgentLogBoxes => _agentLogs.Children.OfType<CheckBox>();
     internal Button RefreshButton { get; }
     internal Button FilterButton { get; }
     internal Button StopButton { get; }
@@ -168,6 +194,9 @@ internal sealed class LogFileViewerView : DockPanel
 
     internal IReadOnlyList<string> SelectedJobs =>
         JobBoxes.Where(box => box.IsChecked == true).Select(box => (string)box.Tag!).ToList();
+
+    internal IReadOnlyList<int> SelectedAgentLogs =>
+        AgentLogBoxes.Where(box => box.IsChecked == true).Select(box => (int)box.Tag!).ToList();
 
     /// <summary>Lists the server's jobs under Job History and checks <paramref name="selected"/> (all when null).</summary>
     internal void SetJobs(IReadOnlyList<string> jobs, IReadOnlyCollection<string>? selected)
@@ -191,6 +220,31 @@ internal sealed class LogFileViewerView : DockPanel
         SyncGroup();
     }
 
+    /// <summary>Lists the server's SQL Server Agent error log archives under SQL Server Agent and checks
+    /// <paramref name="selected"/> (none when empty, all when null).</summary>
+    internal void SetAgentLogs(IReadOnlyList<int> archives, IReadOnlyCollection<int>? selected)
+    {
+        var normalized = AgentProperties.NormalizeArchiveNumbers(archives);
+        var checkedNow = selected ?? normalized;
+        _agentLogs.Children.Clear();
+        foreach (var archive in normalized)
+        {
+            var label = FormatArchiveLabel(archive);
+            var box = new CheckBox
+            {
+                Name = "LogFileViewerAgentLogArchive",
+                Tag = archive,
+                Content = new TextBlock { Text = label },
+                IsChecked = checkedNow.Contains(archive)
+            };
+            AutomationProperties.SetName(box, label);
+            box.IsCheckedChanged += (_, _) => SyncAgentLogGroup();
+            box.Click += (_, _) => _ = RefreshAsync();
+            _agentLogs.Children.Add(box);
+        }
+        SyncAgentLogGroup();
+    }
+
     /// <summary>Checks one more job (View History from another job while the viewer is open) and reloads.</summary>
     internal Task ShowJobAsync(string job)
     {
@@ -199,7 +253,15 @@ internal sealed class LogFileViewerView : DockPanel
         return RefreshAsync();
     }
 
-    /// <summary>Reloads the checked jobs' history; Stop cancels the read and keeps the rows already shown.</summary>
+    /// <summary>Checks one SQL Server Agent error log archive (View Agent Log while the viewer is open) and reloads.</summary>
+    internal Task ShowAgentLogAsync(int archiveNumber)
+    {
+        if (AgentLogBoxes.FirstOrDefault(box => Equals(box.Tag, archiveNumber)) is { } box)
+            box.IsChecked = true;
+        return RefreshAsync();
+    }
+
+    /// <summary>Reloads the checked jobs' history and Agent error logs; Stop cancels the read and keeps the rows already shown.</summary>
     internal async Task RefreshAsync()
     {
         _loading?.Cancel();
@@ -210,10 +272,24 @@ internal sealed class LogFileViewerView : DockPanel
         UpdateSummary(_language["JobHistoryLoading"]);
         try
         {
-            var entries = await _load(SelectedJobs, loading.Token);
+            var selectedJobs = SelectedJobs;
+            var entries = selectedJobs.Count > 0
+                ? await _load(selectedJobs, loading.Token)
+                : [];
+            var selectedArchives = SelectedAgentLogs;
+            var agentEntries = new List<AgentErrorLogEntry>();
+            if (_loadAgentLog is not null && selectedArchives.Count > 0)
+            {
+                foreach (var archive in selectedArchives)
+                {
+                    var loaded = await _loadAgentLog(archive, loading.Token);
+                    agentEntries.AddRange(loaded);
+                }
+            }
             if (loading.IsCancellationRequested)
                 return;
             _runs = AgentJobHistory.GroupRuns(entries);
+            _agentEntries = agentEntries;
             Arrange();
             UpdateSummary(null);
         }
@@ -243,15 +319,28 @@ internal sealed class LogFileViewerView : DockPanel
         UpdateSummary(null);
     }
 
-    internal void SetExpanded(AgentJobHistoryRun run, bool expanded)
+    internal void SetExpanded(AgentJobHistoryRun? run, bool expanded)
     {
-        if (expanded ? _expanded.Add(run.Outcome.InstanceId) : _expanded.Remove(run.Outcome.InstanceId))
+        if (run is not null && (expanded ? _expanded.Add(run.Outcome.InstanceId) : _expanded.Remove(run.Outcome.InstanceId)))
             Arrange();
     }
 
     /// <summary>Cell text, as the grid shows it.</summary>
     internal string Text(LogFileViewerRow row, AgentJobHistoryColumn column)
     {
+        if (row.AgentLogEntry is { } agentLog)
+        {
+            return column.Name switch
+            {
+                "Date" => agentLog.LogDate.ToString("G", _language.Culture),
+                "Server" => _serverName,
+                "JobName" => FormatArchiveLabel(agentLog.ArchiveNumber),
+                "StepName" => _language[AgentProperties.ErrorLevelKey(agentLog.ErrorLevel)],
+                "Message" => FirstLine(agentLog.Text),
+                _ => ""
+            };
+        }
+
         var entry = row.Entry;
         return column.Name switch
         {
@@ -301,24 +390,68 @@ internal sealed class LogFileViewerView : DockPanel
     private void Arrange()
     {
         var selected = List.SelectedItem as LogFileViewerRow;
-        var rows = new List<LogFileViewerRow>();
-        foreach (var run in _runs.Where(Filter.Matches))
+        var matchedRuns = _runs.Where(Filter.Matches).ToList();
+        var matchedAgentLogs = _agentEntries
+            .Where(entry => Filter.Matches(entry, _serverName))
+            .OrderByDescending(entry => entry.LogDate)
+            .ToList();
+
+        var blocks = new List<(DateTime SortTime, IReadOnlyList<LogFileViewerRow> Rows)>();
+        foreach (var run in matchedRuns)
         {
-            rows.Add(new LogFileViewerRow(run, run.Outcome, IsRun: true));
+            var runRows = new List<LogFileViewerRow> { new(run, run.Outcome, IsRun: true) };
             if (_expanded.Contains(run.Outcome.InstanceId))
-                rows.AddRange(run.Steps.Select(step => new LogFileViewerRow(run, step, IsRun: false)));
+                runRows.AddRange(run.Steps.Select(step => new LogFileViewerRow(run, step, IsRun: false)));
+            blocks.Add((run.Outcome.RunAt, runRows));
         }
+        var syntheticId = -1L;
+        foreach (var log in matchedAgentLogs)
+        {
+            var synthetic = new AgentJobHistoryEntry(
+                InstanceId: syntheticId--,
+                JobName: FormatArchiveLabel(log.ArchiveNumber),
+                StepId: 0,
+                StepName: _language[AgentProperties.ErrorLevelKey(log.ErrorLevel)],
+                RunStatus: 1,
+                RunAt: log.LogDate,
+                Duration: TimeSpan.Zero,
+                Server: _serverName,
+                Message: log.Text,
+                SqlSeverity: 0,
+                SqlMessageId: 0,
+                OperatorEmailed: "",
+                OperatorPaged: "",
+                RetriesAttempted: 0);
+            blocks.Add((log.LogDate, [new(null, synthetic, IsRun: false, AgentLogEntry: log)]));
+        }
+
+        var rows = blocks.OrderByDescending(block => block.SortTime).SelectMany(block => block.Rows).ToList();
         List.ItemsSource = rows;
         if (selected is not null)
-            List.SelectedItem = rows.FirstOrDefault(row => row.Entry.InstanceId == selected.Entry.InstanceId && row.IsRun == selected.IsRun);
+        {
+            List.SelectedItem = selected.AgentLogEntry is not null
+                ? rows.FirstOrDefault(row => row.AgentLogEntry == selected.AgentLogEntry)
+                : rows.FirstOrDefault(row => row.AgentLogEntry is null && row.Entry.InstanceId == selected.Entry.InstanceId && row.IsRun == selected.IsRun);
+        }
     }
 
     private void UpdateSummary(string? status)
     {
+        if (status is not null)
+        {
+            Summary.Text = status;
+            return;
+        }
+
         var filter = _language[Filter.IsEmpty ? "JobHistoryNoFilter" : "JobHistoryFilterApplied"];
-        Summary.Text = status is null
-            ? _language.Format("JobHistorySummary", filter, _runs.Count(Filter.Matches))
-            : status;
+        var runCount = _runs.Count(Filter.Matches);
+        var agentCount = _agentEntries.Count(entry => Filter.Matches(entry, _serverName));
+        if (agentCount == 0 && SelectedAgentLogs.Count == 0)
+            Summary.Text = _language.Format("JobHistorySummary", filter, runCount);
+        else if (runCount == 0 && SelectedJobs.Count == 0)
+            Summary.Text = _language.Format("AgentErrorLogSummary", filter, agentCount);
+        else
+            Summary.Text = _language.Format("AgentErrorLogAndJobSummary", filter, runCount, agentCount);
     }
 
     private void SyncGroup()
@@ -328,9 +461,23 @@ internal sealed class LogFileViewerView : DockPanel
         JobHistory.IsChecked = count == 0 ? false : count == boxes.Count ? true : null;
     }
 
+    private void SyncAgentLogGroup()
+    {
+        var boxes = AgentLogBoxes.ToList();
+        var count = boxes.Count(box => box.IsChecked == true);
+        AgentLogs.IsChecked = count == 0 ? false : count == boxes.Count ? true : null;
+    }
+
+    private string FormatArchiveLabel(int archiveNumber) =>
+        archiveNumber == 0
+            ? _language["ObjectExplorerCurrentErrorLog"]
+            : _language.Format("ObjectExplorerArchivedErrorLog", archiveNumber);
+
     private Control Row(LogFileViewerRow row)
     {
         var grid = Columns();
+        var isExpandable = row.IsRun && row.Run is { Steps.Count: > 0 };
+        var isExpanded = row.Run is { } r && _expanded.Contains(r.Outcome.InstanceId);
         foreach (var (column, index) in AgentJobHistory.Columns.Select((column, index) => (column, index)))
         {
             var cell = Cell(Text(row, column));
@@ -339,17 +486,18 @@ internal sealed class LogFileViewerView : DockPanel
                 var toggle = new Button
                 {
                     Name = "LogFileViewerToggle",
-                    Content = _expanded.Contains(row.Run.Outcome.InstanceId) ? "⊟" : "⊞",
+                    Content = isExpanded ? "⊟" : "⊞",
                     Padding = new Thickness(0),
                     Width = 18,
                     [!Button.BackgroundProperty] = new DynamicResourceExtension("HitTestTransparentBrush"),
                     BorderThickness = new Thickness(0),
-                    IsVisible = row.IsRun && row.Run.Steps.Count > 0,
+                    IsVisible = isExpandable,
                     VerticalAlignment = VerticalAlignment.Center
                 };
-                AutomationProperties.SetName(toggle, _language[_expanded.Contains(row.Run.Outcome.InstanceId) ? "JobHistoryCollapse" : "JobHistoryExpand"]);
-                toggle.Click += (_, _) => SetExpanded(row.Run, !_expanded.Contains(row.Run.Outcome.InstanceId));
-                var first = new DockPanel { Margin = new Thickness(row.IsRun ? 4 : 22, 0, 0, 0) };
+                AutomationProperties.SetName(toggle, _language[isExpanded ? "JobHistoryCollapse" : "JobHistoryExpand"]);
+                if (row.Run is { } run)
+                    toggle.Click += (_, _) => SetExpanded(run, !_expanded.Contains(run.Outcome.InstanceId));
+                var first = new DockPanel { Margin = new Thickness(row.IsRun || row.AgentLogEntry is not null ? 4 : 22, 0, 0, 0) };
                 SetDock(toggle, Avalonia.Controls.Dock.Left);
                 first.Children.Add(toggle);
                 first.Children.Add(cell);

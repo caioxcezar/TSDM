@@ -248,8 +248,15 @@ job; on the Jobs folder it checks every job. A second View History reuses the se
 the job. Checking `Job History` checks every job. Filter... (`Filter Settings`) offers Start date,
 End date (whole day), Computer, Message contains (any row of the run) and Outcome (Failed,
 Succeeded, Retry, Canceled, In progress), plus `Clear Filter`. The summary reads
-`<No filter applied | Filter applied>. <n> runs.` Stop cancels a running read. Load Log, Export,
-Search..., Delete, the user filter and the SQL Server Agent error logs are not offered yet †.
+`<No filter applied | Filter applied>. <n> runs.` (or `<n> entries.` / `<n> runs, <m> entries.` when
+SQL Server Agent error logs are checked). Stop cancels a running read. Checking `SQL Server Agent`
+or any archive (`Current`, `Archive #n`) loads `master.sys.xp_readerrorlog <n>, 2` entries sorted
+newest-first alongside any checked job runs, showing the archive label, error level (`Error`,
+`Warning`, `Information`) and first line in the grid with the full text in Selected row details.
+`View Agent Log` on `SQL Server Agent ▸ Error Logs ▸ Current / Archive #n` opens or reuses the
+server's Log File Viewer tab with that archive checked; on Linux engines where `xp_enumerrorlogs 2`
+omits archive 0 (`sqlagent.out`), TSDM always includes `Current`. Load Log, Export, Search...,
+Delete and the user filter are not offered yet †.
 
 ### SQL Server Agent Properties (could)
 Pages (documented names and fields):
@@ -262,6 +269,16 @@ Pages (documented names and fields):
 | Job System | Shutdown time-out interval (seconds); Use a non-administrator proxy account (omitted on Linux) |
 | Connection | Alias local host server; Use Windows Authentication / Use SQL Server Authentication (Login, Password) |
 | History | Limit size of job history log; Maximum job history log size (rows); Maximum job history rows per job; Remove agent history older than (n Days/Weeks/Months) |
+
+- TSDM †: reads `msdb.dbo.sp_get_sqlagent_properties`, `msdb.dbo.sp_MSgetalertinfo`, Database Mail
+  settings (`xp_instance_regread`), `sys.dm_server_services`, `msdb.dbo.sysmail_profile` and
+  `msdb.dbo.sysoperators`. OK and Script emit only changed parameters for
+  `sp_set_sqlagent_properties`, `sp_MSsetalertinfo` (pager templates use `<#A#>`) and, when checked,
+  a one-time `sp_purge_jobhistory @oldest_date = ...`. Non-sysadmin logins open the dialog
+  read-only. The Error log file `...` browser button is omitted. `Error Logs ▸ Configure` opens
+  `Configure SQL Server Agent Error Logs - <server>` (file path, Write OEM error log, Errors /
+  Warnings / Information logging levels); `Error Logs ▸ Recycle` runs `sp_cycle_agent_errorlog` and
+  refreshes the folder.
 
 ## 5. Controls
 Described per dialog above.
