@@ -28,8 +28,7 @@ Wait Statistics; the full set is `UNSPECIFIED (OQ-032)` best guess):
 ```
 
 Each report node shows `Open` (bold, double-click); a node whose report has not shipped yet shows it
-disabled (P-41 opens Top Resource Consuming Queries; Regressed Queries lands with P-42 and the
-other views with P-43).
+disabled (Top Resource Consuming Queries and Regressed Queries open; the other views land with P-43).
 
 Report document tab, title `<report name> [<database>]`; opening the same report of the same
 database again activates its tab. Three panes (documented for Top
@@ -60,11 +59,15 @@ Resource Consuming Queries: histogram left, plan summary right, plan below):
 | Configure | Time interval (Last 5 minutes … Last month, Custom), number of queries returned (Top n), minimum plan count. † TSDM offers the presets Last 5 minutes, Last 15 minutes, Last 30 minutes, Last hour (default), Last 12 hours, Last day, Last 2 days, Last week and Last month, measured back from the server clock; Custom is not offered yet. Top n defaults to 25 (1–1000), minimum plan count to 1. Apply reloads the report. |
 | Bar / row | Selecting a query fills the plan summary. |
 | Plan point | Selecting a plan shows it below; Ctrl+click selects a second plan for Compare. A plan list under the chart (`Plan <id>`, `Plan <id> (forced ✔)`, swatch in the plan's color) selects plans from the keyboard †. After a load the previously selected plan stays selected, otherwise the plan of the latest interval is shown †. |
-| Force Plan / Unforce Plan | Confirmation, then forces/unforces the selected plan for the query (documented). A forced plan shows a check mark. |
+| Force Plan / Unforce Plan | Confirmation, then forces/unforces the selected plan for the query (documented). A forced plan shows a check mark. † The buttons sit under the plan list; Force Plan is enabled for a selected plan that is not forced, Unforce Plan for the forced one, and both are disabled while the report loads. The Yes / No confirmation reads `Do you want to force plan <plan> for query <query>?` (or `unforce`). After the write, the plan summary reloads, so the check mark shows the state Query Store reports (forcing a plan replaces the query's previously forced plan). |
 | Compare | Opens the two selected plans in the comparison view (P2-001; documented). |
 
 Per report differences: **Regressed Queries** adds a comparison of a recent interval against a
-history interval; **Query Wait Statistics** shows a bar chart of wait categories and drills into
+history interval († Configure shows `Recent:` (default Last hour, every preset but Last month) and `History:`
+(default Last week, only presets longer than Recent; choosing a longer Recent moves History to the shortest longer
+preset). History covers the time from the History preset back to where Recent starts. The heading reads
+`Top <n> regressed queries: <metric>, <statistic>`, the grid columns are Query Id, Object, Regression, Recent,
+History, Executions (recent), Plans, and the plan summary spans the whole History preset); **Query Wait Statistics** shows a bar chart of wait categories and drills into
 the queries contributing to the selected category (documented); **Tracked Queries** has a
 "Tracking query" id box; **Overall Resource Consumption** shows four time-series charts
 (duration, execution count, CPU time, logical reads) with no plan pane.
@@ -84,7 +87,8 @@ the queries contributing to the selected category (documented); **Tracked Querie
 2. Reports run on their own connection; long queries show a progress overlay and can be
    canceled. Each read (top queries, plan summary, plan XML, query text) opens its own connection
    in the database. A failed read shows the server error in the report.
-3. Force Plan failure (plan no longer available) shows the server error.
+3. Force Plan failure (plan no longer available) shows the server error † in the report, as
+   `The plan could not be forced: <error>` (or `unforced`). The plan summary is not reloaded.
 4. Reports are read-only apart from force/unforce.
 
 ## 8. Keyboard shortcuts
@@ -100,7 +104,12 @@ Std Dev pools the interval variances weighted by executions. Wait Time reads
 `sys.query_store_wait_stats` (`total_query_wait_time_ms` for Total, unweighted averages of the
 other columns). Units: µs → ms, 8 KB pages → KB, log bytes → KB. Top Resource Consuming Queries
 keeps intervals whose `end_time` falls in the selected interval, groups by `query_id`, applies
-the minimum plan count and orders by the value, descending.
+the minimum plan count and orders by the value, descending. Regressed Queries † computes the statistic per query
+for the Recent interval (`end_time` in the last Recent minutes) and the History interval (`end_time` from the History
+preset back up to the start of Recent), keeps queries that ran in both, and orders by the regression, descending,
+listing only regressions above 0. For Total the regression is the additional workload,
+`(recent total / recent executions − history total / history executions) × recent executions`, with executions
+always counted from `sys.query_store_runtime_stats`. For the other statistics it is `recent − history`.
 
 Writes: `EXEC sp_query_store_force_plan @query_id, @plan_id`,
 `EXEC sp_query_store_unforce_plan @query_id, @plan_id`, `ALTER DATABASE … SET QUERY_STORE (…)`,
@@ -113,7 +122,7 @@ None.
 - [x] A database with Query Store enabled shows a Query Store folder with the report nodes after refresh.
 - [x] Top Resource Consuming Queries shows a bar chart, a plan summary for the selected query and the selected plan's graphical plan.
 - [x] Changing Metric and Statistic reloads the chart.
-- [ ] Force Plan marks the plan as forced and `sys.query_store_plan.is_forced_plan` becomes 1; Unforce reverses it.
+- [x] Force Plan marks the plan as forced and `sys.query_store_plan.is_forced_plan` becomes 1; Unforce reverses it.
 - [x] View query text opens the text in a new editor.
 - [x] A database with Query Store off shows no folder.
 
