@@ -623,8 +623,7 @@ public sealed class AgentJobModel
         if (NotifyLevelEmail != record.NotifyLevelEmail)
         {
             general.Add(("notify_level_email", Number(NotifyLevelEmail)));
-            if (NotifyLevelEmail != 0)
-                general.Add(("notify_email_operator_name", Text(EmailOperator.Trim())));
+            general.Add(("notify_email_operator_name", NotifyLevelEmail != 0 ? Text(EmailOperator.Trim()) : "N''"));
         }
         else if (NotifyLevelEmail != 0 && !string.Equals(EmailOperator.Trim(), record.EmailOperator, StringComparison.Ordinal))
         {
@@ -633,8 +632,7 @@ public sealed class AgentJobModel
         if (NotifyLevelPage != record.NotifyLevelPage)
         {
             general.Add(("notify_level_page", Number(NotifyLevelPage)));
-            if (NotifyLevelPage != 0)
-                general.Add(("notify_page_operator_name", Text(PageOperator.Trim())));
+            general.Add(("notify_page_operator_name", NotifyLevelPage != 0 ? Text(PageOperator.Trim()) : "N''"));
         }
         else if (NotifyLevelPage != 0 && !string.Equals(PageOperator.Trim(), record.PageOperator, StringComparison.Ordinal))
         {

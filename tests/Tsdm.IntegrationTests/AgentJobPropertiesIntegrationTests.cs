@@ -164,11 +164,13 @@ public class AgentJobPropertiesIntegrationTests
                 Created = recreated.Created,
                 Modified = recreated.Modified,
                 Steps = recreated.Steps,
-                Schedules = recreated.Schedules
+                Schedules = recreated.Schedules,
+                Alerts = recreated.Alerts
             }, recreated);
             Assert.Equal(original.Steps, recreated.Steps);
             Assert.Equal(original.Schedules.Select(schedule => schedule with { Id = 0 }),
                 recreated.Schedules.Select(schedule => schedule with { Id = 0 }));
+            Assert.Equal(original.Alerts ?? [], recreated.Alerts ?? []);
         }
         finally
         {

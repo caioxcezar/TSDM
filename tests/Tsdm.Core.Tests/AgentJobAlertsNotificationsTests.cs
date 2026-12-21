@@ -115,14 +115,15 @@ public class AgentJobAlertsNotificationsTests
     }
 
     [Fact]
-    public void P2013_P54_UpdateNotificationsDiffsOnlyChangedFieldsAndOmitsOperatorWhenClearing()
+    public void P2013_P54_UpdateNotificationsDiffsOnlyChangedFieldsAndClearsOperatorWhenDisabling()
     {
         var model = new AgentJobModel();
         model.Load(Defaults, ExistingJob(eventLog: 2, email: 2, emailOperator: "DBA On-Call", page: 1, pageOperator: "Night Ops", deleteLevel: 0));
         Assert.False(model.HasChanges);
         Assert.Equal("", model.BuildScript());
 
-        // Clear email (must NOT emit @notify_email_operator_name = N''), change page operator only, enable delete.
+        // Clear email (sp_update_job requires @notify_email_operator_name = N'' to clear the stored operator),
+        // change page operator only, enable delete.
         model.NotifyLevelEmail = 0;
         model.EmailOperator = "";
         model.PageOperator = "DBA On-Call";
@@ -133,7 +134,7 @@ public class AgentJobAlertsNotificationsTests
         var script = model.BuildScript();
         Assert.Contains("@notify_level_eventlog = 0", script, StringComparison.Ordinal);
         Assert.Contains("@notify_level_email = 0", script, StringComparison.Ordinal);
-        Assert.DoesNotContain("@notify_email_operator_name", script, StringComparison.Ordinal);
+        Assert.Contains("@notify_email_operator_name = N''", script, StringComparison.Ordinal);
         Assert.DoesNotContain("@notify_level_page", script, StringComparison.Ordinal);
         Assert.Contains("@notify_page_operator_name = N'DBA On-Call'", script, StringComparison.Ordinal);
         Assert.Contains("@delete_level = 1", script, StringComparison.Ordinal);
