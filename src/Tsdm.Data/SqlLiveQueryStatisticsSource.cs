@@ -48,7 +48,15 @@ public sealed class SqlLiveQueryStatisticsSource : ILiveQueryStatisticsSource
             command.Parameters.Add(new SqlParameter("@session", SqlDbType.Int) { Value = sessionId });
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false) || reader.IsDBNull(0))
+            {
+                // Without VIEW SERVER STATE (VIEW SERVER PERFORMANCE STATE on 2022+) the other session's request
+                // is invisible, so the denial on sys.dm_exec_query_profiles is the only sign; SqlClient raises it
+                // only when that result is read, and dropping it would sample the run as idle forever.
+                while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false))
+                {
+                }
                 return null;
+            }
             plan = (byte[])reader.GetValue(0);
             start = reader.IsDBNull(1) ? 0 : reader.GetInt32(1);
             end = reader.IsDBNull(2) ? -1 : reader.GetInt32(2);

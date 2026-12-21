@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Tsdm.Core;
 using Tsdm.Data;
 using Xunit;
@@ -14,13 +15,62 @@ public class LiveQueryStatisticsTests
         OPTION (MAXDOP 1);
         """;
 
-    private static async Task<QuerySession> Open(int port)
+    private static async Task<QuerySession> Open(int port, string login = "sa", string? password = null)
     {
-        string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
+        password ??= Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
         Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL fixtures and export MSSQL_SA_PASSWORD.");
-        var profile = new ConnectionProfile($"127.0.0.1,{port}", "sa") { TrustServerCertificate = true };
+        var profile = new ConnectionProfile($"127.0.0.1,{port}", login) { TrustServerCertificate = true };
         return await QuerySession.OpenAsync("fixture", token => SqlConnections.OpenAsync(profile, password!, token),
             TestContext.Current.CancellationToken);
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task P2001_7_3_SamplingWithoutViewServerStateFailsInsteadOfLookingIdle(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var admin = await Open(port);
+        var login = $"tsdm_lqs_{Guid.NewGuid():N}"[..20];
+        var password = $"Lq!{Guid.NewGuid():N}";
+        await admin.ExecuteAsync($"CREATE LOGIN [{login}] WITH PASSWORD = N'{password}', CHECK_POLICY = OFF;", _ => { }, ct);
+        try
+        {
+            await using (var session = await Open(port, login, password))
+            {
+                await using var source = session.CreateLiveQueryStatisticsSource();
+                // Without the permission the session's request is invisible, so the server's denial on
+                // sys.dm_exec_query_profiles is the only signal; it must reach the caller (P2-001 §7.3).
+                using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                var running = session.ExecuteWithActualPlanAsync(BatchSplitter.Split(LongQuery), _ => { },
+                    collectStatistics: false, cancellationToken: stop.Token);
+                try
+                {
+                    await Task.Delay(LiveQueryStatistics.PollInterval, ct);
+                    var error = await Assert.ThrowsAsync<SqlException>(() => source.SampleAsync(session.Spid, ct));
+                    Assert.Contains("permission", error.Message, StringComparison.OrdinalIgnoreCase);
+                }
+                finally
+                {
+                    await stop.CancelAsync();
+                    await running;
+                }
+            }
+        }
+        finally
+        {
+            await admin.ExecuteAsync(
+                $"""
+                DECLARE @kill nvarchar(max) = N'';
+                SELECT @kill += N'KILL ' + CONVERT(nvarchar(10), session_id) + N';'
+                FROM sys.dm_exec_sessions WHERE login_name = N'{login}';
+                EXEC (@kill);
+                DROP LOGIN [{login}];
+                """,
+                _ => { },
+                ct);
+        }
     }
 
     [Theory]
