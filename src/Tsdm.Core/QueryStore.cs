@@ -28,7 +28,10 @@ public enum QueryStoreStatistic
     Avg,
     Max,
     Min,
-    StdDev
+    StdDev,
+
+    /// <summary>Queries With High Variation: the standard deviation divided by the average (P2-015 §5 †).</summary>
+    Variation
 }
 
 /// <summary>Which Query Store view holds a metric's per-interval statistics.</summary>
@@ -54,9 +57,25 @@ public sealed record QueryStoreMetric(
 /// <summary>A Configure time interval preset (P2-015 §5), measured back from the server's current time.</summary>
 public sealed record QueryStoreInterval(string Key, string LabelKey, int Minutes);
 
+/// <summary>Which parts of the report document a report kind shows (P2-015 §5 per report differences †).</summary>
+/// <param name="ShowsMetric">The Metric drop-down.</param>
+/// <param name="ShowsStatistic">The Statistic drop-down.</param>
+/// <param name="ShowsViewToggle">The Grid / Chart toggle of the left pane.</param>
+/// <param name="ShowsQueryList">The left pane listing queries (or wait categories).</param>
+/// <param name="ShowsPlans">The plan summary, Force / Unforce Plan and the plan pane.</param>
+/// <param name="ConfiguresTopCount">Configure offers Top n and the minimum plan count.</param>
+public sealed record QueryStoreReportLayout(
+    bool ShowsMetric,
+    bool ShowsStatistic,
+    bool ShowsViewToggle,
+    bool ShowsQueryList,
+    bool ShowsPlans,
+    bool ConfiguresTopCount);
+
 /// <summary>What one report run reads (P2-015 §5 Metric, Statistic, Configure). <see cref="Interval"/> is the time
-/// interval of Top Resource Consuming Queries and the Recent interval of Regressed Queries; <see cref="HistoryInterval"/>
-/// is the Regressed Queries History interval, which ends where the Recent interval starts.</summary>
+/// interval of the report and the Recent interval of Regressed Queries; <see cref="HistoryInterval"/>
+/// is the Regressed Queries History interval, which ends where the Recent interval starts. <see cref="WaitCategory"/>
+/// limits the wait statistics to one category when Query Wait Statistics drills into it.</summary>
 public sealed record QueryStoreReportOptions(
     QueryStoreMetric Metric,
     QueryStoreStatistic Statistic,
@@ -64,18 +83,24 @@ public sealed record QueryStoreReportOptions(
     int TopCount,
     int MinPlanCount,
     QueryStoreReportKind Kind = QueryStoreReportKind.TopResourceConsumingQueries,
-    QueryStoreInterval? HistoryInterval = null)
+    QueryStoreInterval? HistoryInterval = null,
+    string? WaitCategory = null)
 {
     /// <summary>The documented defaults: Duration (ms), Total, Last hour, Top 25, at least one plan.</summary>
     public static QueryStoreReportOptions Default { get; } = new(
         QueryStore.Metrics[0], QueryStoreStatistic.Total, QueryStore.DefaultInterval,
         QueryStore.DefaultTopCount, QueryStore.DefaultMinPlanCount);
 
-    /// <summary>The defaults of <paramref name="kind"/>: Regressed Queries compares the last hour against the week
-    /// before it (P2-015 §5 †).</summary>
-    public static QueryStoreReportOptions For(QueryStoreReportKind kind) => kind == QueryStoreReportKind.RegressedQueries
-        ? Default with { Kind = kind, HistoryInterval = QueryStore.DefaultHistoryInterval }
-        : Default with { Kind = kind };
+    /// <summary>The defaults of <paramref name="kind"/> (P2-015 §5 †): Regressed Queries compares the last hour
+    /// against the week before it, Queries With High Variation starts on Std Dev and Query Wait Statistics reads
+    /// Wait Time (ms).</summary>
+    public static QueryStoreReportOptions For(QueryStoreReportKind kind) => kind switch
+    {
+        QueryStoreReportKind.RegressedQueries => Default with { Kind = kind, HistoryInterval = QueryStore.DefaultHistoryInterval },
+        QueryStoreReportKind.QueriesWithHighVariation => Default with { Kind = kind, Statistic = QueryStoreStatistic.StdDev },
+        QueryStoreReportKind.QueryWaitStatistics => Default with { Kind = kind, Metric = QueryStore.WaitTimeMetric },
+        _ => Default with { Kind = kind }
+    };
 
     /// <summary>True when the run compares a Recent interval against a History interval.</summary>
     public bool ComparesHistory => Kind == QueryStoreReportKind.RegressedQueries && HistoryInterval != null;
@@ -83,17 +108,21 @@ public sealed record QueryStoreReportOptions(
     /// <summary>How far back the plan summary reads: the whole compared span for Regressed Queries.</summary>
     public int PlanSummaryMinutes => ComparesHistory ? HistoryInterval!.Minutes : Interval.Minutes;
 
-    /// <summary>Returns these options with <paramref name="metric"/> and that metric's default statistic.</summary>
+    /// <summary>Returns these options with <paramref name="metric"/> and that metric's default statistic; Queries With
+    /// High Variation keeps its statistic.</summary>
     public QueryStoreReportOptions WithMetric(QueryStoreMetric metric)
     {
         ArgumentNullException.ThrowIfNull(metric);
-        return this with { Metric = metric, Statistic = metric.DefaultStatistic };
+        return Kind == QueryStoreReportKind.QueriesWithHighVariation
+            ? this with { Metric = metric }
+            : this with { Metric = metric, Statistic = metric.DefaultStatistic };
     }
 }
 
 /// <summary>One bar of the top-consumers chart: a query and its metric value over the interval. For Regressed Queries
 /// <see cref="Value"/> is the regression and <see cref="RecentValue"/> / <see cref="HistoryValue"/> the compared
-/// statistics; <see cref="ExecutionCount"/> counts the recent executions.</summary>
+/// statistics; <see cref="ExecutionCount"/> counts the recent executions. Queries With Forced Plans fills
+/// <see cref="ForcedPlanId"/>, <see cref="ForceFailureCount"/> and <see cref="LastForceFailure"/>.</summary>
 public sealed record QueryStoreTopQuery(
     long QueryId,
     double Value,
@@ -101,7 +130,21 @@ public sealed record QueryStoreTopQuery(
     int PlanCount,
     string? ObjectName,
     double? RecentValue = null,
-    double? HistoryValue = null);
+    double? HistoryValue = null,
+    long? ForcedPlanId = null,
+    long ForceFailureCount = 0,
+    string? LastForceFailure = null);
+
+/// <summary>One bar of Query Wait Statistics: a wait category and its wait time statistic over the interval.</summary>
+public sealed record QueryStoreWaitCategory(string Category, double Value);
+
+/// <summary>One interval of Overall Resource Consumption: totals over every query (P2-015 §5 †).</summary>
+public sealed record QueryStoreConsumptionPoint(
+    DateTimeOffset IntervalStart,
+    double DurationMs,
+    long ExecutionCount,
+    double CpuTimeMs,
+    double LogicalReadsKb);
 
 /// <summary>One plan-summary point: a plan's metric value in one runtime-stats interval.</summary>
 public sealed record QueryStorePlanPoint(
@@ -118,6 +161,17 @@ public interface IQueryStoreReportSource
     Task<IReadOnlyList<QueryStoreTopQuery>> LoadTopQueriesAsync(QueryStoreReportOptions options, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<QueryStorePlanPoint>> LoadPlanSummaryAsync(long queryId, QueryStoreReportOptions options,
+        CancellationToken cancellationToken);
+
+    /// <summary>Query Wait Statistics: the wait categories ordered by the statistic of their wait time.</summary>
+    Task<IReadOnlyList<QueryStoreWaitCategory>> LoadWaitCategoriesAsync(QueryStoreReportOptions options,
+        CancellationToken cancellationToken);
+
+    /// <summary>Queries With Forced Plans: every query that has a forced plan, whenever it last ran.</summary>
+    Task<IReadOnlyList<QueryStoreTopQuery>> LoadForcedPlanQueriesAsync(CancellationToken cancellationToken);
+
+    /// <summary>Overall Resource Consumption: totals per runtime-stats interval over the options' interval.</summary>
+    Task<IReadOnlyList<QueryStoreConsumptionPoint>> LoadConsumptionAsync(QueryStoreReportOptions options,
         CancellationToken cancellationToken);
 
     /// <summary>Returns the showplan XML of <paramref name="planId"/>, or null when Query Store no longer has it.</summary>
@@ -164,18 +218,37 @@ public static class QueryStore
         WHERE q.query_id = @query_id;
         """;
 
-    /// <summary>P2-015 §4 (OQ-032 best guess): the folder's children in order. Regressed Queries and Top Resource
-    /// Consuming Queries open; the others belong to P-43.</summary>
+    /// <summary>P2-015 §4 (OQ-032 best guess): the folder's children in order; every report opens.</summary>
     public static IReadOnlyList<QueryStoreReportDefinition> Reports { get; } =
     [
         new(QueryStoreReportKind.RegressedQueries, "QueryStoreRegressedQueries", "Regressed Queries", true),
-        new(QueryStoreReportKind.OverallResourceConsumption, "QueryStoreOverallResourceConsumption", "Overall Resource Consumption", false),
+        new(QueryStoreReportKind.OverallResourceConsumption, "QueryStoreOverallResourceConsumption", "Overall Resource Consumption", true),
         new(QueryStoreReportKind.TopResourceConsumingQueries, "QueryStoreTopResourceConsumingQueries", "Top Resource Consuming Queries", true),
-        new(QueryStoreReportKind.QueriesWithForcedPlans, "QueryStoreQueriesWithForcedPlans", "Queries With Forced Plans", false),
-        new(QueryStoreReportKind.QueriesWithHighVariation, "QueryStoreQueriesWithHighVariation", "Queries With High Variation", false),
-        new(QueryStoreReportKind.QueryWaitStatistics, "QueryStoreQueryWaitStatistics", "Query Wait Statistics", false),
-        new(QueryStoreReportKind.TrackedQueries, "QueryStoreTrackedQueries", "Tracked Queries", false)
+        new(QueryStoreReportKind.QueriesWithForcedPlans, "QueryStoreQueriesWithForcedPlans", "Queries With Forced Plans", true),
+        new(QueryStoreReportKind.QueriesWithHighVariation, "QueryStoreQueriesWithHighVariation", "Queries With High Variation", true),
+        new(QueryStoreReportKind.QueryWaitStatistics, "QueryStoreQueryWaitStatistics", "Query Wait Statistics", true),
+        new(QueryStoreReportKind.TrackedQueries, "QueryStoreTrackedQueries", "Tracked Queries", true)
     ];
+
+    /// <summary>P2-015 §5 per report differences †: what each report document shows.</summary>
+    public static QueryStoreReportLayout LayoutFor(QueryStoreReportKind kind) => kind switch
+    {
+        QueryStoreReportKind.OverallResourceConsumption => new(false, false, false, false, false, false),
+        QueryStoreReportKind.QueriesWithForcedPlans => new(true, true, false, true, true, false),
+        QueryStoreReportKind.QueryWaitStatistics => new(false, true, true, true, true, true),
+        QueryStoreReportKind.TrackedQueries => new(true, true, false, false, true, false),
+        _ => new(true, true, true, true, true, true)
+    };
+
+    /// <summary>The Statistic choices of <paramref name="kind"/>: Queries With High Variation offers Std Dev
+    /// (default) and Variation (P2-015 §5 †); the other reports offer Total, Avg, Max, Min and Std Dev.</summary>
+    public static IReadOnlyList<QueryStoreStatistic> StatisticsFor(QueryStoreReportKind kind) =>
+        kind == QueryStoreReportKind.QueriesWithHighVariation ? VariationStatistics : Statistics;
+
+    private static readonly QueryStoreStatistic[] VariationStatistics = [QueryStoreStatistic.StdDev, QueryStoreStatistic.Variation];
+
+    /// <summary>The Wait Time (ms) metric Query Wait Statistics reads.</summary>
+    public static QueryStoreMetric WaitTimeMetric => Metrics[^1];
 
     /// <summary>P2-015 §5 Metric list in order; Duration (ms) is the default.</summary>
     public static IReadOnlyList<QueryStoreMetric> Metrics { get; } =
@@ -237,17 +310,29 @@ public static class QueryStore
         return history != null && choices.Contains(history) ? history : choices.Count > 0 ? choices[0] : Intervals[^1];
     }
 
-    /// <summary>P2-015 §5 Force Plan: a selected plan that is not forced yet.</summary>
-    public static bool CanForcePlan(IReadOnlyList<QueryStorePlanPoint> points, long? planId) =>
-        planId is { } id && points.Any(point => point.PlanId == id) && !IsForced(points, id);
+    /// <summary>P2-015 §5 Force Plan: a selected plan that is not forced yet. <paramref name="forcedPlanId"/> is the
+    /// plan Queries With Forced Plans lists as forced, which counts even when it has not run in the interval.</summary>
+    public static bool CanForcePlan(IReadOnlyList<QueryStorePlanPoint> points, long? planId, long? forcedPlanId = null) =>
+        planId is { } id && PlanIds(points, forcedPlanId).Contains(id) && !IsForced(points, id, forcedPlanId);
 
     /// <summary>P2-015 §5 Unforce Plan: a selected plan that is forced.</summary>
-    public static bool CanUnforcePlan(IReadOnlyList<QueryStorePlanPoint> points, long? planId) =>
-        planId is { } id && IsForced(points, id);
+    public static bool CanUnforcePlan(IReadOnlyList<QueryStorePlanPoint> points, long? planId, long? forcedPlanId = null) =>
+        planId is { } id && IsForced(points, id, forcedPlanId);
 
     /// <summary>True when Query Store reported <paramref name="planId"/> as forced.</summary>
-    public static bool IsForced(IReadOnlyList<QueryStorePlanPoint> points, long planId) =>
-        points.Any(point => point.PlanId == planId && point.IsForced);
+    public static bool IsForced(IReadOnlyList<QueryStorePlanPoint> points, long planId, long? forcedPlanId = null) =>
+        planId == forcedPlanId || points.Any(point => point.PlanId == planId && point.IsForced);
+
+    /// <summary>The plans of the plan summary in id order, plus <paramref name="forcedPlanId"/> when it did not run in
+    /// the interval.</summary>
+    public static IReadOnlyList<long> PlanIds(IReadOnlyList<QueryStorePlanPoint> points, long? forcedPlanId = null)
+    {
+        ArgumentNullException.ThrowIfNull(points);
+        var ids = points.Select(point => point.PlanId);
+        if (forcedPlanId is { } forced)
+            ids = ids.Append(forced);
+        return ids.Distinct().Order().ToArray();
+    }
 
     public static string StatisticLabelKey(QueryStoreStatistic statistic) => "QueryStoreStatistic" + statistic;
 
@@ -286,11 +371,17 @@ public static class QueryStore
     public static string FormatValue(double value) => value.ToString("#,0.##", CultureInfo.CurrentCulture);
 
     /// <summary>Top Resource Consuming Queries: the <c>@top</c> queries with the highest statistic over the interval
-    /// that have at least <c>@min_plans</c> plans (P2-015 §4, §9).</summary>
+    /// that have at least <c>@min_plans</c> plans (P2-015 §4, §9). Queries With High Variation keeps the runtime
+    /// statistics of queries that ran more than once; Query Wait Statistics limits the waits to <c>@wait_category</c>
+    /// once it drills into a category.</summary>
     public static string BuildTopQueriesSql(QueryStoreReportOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         var (from, value, executions) = Aggregate(options);
+        var variation = options.Kind == QueryStoreReportKind.QueriesWithHighVariation &&
+            options.Metric.Source == QueryStoreMetricSource.RuntimeStats
+            ? " AND SUM(s.count_executions) > 1"
+            : string.Empty;
         return $"""
             SELECT TOP (@top)
                    p.query_id,
@@ -300,12 +391,69 @@ public static class QueryStore
                    MAX(OBJECT_SCHEMA_NAME(q.object_id) + N'.' + OBJECT_NAME(q.object_id)) AS object_name
             {from}
             JOIN sys.query_store_query AS q ON q.query_id = p.query_id
-            WHERE i.end_time > DATEADD(MINUTE, -@minutes, SYSDATETIMEOFFSET())
+            WHERE i.end_time > DATEADD(MINUTE, -@minutes, SYSDATETIMEOFFSET()){CategoryFilter(options)}
             GROUP BY p.query_id
-            HAVING COUNT(DISTINCT p.plan_id) >= @min_plans
+            HAVING COUNT(DISTINCT p.plan_id) >= @min_plans{variation}
             ORDER BY metric_value DESC, p.query_id;
             """;
     }
+
+    /// <summary>True when the options read one wait category, which binds <c>@wait_category</c>.</summary>
+    public static bool FiltersWaitCategory(QueryStoreReportOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return options.Metric.Source == QueryStoreMetricSource.WaitStats && options.WaitCategory != null;
+    }
+
+    private static string CategoryFilter(QueryStoreReportOptions options) =>
+        FiltersWaitCategory(options) ? "\n  AND s.wait_category_desc = @wait_category" : string.Empty;
+
+    /// <summary>Query Wait Statistics: each wait category's statistic of <c>sys.query_store_wait_stats</c> over the
+    /// interval, highest first (P2-015 §5).</summary>
+    public static string BuildWaitCategoriesSql(QueryStoreReportOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var (from, value, _) = Aggregate(options with { Metric = WaitTimeMetric, WaitCategory = null });
+        return $"""
+            SELECT s.wait_category_desc,
+                   {value} AS metric_value
+            {from}
+            WHERE i.end_time > DATEADD(MINUTE, -@minutes, SYSDATETIMEOFFSET())
+            GROUP BY s.wait_category_desc
+            ORDER BY metric_value DESC, s.wait_category_desc;
+            """;
+    }
+
+    /// <summary>Queries With Forced Plans: every forced plan with its query, the query's plan count and the last
+    /// forcing failure (P2-015 §5 †).</summary>
+    public const string ForcedPlanQueriesSql = """
+        SELECT p.query_id,
+               p.plan_id,
+               OBJECT_SCHEMA_NAME(q.object_id) + N'.' + OBJECT_NAME(q.object_id) AS object_name,
+               (SELECT COUNT(*) FROM sys.query_store_plan AS other WHERE other.query_id = p.query_id) AS plan_count,
+               p.force_failure_count,
+               NULLIF(p.last_force_failure_reason_desc, N'NONE') AS last_force_failure
+        FROM sys.query_store_plan AS p
+        JOIN sys.query_store_query AS q ON q.query_id = p.query_id
+        WHERE p.is_forced_plan = 1
+        ORDER BY p.query_id, p.plan_id;
+        """;
+
+    /// <summary>Overall Resource Consumption: per runtime-stats interval whose <c>end_time</c> falls in the last
+    /// <c>@minutes</c>, the total duration (ms), execution count, CPU time (ms) and logical reads (KB) of every query
+    /// (P2-015 §5 †).</summary>
+    public const string ConsumptionSql = """
+        SELECT i.start_time,
+               ISNULL(SUM(CAST(s.avg_duration AS float) * s.count_executions), 0) * 0.001 AS duration_ms,
+               ISNULL(SUM(s.count_executions), 0) AS execution_count,
+               ISNULL(SUM(CAST(s.avg_cpu_time AS float) * s.count_executions), 0) * 0.001 AS cpu_time_ms,
+               ISNULL(SUM(CAST(s.avg_logical_io_reads AS float) * s.count_executions), 0) * 8 AS logical_reads_kb
+        FROM sys.query_store_runtime_stats AS s
+        JOIN sys.query_store_runtime_stats_interval AS i ON i.runtime_stats_interval_id = s.runtime_stats_interval_id
+        WHERE i.end_time > DATEADD(MINUTE, -@minutes, SYSDATETIMEOFFSET())
+        GROUP BY i.runtime_stats_interval_id, i.start_time
+        ORDER BY i.start_time;
+        """;
 
     /// <summary>The top-consumers SQL of the options' report kind.</summary>
     public static string BuildReportSql(QueryStoreReportOptions options)
@@ -394,7 +542,7 @@ public static class QueryStore
                    CAST(p.is_forced_plan AS int) AS is_forced_plan
             {from}
             WHERE p.query_id = @query_id
-              AND i.end_time > DATEADD(MINUTE, -@minutes, SYSDATETIMEOFFSET())
+              AND i.end_time > DATEADD(MINUTE, -@minutes, SYSDATETIMEOFFSET()){CategoryFilter(options)}
             GROUP BY p.plan_id, i.start_time, p.is_forced_plan
             ORDER BY i.start_time, p.plan_id;
             """;
@@ -420,9 +568,13 @@ public static class QueryStore
                 QueryStoreStatistic.Avg => $"AVG(CAST(s.avg_{c} AS float))",
                 QueryStoreStatistic.Max => $"MAX(CAST(s.max_{c} AS float))",
                 QueryStoreStatistic.Min => $"MIN(CAST(s.min_{c} AS float))",
+                QueryStoreStatistic.Variation =>
+                    $"SQRT(AVG(SQUARE(CAST(s.stdev_{c} AS float)))) / NULLIF(AVG(CAST(s.avg_{c} AS float)), 0)",
                 _ => $"SQRT(AVG(SQUARE(CAST(s.stdev_{c} AS float))))"
             };
-            return (waitFrom, $"ISNULL({waitValue}, 0) * {scale}", "CAST(0 AS bigint)");
+            // Variation is a ratio, so it keeps no unit.
+            return (waitFrom, options.Statistic == QueryStoreStatistic.Variation ? $"ISNULL({waitValue}, 0)" : $"ISNULL({waitValue}, 0) * {scale}",
+                "CAST(0 AS bigint)");
         }
 
         const string runtimeFrom = """
@@ -437,8 +589,12 @@ public static class QueryStore
             QueryStoreStatistic.Avg => $"SUM(CAST(s.avg_{column} AS float) * s.count_executions) / NULLIF(SUM(s.count_executions), 0)",
             QueryStoreStatistic.Max => $"MAX(CAST(s.max_{column} AS float))",
             QueryStoreStatistic.Min => $"MIN(CAST(s.min_{column} AS float))",
+            QueryStoreStatistic.Variation =>
+                $"SQRT(SUM(SQUARE(CAST(s.stdev_{column} AS float)) * s.count_executions) / NULLIF(SUM(s.count_executions), 0)) / " +
+                $"NULLIF(SUM(CAST(s.avg_{column} AS float) * s.count_executions) / NULLIF(SUM(s.count_executions), 0), 0)",
             _ => $"SQRT(SUM(SQUARE(CAST(s.stdev_{column} AS float)) * s.count_executions) / NULLIF(SUM(s.count_executions), 0))"
         };
-        return (runtimeFrom, $"ISNULL({value}, 0) * {scale}", "SUM(s.count_executions)");
+        return (runtimeFrom, options.Statistic == QueryStoreStatistic.Variation ? $"ISNULL({value}, 0)" : $"ISNULL({value}, 0) * {scale}",
+            "SUM(s.count_executions)");
     }
 }

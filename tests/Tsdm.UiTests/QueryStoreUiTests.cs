@@ -59,7 +59,7 @@ public class QueryStoreUiTests
             Assert.Equal(QueryStore.Reports.Count, folder.Children.Count);
             Assert.All(folder.Children, node => Assert.Equal("report", node.IconKey));
 
-            // P2-015 §6: the report node's bold Open runs only for the reports that have shipped.
+            // P2-015 §6: every report node's bold Open runs.
             var explorerView = window.GetVisualDescendants().OfType<ObjectExplorerView>().Single();
             foreach (var node in folder.Children)
             {
@@ -67,8 +67,7 @@ public class QueryStoreUiTests
                 window.Commands.Refresh();
                 var open = Assert.Single(explorerView.BuildNodeContextMenuItems(node).OfType<MenuItem>());
                 Assert.Equal("Open", open.Header);
-                Assert.Equal(node.Text is "Top Resource Consuming Queries" or "Regressed Queries",
-                    open.Command!.CanExecute(open.CommandParameter));
+                Assert.True(open.Command!.CanExecute(open.CommandParameter));
             }
 
             // Enabling Query Store and refreshing the database shows the folder (P2-015 §4).
@@ -455,6 +454,312 @@ public class QueryStoreUiTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task P2015_5_OverallResourceConsumptionShowsFourTimeSeriesChartsWithoutPlans()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var session = new QueryStoreServerSession();
+            var view = await OpenReportAsync(window, session, "Overall Resource Consumption");
+            var source = session.Source;
+
+            Assert.Equal("Overall Resource Consumption [Sales]", FindTab(window, view).Title);
+            Assert.Equal("LastHour", source.ConsumptionRequests.Single().Interval.Key);
+            Assert.Empty(source.TopRequests);
+            Assert.Empty(source.PlanSummaryRequests);
+            // Four charts: duration, execution count, CPU time and logical reads; no plan pane.
+            Assert.Equal(4, view.ConsumptionCharts.Count);
+            Assert.Equal([1500.0, 500, 2500], view.ConsumptionCharts[0].Bars.Select(bar => bar.Value));
+            Assert.Equal([30.0, 10, 60], view.ConsumptionCharts[1].Bars.Select(bar => bar.Value));
+            Assert.Equal([900.0, 300, 1200], view.ConsumptionCharts[2].Bars.Select(bar => bar.Value));
+            Assert.Equal([4096.0, 1024, 8192], view.ConsumptionCharts[3].Bars.Select(bar => bar.Value));
+            Assert.Empty(view.GetVisualDescendants().OfType<ExecutionPlanView>());
+            Assert.Empty(view.GetVisualDescendants().OfType<QueryStorePlanSummaryChart>());
+            Assert.DoesNotContain(view.GetVisualDescendants().OfType<ComboBox>(), box => box.Name is "QueryStoreMetric" or "QueryStoreStatistic");
+            Assert.DoesNotContain(view.GetVisualDescendants(), control => control == view.ViewToggle || control == view.ViewQueryTextButton);
+            var headers = view.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text).ToArray();
+            Assert.Contains(headers, text => text == $"Execution Count (total {QueryStore.FormatValue(100)})");
+
+            // The latest interval is selected in every chart; selecting another one updates all of them.
+            Assert.All(view.ConsumptionCharts, chart => Assert.Equal(2, chart.SelectedIndex));
+            view.ConsumptionCharts[1].SelectedIndex = 0;
+            Update(window);
+            Assert.All(view.ConsumptionCharts, chart => Assert.Equal(0, chart.SelectedIndex));
+            Assert.Contains($"Execution Count {QueryStore.FormatValue(30)}", view.ConsumptionDetail.Text, StringComparison.Ordinal);
+
+            // Configure offers the interval only and reloads.
+            Assert.DoesNotContain(view.TopCountBox!, ((Grid)((Flyout)view.ConfigureButton.Flyout!).Content!).Children);
+            view.IntervalBox!.SelectedIndex = QueryStore.Intervals.ToList().FindIndex(interval => interval.Key == "LastDay");
+            view.ApplyConfigureButton!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Update(window);
+            Assert.Equal("LastDay", source.ConsumptionRequests[^1].Interval.Key);
+
+            var captureDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_DIR");
+            if (!string.IsNullOrWhiteSpace(captureDir))
+                Capture(window, captureDir, "P-43-overall");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2015_5_QueriesWithForcedPlansListsForcedPlansAndUnforcesThem()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var session = new QueryStoreServerSession();
+            var view = await OpenReportAsync(window, session, "Queries With Forced Plans");
+            var source = session.Source;
+            view.ConfirmPlanForcing = (_, _, _) => Task.FromResult(true);
+
+            Assert.Equal("Queries with forced plans", Text(view, "QueryStoreTopHeader"));
+            // The forced plans are listed in the grid, with the plan summary and plan of the selected query.
+            Assert.True(view.Grid.IsVisible);
+            Assert.False(view.Chart.IsVisible);
+            var header = view.GridHeaderRow.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text ?? string.Empty).ToArray();
+            Assert.Equal(["Query Id", "Object", "Forced Plan", "Plans", "Failures", "Last Failure"], header);
+            var firstRow = view.Grid.GetVisualDescendants().OfType<ListBoxItem>().First()
+                .GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text ?? string.Empty).ToArray();
+            Assert.Equal(["42", "dbo.GetOrders", "100", "2", "1", "NO_PLAN"], firstRow);
+            Assert.Equal(42, view.SelectedQuery?.QueryId);
+            // The forced plan is selected and can be unforced.
+            Assert.Equal(100, view.SelectedPlanId);
+            Assert.Equal("Plan 100 (forced ✔)", Text(view, "QueryStorePlanHeader"));
+            Assert.False(view.ForcePlanButton.IsEnabled);
+            Assert.True(view.UnforcePlanButton.IsEnabled);
+
+            // Forcing another plan of a query: the list follows Query Store.
+            view.PlanList.SelectedIndex = 1;
+            Update(window);
+            Click(window, view.ForcePlanButton);
+            Assert.Equal((42L, 101L, true), source.ForcingRequests[^1]);
+            Assert.Equal(["Plan 100", "Plan 101 (forced ✔)"], PlanListTexts(view));
+            Assert.Equal(101, view.SelectedQuery?.ForcedPlanId);
+
+            // Unforce reloads the list; the query is no longer listed.
+            var lists = source.ForcedListRequests;
+            Click(window, view.UnforcePlanButton);
+            Assert.Equal((42L, 101L, false), source.ForcingRequests[^1]);
+            Assert.Equal(lists + 1, source.ForcedListRequests);
+            Assert.Empty(view.TopQueries);
+            Assert.Null(view.SelectedQuery);
+            Assert.Equal("No query has a forced plan.", view.Status.Text);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2015_5_ForcedPlanThatDidNotRunInTheIntervalCanStillBeUnforced()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var session = new QueryStoreServerSession();
+            session.Source.ForcePlanAsync(7, 71, CancellationToken.None).Wait();
+            session.Source.ForcingRequests.Clear();
+            var view = await OpenReportAsync(window, session, "Queries With Forced Plans");
+            view.ConfirmPlanForcing = (_, _, _) => Task.FromResult(true);
+
+            view.Grid.SelectedIndex = view.TopQueries.ToList().FindIndex(row => row.QueryId == 7);
+            Update(window);
+            Assert.Equal(7, view.SelectedQuery?.QueryId);
+            // Plan 71 has no runtime statistics in the interval, but the list knows it is forced.
+            Assert.DoesNotContain(view.PlanPoints, point => point.PlanId == 71);
+            Assert.Equal(["Plan 70", "Plan 71 (forced ✔)"], PlanListTexts(view));
+            Assert.Equal(71, view.SelectedPlanId);
+            Click(window, view.UnforcePlanButton);
+            Assert.Equal([(7L, 71L, false)], session.Source.ForcingRequests);
+            Assert.Equal([42L], view.TopQueries.Select(row => row.QueryId));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2015_5_QueriesWithHighVariationOffersStdDevAndVariation()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var session = new QueryStoreServerSession();
+            var view = await OpenReportAsync(window, session, "Queries With High Variation");
+            var source = session.Source;
+
+            Assert.Equal((QueryStoreReportKind.QueriesWithHighVariation, QueryStoreStatistic.StdDev),
+                (source.TopRequests[^1].Kind, source.TopRequests[^1].Statistic));
+            Assert.Equal("Top 25 queries with high variation: Duration (ms), Std Dev", Text(view, "QueryStoreTopHeader"));
+            Assert.Equal(["Std Dev", "Variation"], view.StatisticBox.Items.OfType<ComboBoxItem>().Select(item => item.Content as string));
+
+            view.StatisticBox.SelectedIndex = 1;
+            Update(window);
+            Assert.Equal(QueryStoreStatistic.Variation, source.TopRequests[^1].Statistic);
+            Assert.Equal(source.TopFor("Duration", QueryStoreStatistic.Variation), view.Chart.Bars.Select(bar => bar.Value));
+
+            // Changing the metric keeps the variation statistic (DOP would otherwise switch to Avg).
+            view.MetricBox.SelectedIndex = QueryStore.Metrics.ToList().FindIndex(metric => metric.Key == "Dop");
+            Update(window);
+            Assert.Equal(("Dop", QueryStoreStatistic.Variation), Last(source));
+            Assert.Equal(1, view.StatisticBox.SelectedIndex);
+            Assert.NotNull(view.SelectedPlanId);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2015_5_QueryWaitStatisticsDrillsFromCategoriesIntoTheirQueries()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var session = new QueryStoreServerSession();
+            var view = await OpenReportAsync(window, session, "Query Wait Statistics");
+            var source = session.Source;
+
+            // The categories chart: wait time of each category, no Metric drop-down and no plan yet.
+            Assert.True(view.ShowsCategories);
+            Assert.Equal("WaitTime", source.CategoryRequests.Single().Metric.Key);
+            Assert.Equal(["CPU", "Lock", "Buffer IO"], view.Chart.Bars.Select(bar => bar.Label));
+            Assert.Equal("Wait categories: Wait Time (ms), Total", Text(view, "QueryStoreTopHeader"));
+            Assert.DoesNotContain(view.GetVisualDescendants().OfType<ComboBox>(), box => box.Name == "QueryStoreMetric");
+            Assert.Empty(source.TopRequests);
+            Assert.Null(view.SelectedQuery);
+            Assert.Equal("View Queries", view.DrillButton.Content);
+            Assert.True(view.DrillButton.IsEnabled);
+
+            // Changing the statistic reloads the categories.
+            view.StatisticBox.SelectedIndex = 1;
+            Update(window);
+            Assert.Equal(QueryStoreStatistic.Avg, source.CategoryRequests[^1].Statistic);
+
+            // Selecting a category and pressing Enter drills into its queries.
+            view.Chart.SelectedIndex = 1;
+            view.Chart.Focus();
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Update(window);
+            Assert.False(view.ShowsCategories);
+            var request = source.TopRequests.Single();
+            Assert.Equal(("WaitTime", "Lock", QueryStoreStatistic.Avg), (request.Metric.Key, request.WaitCategory, request.Statistic));
+            Assert.Equal("Top 25 queries waiting on Lock: Wait Time (ms), Avg", Text(view, "QueryStoreTopHeader"));
+            Assert.Equal([42L, 7L, 3L], view.Chart.Bars.Select(bar => bar.QueryId));
+            Assert.Equal(42, view.SelectedQuery?.QueryId);
+            Assert.Equal("Lock", source.PlanSummaryRequests[^1].WaitCategory);
+            Assert.Equal("SELECT * FROM dbo.Orders101;", view.PlanView.Plan?.Statements[0].Text);
+            Assert.Equal("Back to Categories", view.DrillButton.Content);
+
+            var captureDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_DIR");
+            if (!string.IsNullOrWhiteSpace(captureDir))
+                Capture(window, captureDir, "P-43-waits");
+
+            // Back to Categories keeps the category selected.
+            Click(window, view.DrillButton);
+            Assert.True(view.ShowsCategories);
+            Assert.Null(source.CategoryRequests[^1].WaitCategory);
+            Assert.Equal(1, view.Chart.SelectedIndex);
+            Assert.Null(view.SelectedQuery);
+            Assert.Null(view.PlanView.Plan);
+
+            // The grid lists the categories; double-clicking a row drills in as well.
+            view.ViewToggle.IsChecked = true;
+            Update(window);
+            var header = view.GridHeaderRow.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text ?? string.Empty).ToArray();
+            Assert.Equal(["Wait Category", "Value"], header);
+            view.Grid.SelectedIndex = 0;
+            Update(window);
+            view.Grid.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent, null!));
+            Update(window);
+            Assert.Equal("CPU", source.TopRequests[^1].WaitCategory);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2015_5_TrackedQueriesShowsThePlanSummaryOfTheTrackingQuery()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var session = new QueryStoreServerSession();
+            var view = await OpenReportAsync(window, session, "Tracked Queries");
+            var source = session.Source;
+
+            // Without a tracking query the report asks for one.
+            Assert.Equal("Enter a query id in Tracking query and choose Track.", view.Status.Text);
+            Assert.Empty(source.PlanSummaryRequests);
+            Assert.Empty(source.TopRequests);
+            Assert.DoesNotContain(view.Chart, view.GetVisualDescendants());
+            Assert.False(view.ViewQueryTextButton.IsEnabled);
+
+            view.TrackingQueryBox.Value = 42;
+            Click(window, view.TrackButton);
+            Assert.Equal(42, view.SelectedQuery?.QueryId);
+            Assert.Equal("Plan summary for query 42", Text(view, "QueryStorePlanSummaryHeader"));
+            Assert.Equal(["Plan 100 (forced ✔)", "Plan 101"], PlanListTexts(view));
+            Assert.Equal("SELECT * FROM dbo.Orders101;", view.PlanView.Plan?.Statements[0].Text);
+            Assert.True(view.ViewQueryTextButton.IsEnabled);
+            Assert.Empty(source.TopRequests);
+
+            // Metric changes reload the plan summary of the tracked query; F5 refreshes it.
+            view.MetricBox.SelectedIndex = QueryStore.Metrics.ToList().FindIndex(metric => metric.Key == "CpuTime");
+            Update(window);
+            Assert.Equal("CpuTime", source.PlanSummaryRequests[^1].Metric.Key);
+            Assert.Equal(101, view.SelectedPlanId);
+
+            // Force Plan works on the tracked query.
+            view.ConfirmPlanForcing = (_, _, _) => Task.FromResult(true);
+            Click(window, view.ForcePlanButton);
+            Assert.Equal([(42L, 101L, true)], source.ForcingRequests);
+            Assert.Equal(["Plan 100", "Plan 101 (forced ✔)"], PlanListTexts(view));
+
+            // Enter in the box tracks another query.
+            view.TrackingQueryBox.Value = 7;
+            view.TrackingQueryBox.Focus();
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Update(window);
+            Assert.Equal(7, view.SelectedQuery?.QueryId);
+            Assert.Equal(["Plan 70"], PlanListTexts(view));
+
+            // A language switch keeps the tracked query.
+            var app = Assert.IsType<DesktopApp>(Application.Current);
+            try
+            {
+                app.SelectLanguage("pt-BR");
+                Update(window);
+            }
+            finally
+            {
+                app.SelectLanguage("en");
+            }
+            Update(window);
+            Assert.Equal(7, view.SelectedQuery?.QueryId);
+            Assert.Equal(["Plan 70"], PlanListTexts(view));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private static QueryStoreInterval? SelectedInterval(ComboBox box) =>
         (box.SelectedItem as ComboBoxItem)?.Tag as QueryStoreInterval;
 
@@ -636,6 +941,40 @@ public class QueryStoreUiTests
             if (_forced.GetValueOrDefault(queryId, -1) == planId)
                 _forced.Remove(queryId);
             return Task.CompletedTask;
+        }
+
+        public List<QueryStoreReportOptions> CategoryRequests { get; } = [];
+        public List<QueryStoreReportOptions> ConsumptionRequests { get; } = [];
+        public int ForcedListRequests { get; private set; }
+
+        public Task<IReadOnlyList<QueryStoreWaitCategory>> LoadWaitCategoriesAsync(QueryStoreReportOptions options,
+            CancellationToken cancellationToken)
+        {
+            CategoryRequests.Add(options);
+            return Task.FromResult<IReadOnlyList<QueryStoreWaitCategory>>(
+                [new("CPU", 50 + (int)options.Statistic), new("Lock", 20), new("Buffer IO", 5)]);
+        }
+
+        public Task<IReadOnlyList<QueryStoreTopQuery>> LoadForcedPlanQueriesAsync(CancellationToken cancellationToken)
+        {
+            ForcedListRequests++;
+            return Task.FromResult<IReadOnlyList<QueryStoreTopQuery>>(_forced.OrderBy(pair => pair.Key).Select(pair =>
+                new QueryStoreTopQuery(pair.Key, 0, 0, pair.Key == 42 ? 2 : 1, pair.Key == 42 ? "dbo.GetOrders" : null,
+                    ForcedPlanId: pair.Value, ForceFailureCount: pair.Key == 42 ? 1 : 0,
+                    LastForceFailure: pair.Key == 42 ? "NO_PLAN" : null)).ToArray());
+        }
+
+        public Task<IReadOnlyList<QueryStoreConsumptionPoint>> LoadConsumptionAsync(QueryStoreReportOptions options,
+            CancellationToken cancellationToken)
+        {
+            ConsumptionRequests.Add(options);
+            var start = new DateTimeOffset(2026, 12, 21, 10, 0, 0, TimeSpan.Zero);
+            return Task.FromResult<IReadOnlyList<QueryStoreConsumptionPoint>>(
+            [
+                new(start, 1500, 30, 900, 4096),
+                new(start.AddHours(1), 500, 10, 300, 1024),
+                new(start.AddHours(2), 2500, 60, 1200, 8192)
+            ]);
         }
 
         public Task<string?> LoadPlanXmlAsync(long planId, CancellationToken cancellationToken) =>

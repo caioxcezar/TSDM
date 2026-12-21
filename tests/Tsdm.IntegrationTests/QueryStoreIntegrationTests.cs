@@ -7,7 +7,9 @@ namespace Tsdm.IntegrationTests;
 
 /// <summary>P2-015: the Query Store folder follows the database's Query Store state, Top Resource Consuming Queries
 /// reads the top queries, their plan summary, the plan XML and the query text, Regressed Queries reads its comparison,
-/// and Force Plan / Unforce Plan change <c>sys.query_store_plan.is_forced_plan</c>.</summary>
+/// and Force Plan / Unforce Plan change <c>sys.query_store_plan.is_forced_plan</c>. P-43 adds Overall Resource
+/// Consumption, Queries With Forced Plans, Queries With High Variation, Query Wait Statistics and the Database
+/// Properties Query Store page.</summary>
 public class QueryStoreIntegrationTests
 {
     [Theory]
@@ -233,6 +235,174 @@ public class QueryStoreIntegrationTests
                         Assert.Equal(3, points.Sum(point => point.ExecutionCount));
                 }
             }
+        }
+        finally
+        {
+            await DropAsync(setup, database, ct);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task P2015_5_RemainingReportsReadConsumptionForcedPlansVariationAndWaits(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var explorer = await OpenExplorerAsync(port);
+        await using var setup = await explorer.OpenQuerySessionAsync("master", ct);
+        var database = $"tsdm_p43_{Guid.NewGuid():N}"[..20];
+        const string marker = "tsdm_p43_marker";
+        const string blocked = "tsdm_p43_blocked";
+        try
+        {
+            await ExecuteAsync(setup, $"""
+                CREATE DATABASE [{database}];
+                ALTER DATABASE [{database}] SET QUERY_STORE = ON (OPERATION_MODE = READ_WRITE, QUERY_CAPTURE_MODE = ALL, WAIT_STATS_CAPTURE_MODE = ON);
+                """, ct);
+            await using (var work = await explorer.OpenQuerySessionAsync(database, ct))
+            await using (var blocker = await explorer.OpenQuerySessionAsync(database, ct))
+            {
+                await ExecuteAsync(work, "CREATE TABLE dbo.Orders (id int NOT NULL PRIMARY KEY, amount int NOT NULL); INSERT dbo.Orders VALUES (1, 1), (2, 2);", ct);
+                for (var i = 0; i < 4; i++)
+                    await ExecuteAsync(work, $"SELECT COUNT(*) AS {marker} FROM dbo.Orders WHERE amount > {i % 2};", ct);
+                // A reader blocked by an open update records a Lock wait (P2-015 §5 Query Wait Statistics).
+                await ExecuteAsync(blocker, "BEGIN TRANSACTION; UPDATE dbo.Orders SET amount = amount + 1 WHERE id = 1;", ct);
+                var read = ExecuteAsync(work, $"SELECT amount AS {blocked} FROM dbo.Orders WHERE id = 1;", ct);
+                await Task.Delay(1500, ct);
+                await ExecuteAsync(blocker, "COMMIT;", ct);
+                await read;
+            }
+
+            var source = explorer.OpenQueryStoreReportSource(database);
+
+            // Overall Resource Consumption: totals per interval over every query.
+            var overall = QueryStoreReportOptions.For(QueryStoreReportKind.OverallResourceConsumption);
+            var consumption = await source.LoadConsumptionAsync(overall, ct);
+            Assert.NotEmpty(consumption);
+            Assert.True(consumption.Sum(point => point.ExecutionCount) >= 5);
+            Assert.All(consumption, point => Assert.True(point.DurationMs >= 0 && point.CpuTimeMs >= 0 && point.LogicalReadsKb >= 0));
+            Assert.Equal(consumption.OrderBy(point => point.IntervalStart).Select(point => point.IntervalStart),
+                consumption.Select(point => point.IntervalStart));
+
+            // Queries With Forced Plans follows Force / Unforce Plan.
+            Assert.Empty(await source.LoadForcedPlanQueriesAsync(ct));
+            var query = await FindQueryAsync(source, QueryStoreReportOptions.Default, marker, ct);
+            var planId = (await source.LoadPlanSummaryAsync(query.QueryId, QueryStoreReportOptions.Default, ct))[^1].PlanId;
+            await source.ForcePlanAsync(query.QueryId, planId, ct);
+            var forced = Assert.Single(await source.LoadForcedPlanQueriesAsync(ct));
+            Assert.Equal((query.QueryId, planId, 0L, (string?)null), (forced.QueryId, forced.ForcedPlanId, forced.ForceFailureCount, forced.LastForceFailure));
+            Assert.True(forced.PlanCount >= 1);
+            await source.UnforcePlanAsync(query.QueryId, planId, ct);
+            Assert.Empty(await source.LoadForcedPlanQueriesAsync(ct));
+
+            // Queries With High Variation reads every metric with Std Dev and Variation; queries that ran once are left out.
+            var variation = QueryStoreReportOptions.For(QueryStoreReportKind.QueriesWithHighVariation);
+            foreach (var metric in QueryStore.Metrics)
+            {
+                foreach (var statistic in QueryStore.StatisticsFor(variation.Kind))
+                {
+                    var rows = await source.LoadTopQueriesAsync(variation.WithMetric(metric) with { Statistic = statistic, TopCount = QueryStore.MaxTopCount }, ct);
+                    Assert.All(rows, row => Assert.True(row.Value >= 0));
+                    if (metric.Source == QueryStoreMetricSource.RuntimeStats)
+                    {
+                        Assert.Contains(rows, row => row.QueryId == query.QueryId);
+                        Assert.All(rows, row => Assert.True(row.ExecutionCount > 1));
+                    }
+                }
+            }
+
+            // Query Wait Statistics: the categories, then the queries and plan summary of the Lock category.
+            var waits = QueryStoreReportOptions.For(QueryStoreReportKind.QueryWaitStatistics);
+            foreach (var statistic in QueryStore.Statistics)
+            {
+                var categories = await source.LoadWaitCategoriesAsync(waits with { Statistic = statistic }, ct);
+                Assert.Equal(categories.OrderByDescending(category => category.Value).Select(category => category.Value),
+                    categories.Select(category => category.Value));
+            }
+            var lockCategory = Assert.Single(await source.LoadWaitCategoriesAsync(waits, ct), category => category.Category == "Lock");
+            Assert.True(lockCategory.Value >= 1000);
+            var drilled = waits with { WaitCategory = "Lock", TopCount = QueryStore.MaxTopCount };
+            var lockQueries = await source.LoadTopQueriesAsync(drilled, ct);
+            QueryStoreTopQuery? blockedQuery = null;
+            foreach (var row in lockQueries)
+            {
+                if ((await source.LoadQueryTextAsync(row.QueryId, ct))?.Contains(blocked, StringComparison.Ordinal) == true)
+                    blockedQuery = row;
+            }
+            Assert.NotNull(blockedQuery);
+            Assert.True(blockedQuery.Value >= 1000);
+            var lockPoints = await source.LoadPlanSummaryAsync(blockedQuery.QueryId, drilled, ct);
+            Assert.True(lockPoints.Sum(point => point.Value) >= 1000);
+            // The marker query never waited on a lock.
+            Assert.Empty(await source.LoadPlanSummaryAsync(query.QueryId, drilled, ct));
+            Assert.DoesNotContain(await source.LoadTopQueriesAsync(drilled with { WaitCategory = "No Such Category" }, ct),
+                row => row.QueryId == blockedQuery.QueryId);
+        }
+        finally
+        {
+            await DropAsync(setup, database, ct);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task P2015_6_DatabasePropertiesQueryStorePageReadsAppliesAndPurges(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var explorer = await OpenExplorerAsync(port);
+        await using var setup = await explorer.OpenQuerySessionAsync("master", ct);
+        var database = $"tsdm_p43_{Guid.NewGuid():N}"[..20];
+        try
+        {
+            await ExecuteAsync(setup, $"CREATE DATABASE [{database}]; ALTER DATABASE [{database}] SET QUERY_STORE = OFF;", ct);
+            var dialog = await explorer.OpenDatabasePropertiesSessionAsync(database, ct);
+            await using var session = dialog.Connection;
+            var model = new DatabasePropertiesQueryStoreModel(key => key);
+            var off = await session.LoadQueryStoreAsync(ct);
+            Assert.Equal(("OFF", "OFF", true), (off.ActualState, off.DesiredState, off.CanEdit));
+            Assert.True(off.DatabaseSizeMb > 0);
+            model.Load(off);
+            Assert.False(model.CanPurge);
+
+            // Turning Query Store on with options applies through the page's batches.
+            model.SetValue(DatabaseQueryStoreOptionIds.OperationModeRequested, DatabasePropertiesQueryStoreModel.ReadWrite);
+            model.SetValue(DatabaseQueryStoreOptionIds.MaxSize, "123");
+            model.SetValue(DatabaseQueryStoreOptionIds.DataFlushInterval, "5");
+            model.SetValue(DatabaseQueryStoreOptionIds.StatisticsCollectionInterval, "15");
+            model.SetValue(DatabaseQueryStoreOptionIds.CaptureMode, "ALL");
+            model.SetValue(DatabaseQueryStoreOptionIds.StaleQueryThreshold, "10");
+            model.SetValue(DatabaseQueryStoreOptionIds.MaxPlansPerQuery, "50");
+            model.SetValue(DatabaseQueryStoreOptionIds.WaitStatsCaptureMode, "OFF");
+            Assert.Null(model.Validate());
+            await session.ApplyBatchesAsync(model.BuildBatches(), ct);
+            var on = await session.LoadQueryStoreAsync(ct);
+            Assert.Equal(
+                ("READ_WRITE", "READ_WRITE", 123L, 300L, 15L, "ALL", 10L, 50L, "OFF"),
+                (on.ActualState, on.DesiredState, on.MaxStorageSizeMb, on.FlushIntervalSeconds, on.IntervalLengthMinutes,
+                    on.QueryCaptureMode, on.StaleQueryThresholdDays, on.MaxPlansPerQuery, on.WaitStatsCaptureMode));
+
+            // Purge Query Data clears the recorded queries.
+            await using (var work = await explorer.OpenQuerySessionAsync(database, ct))
+                await ExecuteAsync(work, "SELECT COUNT(*) AS tsdm_p43_purge FROM sys.objects;", ct);
+            var source = explorer.OpenQueryStoreReportSource(database);
+            Assert.NotEmpty(await source.LoadTopQueriesAsync(QueryStoreReportOptions.Default, ct));
+            model.Load(on);
+            Assert.True(model.CanPurge);
+            await session.ApplyBatchesAsync([model.BuildPurgeBatch()], ct);
+            Assert.Empty(await source.LoadTopQueriesAsync(QueryStoreReportOptions.Default, ct));
+
+            // Turning it off again.
+            model.SetValue(DatabaseQueryStoreOptionIds.OperationModeRequested, DatabasePropertiesQueryStoreModel.Off);
+            await session.ApplyBatchesAsync(model.BuildBatches(), ct);
+            Assert.Equal("OFF", (await session.LoadQueryStoreAsync(ct)).ActualState);
+
+            // master cannot use Query Store: the page is read-only there.
+            var masterDialog = await explorer.OpenDatabasePropertiesSessionAsync("master", ct);
+            await using var masterSession = masterDialog.Connection;
+            Assert.False((await masterSession.LoadQueryStoreAsync(ct)).CanEdit);
         }
         finally
         {
