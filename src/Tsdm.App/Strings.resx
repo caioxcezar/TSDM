@@ -18790,4 +18790,52 @@ Last executed: {3}</value>
     <value>No plan selected</value>
     <comment>Heading of the Query Store plan pane with no plan selected.</comment>
   </data>
+  <data name="QueryStoreForcePlan" xml:space="preserve">
+    <value>Force Plan</value>
+    <comment>Query Store plan summary button and confirmation title: forces the selected plan.</comment>
+  </data>
+  <data name="QueryStoreUnforcePlan" xml:space="preserve">
+    <value>Unforce Plan</value>
+    <comment>Query Store plan summary button and confirmation title: removes the forcing of the selected plan.</comment>
+  </data>
+  <data name="QueryStoreForcePlanConfirm" xml:space="preserve">
+    <value>Do you want to force plan {0} for query {1}?</value>
+    <comment>Force Plan confirmation. {0} is the plan id, {1} the query id.</comment>
+  </data>
+  <data name="QueryStoreUnforcePlanConfirm" xml:space="preserve">
+    <value>Do you want to unforce plan {0} for query {1}?</value>
+    <comment>Unforce Plan confirmation. {0} is the plan id, {1} the query id.</comment>
+  </data>
+  <data name="QueryStoreForcePlanFailed" xml:space="preserve">
+    <value>The plan could not be forced: {0}</value>
+    <comment>Shown in the report when Force Plan fails. {0} is the server error.</comment>
+  </data>
+  <data name="QueryStoreUnforcePlanFailed" xml:space="preserve">
+    <value>The plan could not be unforced: {0}</value>
+    <comment>Shown in the report when Unforce Plan fails. {0} is the server error.</comment>
+  </data>
+  <data name="QueryStoreRegressedHeader" xml:space="preserve">
+    <value>Top {0} regressed queries: {1}, {2}</value>
+    <comment>Heading of the Regressed Queries pane. {0} is the number of queries, {1} the metric, {2} the statistic.</comment>
+  </data>
+  <data name="QueryStoreConfigureRecent" xml:space="preserve">
+    <value>Recent:</value>
+    <comment>Regressed Queries Configure: the recent time interval.</comment>
+  </data>
+  <data name="QueryStoreConfigureHistory" xml:space="preserve">
+    <value>History:</value>
+    <comment>Regressed Queries Configure: the history time interval compared with the recent one.</comment>
+  </data>
+  <data name="QueryStoreGridRegression" xml:space="preserve">
+    <value>Regression</value>
+    <comment>Regressed Queries grid column: how much the statistic grew from the history to the recent interval.</comment>
+  </data>
+  <data name="QueryStoreGridRecent" xml:space="preserve">
+    <value>Recent</value>
+    <comment>Regressed Queries grid column: the statistic in the recent interval.</comment>
+  </data>
+  <data name="QueryStoreGridHistory" xml:space="preserve">
+    <value>History</value>
+    <comment>Regressed Queries grid column: the statistic in the history interval.</comment>
+  </data>
 </root>

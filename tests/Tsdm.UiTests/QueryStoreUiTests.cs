@@ -59,7 +59,7 @@ public class QueryStoreUiTests
             Assert.Equal(QueryStore.Reports.Count, folder.Children.Count);
             Assert.All(folder.Children, node => Assert.Equal("report", node.IconKey));
 
-            // P2-015 §6: the report node's bold Open runs only for the report P-41 implements.
+            // P2-015 §6: the report node's bold Open runs only for the reports that have shipped.
             var explorerView = window.GetVisualDescendants().OfType<ObjectExplorerView>().Single();
             foreach (var node in folder.Children)
             {
@@ -67,7 +67,8 @@ public class QueryStoreUiTests
                 window.Commands.Refresh();
                 var open = Assert.Single(explorerView.BuildNodeContextMenuItems(node).OfType<MenuItem>());
                 Assert.Equal("Open", open.Header);
-                Assert.Equal(node.Text == "Top Resource Consuming Queries", open.Command!.CanExecute(open.CommandParameter));
+                Assert.Equal(node.Text is "Top Resource Consuming Queries" or "Regressed Queries",
+                    open.Command!.CanExecute(open.CommandParameter));
             }
 
             // Enabling Query Store and refreshing the database shows the folder (P2-015 §4).
@@ -258,6 +259,222 @@ public class QueryStoreUiTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task P2015_4_ForcePlanMarksThePlanForcedAndUnforceReversesIt()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var session = new QueryStoreServerSession();
+            var view = await OpenReportAsync(window, session);
+            var source = session.Source;
+            var confirmations = new List<(bool Force, long QueryId, long PlanId)>();
+            var answer = false;
+            view.ConfirmPlanForcing = (force, queryId, planId) =>
+            {
+                confirmations.Add((force, queryId, planId));
+                return Task.FromResult(answer);
+            };
+
+            // Plan 101 of query 42 is selected and not forced.
+            Assert.Equal(101, view.SelectedPlanId);
+            Assert.True(view.ForcePlanButton.IsEnabled);
+            Assert.False(view.UnforcePlanButton.IsEnabled);
+
+            // Declining the confirmation leaves Query Store unchanged.
+            Click(window, view.ForcePlanButton);
+            Assert.Equal([(true, 42L, 101L)], confirmations);
+            Assert.Empty(source.ForcingRequests);
+            Assert.Equal(["Plan 100 (forced ✔)", "Plan 101"], PlanListTexts(view));
+
+            // Force Plan writes, then reloads the plan state from Query Store: only one plan per query is forced.
+            answer = true;
+            var summaries = source.PlanSummaryRequests.Count;
+            Click(window, view.ForcePlanButton);
+            Assert.Equal([(42L, 101L, true)], source.ForcingRequests);
+            Assert.Equal(summaries + 1, source.PlanSummaryRequests.Count);
+            Assert.Equal(["Plan 100", "Plan 101 (forced ✔)"], PlanListTexts(view));
+            Assert.Equal(101, view.SelectedPlanId);
+            Assert.Equal("Plan 101 (forced ✔)", Text(view, "QueryStorePlanHeader"));
+            Assert.Contains(view.PlanChart.Points, point => point.PlanId == 101 && point.IsForced);
+            Assert.False(view.ForcePlanButton.IsEnabled);
+            Assert.True(view.UnforcePlanButton.IsEnabled);
+            Assert.False(view.Status.IsVisible);
+
+            // Unforce Plan reverses it.
+            Click(window, view.UnforcePlanButton);
+            Assert.Equal((false, 42L, 101L), confirmations[^1]);
+            Assert.Equal((42L, 101L, false), source.ForcingRequests[^1]);
+            Assert.Equal(["Plan 100", "Plan 101"], PlanListTexts(view));
+            Assert.Equal("Plan 101", Text(view, "QueryStorePlanHeader"));
+            Assert.True(view.ForcePlanButton.IsEnabled);
+            Assert.False(view.UnforcePlanButton.IsEnabled);
+
+            // Another query's plan is forced for that query.
+            view.Grid.SelectedIndex = 1;
+            Update(window);
+            Click(window, view.ForcePlanButton);
+            Assert.Equal((7L, 70L, true), source.ForcingRequests[^1]);
+            Assert.Equal(["Plan 70 (forced ✔)"], PlanListTexts(view));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2015_4_ForcePlanAsksForConfirmationInADialog()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var session = new QueryStoreServerSession();
+            var view = await OpenReportAsync(window, session);
+
+            view.ForcePlanButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await WaitUntilAsync(window, () => window.OwnedWindows.Count == 1);
+            var dialog = Assert.Single(window.OwnedWindows);
+            Assert.Equal("Force Plan", dialog.Title);
+            Assert.Contains(dialog.GetVisualDescendants().OfType<TextBlock>(),
+                text => text.Text == "Do you want to force plan 101 for query 42?");
+            var yes = dialog.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "QueryStoreConfirmPlanForcing");
+            Assert.Equal("Yes", yes.Content);
+            yes.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await WaitUntilAsync(window, () => window.OwnedWindows.Count == 0 && session.Source.ForcingRequests.Count == 1);
+            Update(window);
+            Assert.Equal([(42L, 101L, true)], session.Source.ForcingRequests);
+            Assert.Equal(["Plan 100", "Plan 101 (forced ✔)"], PlanListTexts(view));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2015_7_3_ForcePlanFailureShowsTheServerError()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var session = new QueryStoreServerSession
+            {
+                Source = { ForcingError = new InvalidOperationException("Plan forcing is not supported for this plan.") }
+            };
+            var view = await OpenReportAsync(window, session);
+            view.ConfirmPlanForcing = (_, _, _) => Task.FromResult(true);
+            var summaries = session.Source.PlanSummaryRequests.Count;
+
+            Click(window, view.ForcePlanButton);
+
+            Assert.True(view.Status.IsVisible);
+            Assert.Equal("The plan could not be forced: Plan forcing is not supported for this plan.", view.Status.Text);
+            Assert.Equal(summaries, session.Source.PlanSummaryRequests.Count);
+            Assert.Equal(["Plan 100 (forced ✔)", "Plan 101"], PlanListTexts(view));
+            Assert.False(view.LoadingPanel.IsVisible);
+            Assert.True(view.ForcePlanButton.IsEnabled);
+
+            // Unforce failures name the action that failed.
+            view.PlanList.SelectedIndex = 0;
+            Update(window);
+            Click(window, view.UnforcePlanButton);
+            Assert.Equal("The plan could not be unforced: Plan forcing is not supported for this plan.", view.Status.Text);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2015_5_RegressedQueriesComparesRecentWithHistoryAndForcesPlans()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var session = new QueryStoreServerSession();
+            var view = await OpenReportAsync(window, session, "Regressed Queries");
+            var source = session.Source;
+
+            Assert.Equal("Regressed Queries [Sales]", FindTab(window, view).Title);
+            Assert.Equal("Top 25 regressed queries: Duration (ms), Total", Text(view, "QueryStoreTopHeader"));
+            var request = source.TopRequests[^1];
+            Assert.Equal(QueryStoreReportKind.RegressedQueries, request.Kind);
+            Assert.Equal("LastHour", request.Interval.Key);
+            Assert.Equal("LastWeek", request.HistoryInterval?.Key);
+            // The plan summary spans the whole compared time.
+            Assert.Equal(7 * 24 * 60, source.PlanSummaryRequests[^1].PlanSummaryMinutes);
+            Assert.Equal([42L, 7L, 3L], view.Chart.Bars.Select(bar => bar.QueryId));
+
+            // The grid shows the regression with the recent and history statistics.
+            view.ViewToggle.IsChecked = true;
+            Update(window);
+            var header = view.GridHeaderRow.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text ?? string.Empty).ToArray();
+            Assert.Equal(["Query Id", "Object", "Regression", "Recent", "History", "Executions", "Plans"], header);
+            var firstRow = view.Grid.GetVisualDescendants().OfType<ListBoxItem>().First()
+                .GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text ?? string.Empty).ToArray();
+            Assert.Equal(["42", "dbo.GetOrders", "330", "400", "70", "120", "2"], firstRow);
+
+            // Configure: Recent and History; History offers only longer presets and follows a longer Recent.
+            Assert.Equal("Recent:", view.IntervalBox!.GetValue(Avalonia.Automation.AutomationProperties.NameProperty));
+            Assert.Equal(QueryStore.Intervals.Count - 1, view.IntervalBox.ItemCount);
+            Assert.Equal("LastWeek", SelectedInterval(view.HistoryIntervalBox!)?.Key);
+            view.IntervalBox.SelectedIndex = QueryStore.Intervals.ToList().FindIndex(interval => interval.Key == "LastWeek");
+            Update(window);
+            Assert.Equal(["LastMonth"], view.HistoryIntervalBox!.Items.OfType<ComboBoxItem>()
+                .Select(item => ((QueryStoreInterval)item.Tag!).Key));
+            Assert.Equal("LastMonth", SelectedInterval(view.HistoryIntervalBox)?.Key);
+            view.ApplyConfigureButton!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Update(window);
+            request = source.TopRequests[^1];
+            Assert.Equal("LastWeek", request.Interval.Key);
+            Assert.Equal("LastMonth", request.HistoryInterval?.Key);
+
+            // Force Plan works the same as in Top Resource Consuming Queries.
+            view.ConfirmPlanForcing = (_, _, _) => Task.FromResult(true);
+            Click(window, view.ForcePlanButton);
+            Assert.Equal([(42L, 101L, true)], source.ForcingRequests);
+            Assert.Equal(["Plan 100", "Plan 101 (forced ✔)"], PlanListTexts(view));
+
+            var captureDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_DIR");
+            if (!string.IsNullOrWhiteSpace(captureDir))
+            {
+                view.ViewToggle.IsChecked = false;
+                Update(window);
+                Capture(window, captureDir, "P-42");
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static QueryStoreInterval? SelectedInterval(ComboBox box) =>
+        (box.SelectedItem as ComboBoxItem)?.Tag as QueryStoreInterval;
+
+    private static void Click(MainWindow window, Button button)
+    {
+        Assert.True(button.IsEnabled);
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Update(window);
+    }
+
+    private static async Task WaitUntilAsync(MainWindow window, Func<bool> condition)
+    {
+        for (var i = 0; i < 200 && !condition(); i++)
+        {
+            Update(window);
+            await Task.Delay(10);
+        }
+        Assert.True(condition());
+    }
+
     private static (string, QueryStoreStatistic) Last(FakeQueryStoreSource source) =>
         (source.TopRequests[^1].Metric.Key, source.TopRequests[^1].Statistic);
 
@@ -276,11 +493,12 @@ public class QueryStoreUiTests
         return folder.Children.Single(node => node.Text == "Top Resource Consuming Queries");
     }
 
-    private static async Task<QueryStoreReportView> OpenReportAsync(MainWindow window, QueryStoreServerSession session)
+    private static async Task<QueryStoreReportView> OpenReportAsync(MainWindow window, QueryStoreServerSession session,
+        string report = "Top Resource Consuming Queries")
     {
         var (sales, _) = await ConnectAsync(window, session);
         var folder = await ExpandQueryStoreAsync(window, sales);
-        window.Explorer.SelectedNode = folder.Children.Single(node => node.Text == "Top Resource Consuming Queries");
+        window.Explorer.SelectedNode = folder.Children.Single(node => node.Text == report);
         window.Commands.Refresh();
         var command = window.Commands[QueryStore.OpenReportCommandName];
         Assert.True(command.CanExecute(null));
@@ -348,7 +566,12 @@ public class QueryStoreUiTests
     {
         public List<QueryStoreReportOptions> TopRequests { get; } = [];
         public List<QueryStoreReportOptions> PlanSummaryRequests { get; } = [];
+        public List<(long QueryId, long PlanId, bool Force)> ForcingRequests { get; } = [];
         public Exception? TopError { get; set; }
+        public Exception? ForcingError { get; set; }
+
+        // Query Store keeps at most one forced plan per query.
+        private readonly Dictionary<long, long> _forced = new() { [42] = 100 };
 
         public double[] TopFor(string metric, QueryStoreStatistic statistic)
         {
@@ -362,6 +585,15 @@ public class QueryStoreUiTests
             if (TopError != null)
                 throw TopError;
             var values = TopFor(options.Metric.Key, options.Statistic);
+            if (options.ComparesHistory)
+            {
+                return Task.FromResult<IReadOnlyList<QueryStoreTopQuery>>(
+                [
+                    new(42, 330, 120, 2, "dbo.GetOrders", 400, 70),
+                    new(7, 220, 40, 1, null, 300, 80),
+                    new(3, 30, 5, 1, null, 100, 70)
+                ]);
+            }
             return Task.FromResult<IReadOnlyList<QueryStoreTopQuery>>(
             [
                 new(42, values[0], 120, 2, "dbo.GetOrders"),
@@ -375,15 +607,35 @@ public class QueryStoreUiTests
         {
             PlanSummaryRequests.Add(options);
             var start = new DateTimeOffset(2026, 12, 21, 10, 0, 0, TimeSpan.Zero);
+            var forced = _forced.GetValueOrDefault(queryId, -1);
             IReadOnlyList<QueryStorePlanPoint> points = queryId == 42
                 ?
                 [
-                    new(100, start, 5, 10, true),
-                    new(101, start, 9, 4, false),
-                    new(101, start.AddHours(1), 7, 3, false)
+                    new(100, start, 5, 10, forced == 100),
+                    new(101, start, 9, 4, forced == 101),
+                    new(101, start.AddHours(1), 7, 3, forced == 101)
                 ]
-                : [new(queryId * 10, start, 3, 2, false)];
+                : [new(queryId * 10, start, 3, 2, forced == queryId * 10)];
             return Task.FromResult(points);
+        }
+
+        public Task ForcePlanAsync(long queryId, long planId, CancellationToken cancellationToken)
+        {
+            ForcingRequests.Add((queryId, planId, true));
+            if (ForcingError != null)
+                throw ForcingError;
+            _forced[queryId] = planId;
+            return Task.CompletedTask;
+        }
+
+        public Task UnforcePlanAsync(long queryId, long planId, CancellationToken cancellationToken)
+        {
+            ForcingRequests.Add((queryId, planId, false));
+            if (ForcingError != null)
+                throw ForcingError;
+            if (_forced.GetValueOrDefault(queryId, -1) == planId)
+                _forced.Remove(queryId);
+            return Task.CompletedTask;
         }
 
         public Task<string?> LoadPlanXmlAsync(long planId, CancellationToken cancellationToken) =>

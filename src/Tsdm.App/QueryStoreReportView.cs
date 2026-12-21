@@ -16,9 +16,9 @@ using Tsdm.Data;
 
 namespace Tsdm.App;
 
-/// <summary>Top Resource Consuming Queries document: Metric / Statistic toolbar, the top consumers as a bar chart or
-/// grid, the plan summary of the selected query and the selected plan in the graphical plan viewer
-/// (P2-015 §4, §5, §7).</summary>
+/// <summary>Top Resource Consuming Queries and Regressed Queries document: Metric / Statistic toolbar, the top
+/// consumers (or regressions) as a bar chart or grid, the plan summary of the selected query with Force Plan /
+/// Unforce Plan, and the selected plan in the graphical plan viewer (P2-015 §4, §5, §7).</summary>
 internal sealed class QueryStoreReportView : DockPanel
 {
     private readonly Localizer _language;
@@ -39,6 +39,7 @@ internal sealed class QueryStoreReportView : DockPanel
         Server = server;
         Database = database;
         Report = report;
+        Options = QueryStoreReportOptions.For(report.Kind);
         Name = "QueryStoreReport";
         Commands = new CommandScope();
         Commands.Register("Refresh", () => _ = RefreshAsync(), () => !_closed);
@@ -142,10 +143,22 @@ internal sealed class QueryStoreReportView : DockPanel
             if (!_syncing && PlanList.SelectedItem is QueryStorePlanItem item)
                 SelectPlan(item.PlanId);
         };
+        ForcePlanButton = ToolbarButton("QueryStoreForcePlan", "QueryStoreForcePlan", () => _ = ChangePlanForcingAsync(force: true));
+        UnforcePlanButton = ToolbarButton("QueryStoreUnforcePlan", "QueryStoreUnforcePlan", () => _ = ChangePlanForcingAsync(force: false));
+        var planActions = new StackPanel
+        {
+            Name = "QueryStorePlanActions",
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            Margin = new Thickness(6, 4),
+            Children = { ForcePlanButton, UnforcePlanButton }
+        };
         var right = new DockPanel();
         SetDock(_planSummaryHeader, Avalonia.Controls.Dock.Top);
+        SetDock(planActions, Avalonia.Controls.Dock.Bottom);
         SetDock(PlanList, Avalonia.Controls.Dock.Bottom);
         right.Children.Add(_planSummaryHeader);
+        right.Children.Add(planActions);
         right.Children.Add(PlanList);
         right.Children.Add(PlanChart);
 
@@ -185,7 +198,7 @@ internal sealed class QueryStoreReportView : DockPanel
     internal string Database { get; }
     internal QueryStoreReportDefinition Report { get; }
     public CommandScope Commands { get; }
-    internal QueryStoreReportOptions Options { get; private set; } = QueryStoreReportOptions.Default;
+    internal QueryStoreReportOptions Options { get; private set; }
     internal IReadOnlyList<QueryStoreTopQuery> TopQueries { get; private set; } = [];
     internal QueryStoreTopQuery? SelectedQuery { get; private set; }
     internal IReadOnlyList<QueryStorePlanPoint> PlanPoints { get; private set; } = [];
@@ -206,13 +219,20 @@ internal sealed class QueryStoreReportView : DockPanel
     internal QueryStorePlanSummaryChart PlanChart { get; }
     internal ListBox PlanList { get; }
     internal ExecutionPlanView PlanView { get; }
+    internal Button ForcePlanButton { get; }
+    internal Button UnforcePlanButton { get; }
     internal ComboBox? IntervalBox { get; private set; }
+    internal ComboBox? HistoryIntervalBox { get; private set; }
     internal NumericUpDown? TopCountBox { get; private set; }
     internal NumericUpDown? MinPlanCountBox { get; private set; }
     internal Button? ApplyConfigureButton { get; private set; }
 
     /// <summary>P2-015 §5 View query text: raised with the selected query's statement text.</summary>
     public event Action<string>? QueryTextRequested;
+
+    /// <summary>Asks before forcing (true) or unforcing (false) a plan: (force, query id, plan id). Replaceable in
+    /// tests; defaults to a Yes / No dialog.</summary>
+    internal Func<bool, long, long, Task<bool>>? ConfirmPlanForcing { get; set; }
 
     /// <summary>Called when command availability changes.</summary>
     public Action? CommandsChanged { get; set; }
@@ -381,6 +401,57 @@ internal sealed class QueryStoreReportView : DockPanel
         }
     }
 
+    // P2-015 §5 Force Plan / Unforce Plan: confirm, write on the report's own connection, then reload the plan summary
+    // so the forced state shown is the one Query Store reports. A failed write shows the server error (§7.3).
+    private async Task ChangePlanForcingAsync(bool force)
+    {
+        if (_closed || IsLoading || SelectedQuery is not { } query || SelectedPlanId is not { } planId ||
+            !(force ? QueryStore.CanForcePlan(PlanPoints, planId) : QueryStore.CanUnforcePlan(PlanPoints, planId)))
+            return;
+        if (!await ConfirmAsync(force, query.QueryId, planId) || _closed)
+            return;
+        await RunAsync(async token =>
+        {
+            try
+            {
+                // The write itself is not canceled midway; a newer load or Cancel stops the reload after it.
+                if (force)
+                    await _source.ForcePlanAsync(query.QueryId, planId, CancellationToken.None);
+                else
+                    await _source.UnforcePlanAsync(query.QueryId, planId, CancellationToken.None);
+            }
+            catch (Exception error) when (error is DbException or InvalidOperationException or NotSupportedException
+                or IOException or CertificateValidationException or ArgumentException)
+            {
+                if (!token.IsCancellationRequested)
+                    ShowStatus(_language.Format(force ? "QueryStoreForcePlanFailed" : "QueryStoreUnforcePlanFailed", error.Message));
+                return;
+            }
+            token.ThrowIfCancellationRequested();
+            if (SelectedQuery?.QueryId == query.QueryId)
+                await LoadPlanSummaryAsync(token);
+        });
+    }
+
+    private async Task<bool> ConfirmAsync(bool force, long queryId, long planId)
+    {
+        if (ConfirmPlanForcing is { } confirm)
+            return await confirm(force, queryId, planId);
+        if (TopLevel.GetTopLevel(this) is not Window owner)
+            return false;
+        var titleKey = force ? "QueryStoreForcePlan" : "QueryStoreUnforcePlan";
+        var message = new TextBlock
+        {
+            Text = _language.Format(force ? "QueryStoreForcePlanConfirm" : "QueryStoreUnforcePlanConfirm", planId, queryId),
+            TextWrapping = TextWrapping.Wrap
+        };
+        var dialog = LoginDialog.CreatePicker(_language, titleKey, message, "ConnectionTrustYes",
+            "ConnectionTrustNo", "QueryStoreConfirmPlanForcing", out var accept);
+        AutomationProperties.SetName(dialog, _language[titleKey]);
+        accept.Click += (_, _) => dialog.Close(true);
+        return await dialog.ShowDialog<bool>(owner);
+    }
+
     // P2-015 §7.2: one load at a time shows the progress overlay and can be canceled; a newer load replaces it.
     private async Task RunAsync(Func<CancellationToken, Task> load)
     {
@@ -446,7 +517,7 @@ internal sealed class QueryStoreReportView : DockPanel
         PlanChart.PlanOrder = planIds;
         _syncing = true;
         PlanList.ItemsSource = planIds.Select(id => new QueryStorePlanItem(id,
-            PlanPoints.Any(point => point.PlanId == id && point.IsForced), Array.IndexOf(planIds, id))).ToArray();
+            QueryStore.IsForced(PlanPoints, id), Array.IndexOf(planIds, id))).ToArray();
         _syncing = false;
         SyncPlanSelection();
     }
@@ -458,18 +529,19 @@ internal sealed class QueryStoreReportView : DockPanel
         PlanList.SelectedItem = PlanList.ItemsSource?.OfType<QueryStorePlanItem>().FirstOrDefault(item => item.PlanId == SelectedPlanId);
         _syncing = false;
         UpdateHeaders();
+        UpdateCommands();
     }
 
     private void UpdateHeaders()
     {
-        _topHeader.Text = _language.Format("QueryStoreTopHeader", Options.TopCount, _language[Options.Metric.LabelKey],
+        _topHeader.Text = _language.Format(Options.ComparesHistory ? "QueryStoreRegressedHeader" : "QueryStoreTopHeader",
+            Options.TopCount, _language[Options.Metric.LabelKey],
             _language[QueryStore.StatisticLabelKey(Options.Statistic)]);
         _planSummaryHeader.Text = SelectedQuery is { } query
             ? _language.Format("QueryStorePlanSummaryHeader", query.QueryId)
             : _language["QueryStorePlanSummaryEmpty"];
         _planHeader.Text = SelectedPlanId is { } planId
-            ? _language.Format(PlanPoints.Any(point => point.PlanId == planId && point.IsForced)
-                ? "QueryStorePlanHeaderForced" : "QueryStorePlanHeader", planId)
+            ? _language.Format(QueryStore.IsForced(PlanPoints, planId) ? "QueryStorePlanHeaderForced" : "QueryStorePlanHeader", planId)
             : _language["QueryStorePlanNone"];
     }
 
@@ -488,6 +560,8 @@ internal sealed class QueryStoreReportView : DockPanel
     private void UpdateCommands()
     {
         ViewQueryTextButton.IsEnabled = SelectedQuery != null;
+        ForcePlanButton.IsEnabled = !IsLoading && !_closed && SelectedQuery != null && QueryStore.CanForcePlan(PlanPoints, SelectedPlanId);
+        UnforcePlanButton.IsEnabled = !IsLoading && !_closed && SelectedQuery != null && QueryStore.CanUnforcePlan(PlanPoints, SelectedPlanId);
         CancelButton.IsEnabled = IsLoading;
         CommandsChanged?.Invoke();
     }
@@ -500,10 +574,23 @@ internal sealed class QueryStoreReportView : DockPanel
 
     private Flyout BuildConfigureFlyout()
     {
+        // Regressed Queries compares a Recent interval with the History interval before it (P2-015 §5 †).
+        var compares = Options.ComparesHistory;
+        var intervalKey = compares ? "QueryStoreConfigureRecent" : "QueryStoreConfigureInterval";
         IntervalBox = new ComboBox { Name = "QueryStoreInterval", MinWidth = 160 };
-        foreach (var interval in QueryStore.Intervals)
+        foreach (var interval in compares ? QueryStore.RecentIntervals : QueryStore.Intervals)
             IntervalBox.Items.Add(LocalizedItem(interval.LabelKey, interval));
-        IntervalBox.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "QueryStoreConfigureInterval"));
+        IntervalBox.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, intervalKey));
+        if (compares)
+        {
+            HistoryIntervalBox = new ComboBox { Name = "QueryStoreHistoryInterval", MinWidth = 160 };
+            HistoryIntervalBox.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "QueryStoreConfigureHistory"));
+            IntervalBox.SelectionChanged += (_, _) =>
+            {
+                if (IntervalBox.SelectedItem is ComboBoxItem { Tag: QueryStoreInterval recent })
+                    FillHistoryIntervals(recent, HistoryIntervalBox.SelectedItem is ComboBoxItem { Tag: QueryStoreInterval kept } ? kept : Options.HistoryInterval);
+            };
+        }
         TopCountBox = new NumericUpDown
         {
             Name = "QueryStoreTopCount",
@@ -533,15 +620,18 @@ internal sealed class QueryStoreReportView : DockPanel
         var form = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("Auto,*"),
-            RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto"),
+            RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto,Auto"),
             RowSpacing = 6,
             ColumnSpacing = 8
         };
-        AddRow(form, 0, "QueryStoreConfigureInterval", IntervalBox);
-        AddRow(form, 1, "QueryStoreConfigureTop", TopCountBox);
-        AddRow(form, 2, "QueryStoreConfigureMinPlans", MinPlanCountBox);
+        var row = 0;
+        AddRow(form, row++, intervalKey, IntervalBox);
+        if (HistoryIntervalBox != null)
+            AddRow(form, row++, "QueryStoreConfigureHistory", HistoryIntervalBox);
+        AddRow(form, row++, "QueryStoreConfigureTop", TopCountBox);
+        AddRow(form, row++, "QueryStoreConfigureMinPlans", MinPlanCountBox);
         ApplyConfigureButton.HorizontalAlignment = HorizontalAlignment.Right;
-        Avalonia.Controls.Grid.SetRow(ApplyConfigureButton, 3);
+        Avalonia.Controls.Grid.SetRow(ApplyConfigureButton, row);
         Avalonia.Controls.Grid.SetColumn(ApplyConfigureButton, 1);
         form.Children.Add(ApplyConfigureButton);
         flyout.Content = form;
@@ -562,7 +652,9 @@ internal sealed class QueryStoreReportView : DockPanel
 
     internal void LoadConfiguration()
     {
-        IntervalBox!.SelectedIndex = IndexOf(QueryStore.Intervals, Options.Interval);
+        IntervalBox!.SelectedItem = IntervalBox.Items.OfType<ComboBoxItem>().FirstOrDefault(item => Equals(item.Tag, Options.Interval));
+        if (HistoryIntervalBox != null)
+            FillHistoryIntervals(Options.Interval, Options.HistoryInterval);
         TopCountBox!.Value = Options.TopCount;
         MinPlanCountBox!.Value = Options.MinPlanCount;
     }
@@ -574,14 +666,36 @@ internal sealed class QueryStoreReportView : DockPanel
         var top = (int)Math.Clamp(TopCountBox!.Value ?? Options.TopCount, 1, QueryStore.MaxTopCount);
         var minPlans = (int)Math.Max(1, MinPlanCountBox!.Value ?? Options.MinPlanCount);
         Options = Options with { Interval = interval, TopCount = top, MinPlanCount = minPlans };
+        if (Options.ComparesHistory)
+        {
+            var history = HistoryIntervalBox?.SelectedItem is ComboBoxItem { Tag: QueryStoreInterval chosen } ? chosen : Options.HistoryInterval;
+            Options = Options with { HistoryInterval = QueryStore.CoerceHistory(interval, history) };
+        }
         UpdateHeaders();
         _ = RefreshAsync();
+    }
+
+    // The History choices are the presets longer than the Recent interval; the kept choice stays when still valid.
+    private void FillHistoryIntervals(QueryStoreInterval recent, QueryStoreInterval? keep)
+    {
+        var box = HistoryIntervalBox!;
+        var selected = QueryStore.CoerceHistory(recent, keep);
+        box.Items.Clear();
+        foreach (var interval in QueryStore.HistoryIntervalsFor(recent))
+            box.Items.Add(LocalizedItem(interval.LabelKey, interval));
+        box.SelectedItem = box.Items.OfType<ComboBoxItem>().FirstOrDefault(item => Equals(item.Tag, selected));
     }
 
     private Control GridHeader()
     {
         var header = GridColumns();
-        string[] keys = ["QueryStoreGridQueryId", "QueryStoreGridObject", "QueryStoreGridValue", "QueryStoreGridExecutions", "QueryStoreGridPlans"];
+        string[] keys = Options.ComparesHistory
+            ?
+            [
+                "QueryStoreGridQueryId", "QueryStoreGridObject", "QueryStoreGridRegression", "QueryStoreGridRecent",
+                "QueryStoreGridHistory", "QueryStoreGridExecutions", "QueryStoreGridPlans"
+            ]
+            : ["QueryStoreGridQueryId", "QueryStoreGridObject", "QueryStoreGridValue", "QueryStoreGridExecutions", "QueryStoreGridPlans"];
         for (var i = 0; i < keys.Length; i++)
         {
             var cell = new TextBlock { FontWeight = FontWeight.SemiBold, Margin = new Thickness(4, 2) };
@@ -596,11 +710,15 @@ internal sealed class QueryStoreReportView : DockPanel
     private Control GridRow(QueryStoreTopQuery row)
     {
         var grid = GridColumns();
+        var compared = Options.ComparesHistory
+            ? new[] { QueryStore.FormatValue(row.RecentValue ?? 0), QueryStore.FormatValue(row.HistoryValue ?? 0) }
+            : [];
         string[] values =
         [
             row.QueryId.ToString(CultureInfo.CurrentCulture),
             row.ObjectName ?? string.Empty,
             QueryStore.FormatValue(row.Value),
+            .. compared,
             row.ExecutionCount.ToString("#,0", CultureInfo.CurrentCulture),
             row.PlanCount.ToString(CultureInfo.CurrentCulture)
         ];
@@ -614,7 +732,10 @@ internal sealed class QueryStoreReportView : DockPanel
         return grid;
     }
 
-    private static Grid GridColumns() => new() { ColumnDefinitions = new ColumnDefinitions("80,2*,*,90,60") };
+    private Grid GridColumns() => new()
+    {
+        ColumnDefinitions = new ColumnDefinitions(Options.ComparesHistory ? "80,2*,*,*,*,90,60" : "80,2*,*,90,60")
+    };
 
     private Control PlanListRow(QueryStorePlanItem item)
     {

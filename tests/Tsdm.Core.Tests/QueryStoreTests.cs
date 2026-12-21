@@ -56,7 +56,7 @@ public class QueryStoreTests
     }
 
     [Fact]
-    public async Task P2015_6_ReportNodeOpenIsTheBoldDefaultActionAndOnlyTopResourceConsumingQueriesOpens()
+    public async Task P2015_6_ReportNodeOpenIsTheBoldDefaultActionAndOnlyShippedReportsOpen()
     {
         var (model, database) = await ExpandDatabaseAsync(queryStoreOn: true);
         var folder = database.Children.Single(node => node.FolderKind == ObjectExplorerFolderKind.QueryStore);
@@ -71,7 +71,7 @@ public class QueryStoreTests
             Assert.Equal(QueryStore.OpenReportCommandName, open.CommandName);
             var action = ObjectExplorerContextMenuBuilder.GetDefaultAction(node);
             Assert.Equal(ObjectExplorerDefaultActionKind.Open, action?.Kind);
-            Assert.Equal(node.Text == "Top Resource Consuming Queries", QueryStore.CanOpen(node));
+            Assert.Equal(node.Text is "Top Resource Consuming Queries" or "Regressed Queries", QueryStore.CanOpen(node));
         }
     }
 
@@ -144,6 +144,98 @@ public class QueryStoreTests
     {
         Assert.Equal([5, 15, 30, 60, 720, 1440, 2880, 10080, 43200], QueryStore.Intervals.Select(interval => interval.Minutes));
         Assert.Same(QueryStore.Intervals[3], QueryStore.DefaultInterval);
+    }
+
+    [Fact]
+    public void P2015_5_RegressedQueriesComparesTheLastHourWithTheWeekBeforeIt()
+    {
+        var options = QueryStoreReportOptions.For(QueryStoreReportKind.RegressedQueries);
+        Assert.True(options.ComparesHistory);
+        Assert.Same(QueryStore.DefaultInterval, options.Interval);
+        Assert.Equal("LastWeek", options.HistoryInterval?.Key);
+        Assert.Equal(7 * 24 * 60, options.PlanSummaryMinutes);
+        Assert.Equal(QueryStore.Metrics[0], options.Metric);
+        Assert.Equal(QueryStoreStatistic.Total, options.Statistic);
+
+        var top = QueryStoreReportOptions.For(QueryStoreReportKind.TopResourceConsumingQueries);
+        Assert.Equal(QueryStoreReportOptions.Default, top);
+        Assert.False(top.ComparesHistory);
+        Assert.Equal(60, top.PlanSummaryMinutes);
+        Assert.Equal(QueryStore.BuildTopQueriesSql(top), QueryStore.BuildReportSql(top));
+        Assert.Equal(QueryStore.BuildRegressedQueriesSql(options), QueryStore.BuildReportSql(options));
+    }
+
+    [Fact]
+    public void P2015_5_RegressedHistoryIsAlwaysLongerThanRecent()
+    {
+        Assert.DoesNotContain(QueryStore.Intervals[^1], QueryStore.RecentIntervals);
+        foreach (var recent in QueryStore.RecentIntervals)
+        {
+            var history = QueryStore.HistoryIntervalsFor(recent);
+            Assert.NotEmpty(history);
+            Assert.All(history, interval => Assert.True(interval.Minutes > recent.Minutes));
+        }
+        var lastDay = QueryStore.Intervals.Single(interval => interval.Key == "LastDay");
+        var lastHour = QueryStore.DefaultInterval;
+        Assert.Same(QueryStore.DefaultHistoryInterval, QueryStore.CoerceHistory(lastHour, QueryStore.DefaultHistoryInterval));
+        // A History no longer than Recent moves to the shortest longer preset.
+        Assert.Equal("Last2Days", QueryStore.CoerceHistory(lastDay, lastHour).Key);
+        Assert.Equal("Last2Days", QueryStore.CoerceHistory(lastDay, null).Key);
+    }
+
+    [Theory]
+    [InlineData(QueryStoreStatistic.Total,
+        "(rv.metric_value / NULLIF(runs.recent_executions, 0) - hv.metric_value / NULLIF(runs.history_executions, 0)) * runs.recent_executions")]
+    [InlineData(QueryStoreStatistic.Avg, "ISNULL(rv.metric_value - hv.metric_value, 0)")]
+    [InlineData(QueryStoreStatistic.Max, "ISNULL(rv.metric_value - hv.metric_value, 0)")]
+    public void P2015_9_RegressedQueriesSqlComparesRecentWithTheHistoryBeforeIt(QueryStoreStatistic statistic, string regression)
+    {
+        var options = QueryStoreReportOptions.For(QueryStoreReportKind.RegressedQueries) with { Statistic = statistic };
+
+        var sql = QueryStore.BuildRegressedQueriesSql(options);
+
+        Assert.Contains(regression, sql, StringComparison.Ordinal);
+        // Recent is the last @minutes; History runs from @history_minutes back to where Recent starts.
+        Assert.Contains("i.end_time > DATEADD(MINUTE, -@minutes, SYSDATETIMEOFFSET())", sql, StringComparison.Ordinal);
+        Assert.Contains("i.end_time > DATEADD(MINUTE, -@history_minutes, SYSDATETIMEOFFSET())", sql, StringComparison.Ordinal);
+        Assert.Contains("i.end_time <= DATEADD(MINUTE, -@minutes, SYSDATETIMEOFFSET())", sql, StringComparison.Ordinal);
+        Assert.Contains("JOIN history_values AS hv ON hv.query_id = rv.query_id", sql, StringComparison.Ordinal);
+        Assert.Contains("WHERE c.regression > 0 AND c.plan_count >= @min_plans", sql, StringComparison.Ordinal);
+        Assert.Contains("SELECT TOP (@top)", sql, StringComparison.Ordinal);
+        Assert.Contains("ORDER BY metric_value DESC", sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void P2015_9_RegressedWaitTimeComparesWaitStatsPerRecordedExecution()
+    {
+        var options = QueryStoreReportOptions.For(QueryStoreReportKind.RegressedQueries)
+            .WithMetric(QueryStore.Metrics.Single(metric => metric.Key == "WaitTime"));
+
+        var sql = QueryStore.BuildRegressedQueriesSql(options);
+
+        Assert.Contains("FROM sys.query_store_wait_stats AS s", sql, StringComparison.Ordinal);
+        Assert.Contains("SUM(CAST(s.total_query_wait_time_ms AS float))", sql, StringComparison.Ordinal);
+        // Executions come from the runtime stats.
+        Assert.Contains("FROM sys.query_store_runtime_stats AS s", sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void P2015_4_ForceIsOfferedForAnUnforcedPlanAndUnforceForTheForcedOne()
+    {
+        var start = DateTimeOffset.UnixEpoch;
+        QueryStorePlanPoint[] points = [new(1, start, 1, 1, true), new(2, start, 1, 1, false), new(2, start.AddHours(1), 1, 1, false)];
+
+        Assert.False(QueryStore.CanForcePlan(points, 1));
+        Assert.True(QueryStore.CanUnforcePlan(points, 1));
+        Assert.True(QueryStore.CanForcePlan(points, 2));
+        Assert.False(QueryStore.CanUnforcePlan(points, 2));
+        Assert.False(QueryStore.CanForcePlan(points, null));
+        Assert.False(QueryStore.CanUnforcePlan(points, null));
+        Assert.False(QueryStore.CanForcePlan(points, 3));
+        Assert.Contains("sys.sp_query_store_force_plan @query_id = @query_id, @plan_id = @plan_id", QueryStore.ForcePlanSql,
+            StringComparison.Ordinal);
+        Assert.Contains("sys.sp_query_store_unforce_plan @query_id = @query_id, @plan_id = @plan_id", QueryStore.UnforcePlanSql,
+            StringComparison.Ordinal);
     }
 
     private static Task<(ObjectExplorerModel Model, ObjectExplorerNode Database)> ExpandDatabaseAsync(bool queryStoreOn) =>

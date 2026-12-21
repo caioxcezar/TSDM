@@ -1,11 +1,13 @@
+using Microsoft.Data.SqlClient;
 using Tsdm.Core;
 using Tsdm.Data;
 using Xunit;
 
 namespace Tsdm.IntegrationTests;
 
-/// <summary>P2-015: the Query Store folder follows the database's Query Store state, and Top Resource Consuming
-/// Queries reads the top queries, their plan summary, the plan XML and the query text.</summary>
+/// <summary>P2-015: the Query Store folder follows the database's Query Store state, Top Resource Consuming Queries
+/// reads the top queries, their plan summary, the plan XML and the query text, Regressed Queries reads its comparison,
+/// and Force Plan / Unforce Plan change <c>sys.query_store_plan.is_forced_plan</c>.</summary>
 public class QueryStoreIntegrationTests
 {
     [Theory]
@@ -133,6 +135,135 @@ public class QueryStoreIntegrationTests
         }
     }
 
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task P2015_4_ForcePlanSetsIsForcedPlanAndUnforceResetsIt(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var explorer = await OpenExplorerAsync(port);
+        await using var setup = await explorer.OpenQuerySessionAsync("master", ct);
+        var database = $"tsdm_p42_{Guid.NewGuid():N}"[..20];
+        const string marker = "tsdm_p42_marker";
+        try
+        {
+            await ExecuteAsync(setup, $"""
+                CREATE DATABASE [{database}];
+                ALTER DATABASE [{database}] SET QUERY_STORE = ON (OPERATION_MODE = READ_WRITE, QUERY_CAPTURE_MODE = ALL);
+                """, ct);
+            await using (var work = await explorer.OpenQuerySessionAsync(database, ct))
+            {
+                await ExecuteAsync(work, "CREATE TABLE dbo.Orders (id int NOT NULL PRIMARY KEY, amount int NOT NULL);", ct);
+                for (var i = 0; i < 3; i++)
+                    await ExecuteAsync(work, $"SELECT COUNT(*) AS {marker} FROM dbo.Orders WHERE amount > 0;", ct);
+            }
+
+            var source = explorer.OpenQueryStoreReportSource(database);
+            var options = QueryStoreReportOptions.Default;
+            var query = await FindQueryAsync(source, options, marker, ct);
+            var planId = (await source.LoadPlanSummaryAsync(query.QueryId, options, ct))[^1].PlanId;
+            Assert.Equal(0, await ReadIsForcedPlanAsync(port, database, planId, ct));
+
+            await source.ForcePlanAsync(query.QueryId, planId, ct);
+            Assert.Equal(1, await ReadIsForcedPlanAsync(port, database, planId, ct));
+            var points = await source.LoadPlanSummaryAsync(query.QueryId, options, ct);
+            Assert.True(QueryStore.CanUnforcePlan(points, planId));
+            Assert.False(QueryStore.CanForcePlan(points, planId));
+
+            await source.UnforcePlanAsync(query.QueryId, planId, ct);
+            Assert.Equal(0, await ReadIsForcedPlanAsync(port, database, planId, ct));
+            points = await source.LoadPlanSummaryAsync(query.QueryId, options, ct);
+            Assert.All(points, point => Assert.False(point.IsForced));
+            Assert.True(QueryStore.CanForcePlan(points, planId));
+
+            // P2-015 §7.3: a plan Query Store does not have raises the server error.
+            var error = await Assert.ThrowsAsync<SqlException>(() => source.ForcePlanAsync(query.QueryId, long.MaxValue, ct));
+            Assert.False(string.IsNullOrWhiteSpace(error.Message));
+        }
+        finally
+        {
+            await DropAsync(setup, database, ct);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task P2015_5_RegressedQueriesReadsEveryMetricAndStatistic(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var explorer = await OpenExplorerAsync(port);
+        await using var setup = await explorer.OpenQuerySessionAsync("master", ct);
+        var database = $"tsdm_p42_{Guid.NewGuid():N}"[..20];
+        const string marker = "tsdm_p42_regressed";
+        try
+        {
+            await ExecuteAsync(setup, $"""
+                CREATE DATABASE [{database}];
+                ALTER DATABASE [{database}] SET QUERY_STORE = ON (OPERATION_MODE = READ_WRITE, QUERY_CAPTURE_MODE = ALL);
+                """, ct);
+            await using (var work = await explorer.OpenQuerySessionAsync(database, ct))
+            {
+                for (var i = 0; i < 3; i++)
+                    await ExecuteAsync(work, $"SELECT COUNT(*) AS {marker} FROM sys.objects;", ct);
+            }
+
+            var source = explorer.OpenQueryStoreReportSource(database);
+            var options = QueryStoreReportOptions.For(QueryStoreReportKind.RegressedQueries);
+            var query = await FindQueryAsync(source, QueryStoreReportOptions.Default, marker, ct);
+            foreach (var metric in QueryStore.Metrics)
+            {
+                foreach (var statistic in QueryStore.Statistics)
+                {
+                    var current = options.WithMetric(metric) with { Statistic = statistic };
+                    // The queries only ran in the Recent interval, so nothing regressed against an empty History.
+                    var rows = await source.LoadTopQueriesAsync(current, ct);
+                    Assert.All(rows, row =>
+                    {
+                        Assert.True(row.Value > 0);
+                        Assert.NotNull(row.RecentValue);
+                        Assert.NotNull(row.HistoryValue);
+                    });
+                    Assert.DoesNotContain(rows, row => row.QueryId == query.QueryId);
+                    // The plan summary spans the History interval, too; a short query records no waits.
+                    var points = await source.LoadPlanSummaryAsync(query.QueryId, current, ct);
+                    if (metric.Source == QueryStoreMetricSource.RuntimeStats)
+                        Assert.Equal(3, points.Sum(point => point.ExecutionCount));
+                }
+            }
+        }
+        finally
+        {
+            await DropAsync(setup, database, ct);
+        }
+    }
+
+    private static async Task<QueryStoreTopQuery> FindQueryAsync(IQueryStoreReportSource source, QueryStoreReportOptions options,
+        string marker, CancellationToken ct)
+    {
+        foreach (var row in await source.LoadTopQueriesAsync(options with { TopCount = QueryStore.MaxTopCount }, ct))
+        {
+            if ((await source.LoadQueryTextAsync(row.QueryId, ct))?.Contains(marker, StringComparison.Ordinal) == true)
+                return row;
+        }
+        Assert.Fail($"Query Store did not record the {marker} query.");
+        return null!;
+    }
+
+    // Reads the plan's forcing state on a separate connection, as an independent check of the report's write.
+    private static async Task<int> ReadIsForcedPlanAsync(int port, string database, long planId, CancellationToken ct)
+    {
+        var (profile, password) = Profile(port);
+        await using var connection = await SqlConnections.OpenAsync(profile, password, ct, pooled: false);
+        await connection.ChangeDatabaseAsync(database, ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT CAST(is_forced_plan AS int) FROM sys.query_store_plan WHERE plan_id = @plan_id;";
+        command.Parameters.AddWithValue("@plan_id", planId);
+        return Convert.ToInt32(await command.ExecuteScalarAsync(ct), System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     private static async Task DropAsync(IQuerySession setup, string database, CancellationToken ct)
     {
         SqlPools.ClearBeforeRollbackImmediate();
@@ -145,18 +276,20 @@ public class QueryStoreIntegrationTests
         Assert.Equal(BatchOutcome.Succeeded, result.Outcome);
     }
 
-    private static async Task<ObjectExplorerSession> OpenExplorerAsync(int port)
+    private static (ConnectionProfile Profile, string Password) Profile(int port)
     {
         var password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
         Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL fixtures and export MSSQL_SA_PASSWORD.");
-        var profile = new ConnectionProfile(FormattableString.Invariant($"127.0.0.1,{port}"), "sa")
-        {
-            TrustServerCertificate = true
-        };
+        return (new ConnectionProfile(FormattableString.Invariant($"127.0.0.1,{port}"), "sa") { TrustServerCertificate = true }, password!);
+    }
+
+    private static async Task<ObjectExplorerSession> OpenExplorerAsync(int port)
+    {
+        var (profile, password) = Profile(port);
         return await ObjectExplorerSession.OpenAsync(
             profile,
-            token => SqlConnections.OpenAsync(profile, password!, token, pooled: false),
-            token => SqlConnections.OpenAsync(profile, password!, token, pooled: false),
+            token => SqlConnections.OpenAsync(profile, password, token, pooled: false),
+            token => SqlConnections.OpenAsync(profile, password, token, pooled: false),
             TestContext.Current.CancellationToken);
     }
 }
