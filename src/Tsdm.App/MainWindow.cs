@@ -428,6 +428,7 @@ public sealed partial class MainWindow : Window
         RegisterAgentAlertCommands(language);
         RegisterAgentOperatorCommands(language);
         RegisterAgentProxyCommands(language);
+        RegisterAgentPropertiesCommands(language);
         Explorer.PropertyChanged += ExplorerStateChanged;
         Commands.Global.Register("ClearEntraCache", ClearEntraCache);
         Commands.Global.Register("Exit", () => _ = RequestCloseAsync());
@@ -850,6 +851,11 @@ public sealed partial class MainWindow : Window
             // P2-013 §4, §6: View History on a job or the Jobs folder opens the Log File Viewer.
             Commands.Global.Register(ObjectExplorerContextMenuBuilder.AgentJobHistoryCommandName, () => _ = OpenJobHistoryAsync(),
                 () => GetTargetDocumentDock() != null && JobHistoryTarget() is not null);
+            // P2-013 §4, §6: View Agent Log on an Agent error log entry opens the Log File Viewer.
+            Commands.Global.Register(ObjectExplorerContextMenuBuilder.ViewAgentLogCommandName, () => _ = OpenAgentErrorLogAsync(),
+                () => GetTargetDocumentDock() != null &&
+                    Explorer.SelectedNode is { ServerRoot.Connection: not null } node &&
+                    AgentProperties.IsAgentErrorLog(node));
             Commands.Global.Register("DisconnectAllQueries", async () => await DisconnectAllQueriesAsync(),
                 HasDisconnectableQueryEditor);
             // SH-003 control 7: always asks for the connection; Cancel opens no editor †.
@@ -4827,6 +4833,37 @@ public sealed partial class MainWindow : Window
             _ => null
         };
 
+        async Task<IReadOnlyList<int>> LoadAgentLogArchivesAsync(ObjectExplorerNode serverRoot, IObjectExplorerConnection connection)
+        {
+            if (ObjectExplorerModel.FindAgentNode(serverRoot) is { } agent &&
+                agent.Children.FirstOrDefault(child => child.FolderKind == ObjectExplorerFolderKind.AgentErrorLogs) is { HasCompletedLoad: true } logsFolder)
+            {
+                return AgentProperties.NormalizeArchiveNumbers(
+                    logsFolder.Children.Select(AgentProperties.GetErrorLogArchiveNumber).OfType<int>());
+            }
+            try
+            {
+                return await connection.LoadAgentErrorLogArchivesAsync();
+            }
+            catch (Exception error) when (error is DbException or NotSupportedException or InvalidOperationException)
+            {
+                return [0];
+            }
+        }
+
+        async Task<IReadOnlyList<string>> LoadAgentJobNamesAsync(ObjectExplorerNode serverRoot)
+        {
+            if (ObjectExplorerModel.FindAgentNode(serverRoot) is not { } agent)
+                return [];
+            if (!agent.HasCompletedLoad)
+                await Explorer.ExpandNodeAsync(agent);
+            if (agent.Children.FirstOrDefault(child => child.FolderKind == ObjectExplorerFolderKind.Jobs) is not { } jobsFolder)
+                return [];
+            if (!jobsFolder.HasCompletedLoad)
+                await Explorer.ExpandNodeAsync(jobsFolder);
+            return jobsFolder.Children.Where(ObjectExplorerAgent.IsJob).Select(job => job.ObjectName!).ToList();
+        }
+
         // P2-013 §4: one Log File Viewer tab per server, titled "Log File Viewer - <server>"; View History on a job
         // checks that job, on the Jobs folder every job.
         async Task OpenJobHistoryAsync()
@@ -4857,8 +4894,58 @@ public sealed partial class MainWindow : Window
             }
 
             var serverName = !string.IsNullOrWhiteSpace(connection.Facts.Server) ? connection.Facts.Server : serverRoot.BaseText;
-            var view = new LogFileViewerView(language, serverRoot, (names, token) => connection.LoadAgentJobHistoryAsync(names, token));
+            var archives = await LoadAgentLogArchivesAsync(serverRoot, connection);
+            var view = new LogFileViewerView(
+                language,
+                serverRoot,
+                (names, token) => connection.LoadAgentJobHistoryAsync(names, token),
+                (archive, token) => connection.ReadAgentErrorLogAsync(archive, token),
+                serverName);
             view.SetJobs(jobs, job is null ? null : [job]);
+            view.SetAgentLogs(archives, []);
+            InsertNewDocument(new Document
+            {
+                Id = FormattableString.Invariant($"log-file-viewer-{++activityMonitorNumber}"),
+                Title = language.Format("JobHistoryTabTitle", serverName),
+                Content = view
+            });
+            await view.RefreshAsync();
+        }
+
+        // P2-013 §4, §6: View Agent Log on SQL Server Agent ▸ Error Logs ▸ Current / Archive #n opens or reuses
+        // the server's Log File Viewer tab with that archive checked.
+        async Task OpenAgentErrorLogAsync()
+        {
+            var selectedNode = Explorer.SelectedNode;
+            if (selectedNode is not { ServerRoot.Connection: { } connection } ||
+                AgentProperties.GetErrorLogArchiveNumber(selectedNode) is not { } archiveNumber)
+                return;
+            var serverRoot = selectedNode.ServerRoot;
+            var archives = await LoadAgentLogArchivesAsync(serverRoot, connection);
+            if (!archives.Contains(archiveNumber))
+                archives = AgentProperties.NormalizeArchiveNumbers(archives.Append(archiveNumber));
+
+            if (factory.GetOpenDocuments(layout).FirstOrDefault(doc =>
+                    doc.Content is LogFileViewerView open && open.ServerRoot == serverRoot) is { } existing)
+            {
+                ActivateDocumentWindow(existing);
+                var open = (LogFileViewerView)existing.Content!;
+                if (!open.AgentLogBoxes.Any(box => Equals(box.Tag, archiveNumber)))
+                    open.SetAgentLogs(archives, open.SelectedAgentLogs.Append(archiveNumber).ToArray());
+                await open.ShowAgentLogAsync(archiveNumber);
+                return;
+            }
+
+            var serverName = !string.IsNullOrWhiteSpace(connection.Facts.Server) ? connection.Facts.Server : serverRoot.BaseText;
+            var jobs = await LoadAgentJobNamesAsync(serverRoot);
+            var view = new LogFileViewerView(
+                language,
+                serverRoot,
+                (names, token) => connection.LoadAgentJobHistoryAsync(names, token),
+                (archive, token) => connection.ReadAgentErrorLogAsync(archive, token),
+                serverName);
+            view.SetJobs(jobs, []);
+            view.SetAgentLogs(archives, [archiveNumber]);
             InsertNewDocument(new Document
             {
                 Id = FormattableString.Invariant($"log-file-viewer-{++activityMonitorNumber}"),

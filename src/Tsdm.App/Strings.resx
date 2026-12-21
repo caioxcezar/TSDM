@@ -17770,4 +17770,344 @@ Last executed: {3}</value>
     <value>No full backup finishes on or before this point in time.</value>
     <comment>Summary line when the chosen timestamp precedes every full backup (P2-012 §5) †.</comment>
   </data>
+  <data name="ObjectExplorerViewAgentLog" xml:space="preserve">
+    <value>View Agent Log</value>
+    <comment>Context menu item and default action on an Agent error log entry (P2-013 §6).</comment>
+  </data>
+  <data name="AgentPropertiesTitle" xml:space="preserve">
+    <value>SQL Server Agent Properties - {0}</value>
+    <comment>Window title of SQL Server Agent Properties. {0} is the server name (P2-013 §4).</comment>
+  </data>
+  <data name="AgentErrorLogConfigTitle" xml:space="preserve">
+    <value>Configure SQL Server Agent Error Logs - {0}</value>
+    <comment>Window title of Configure SQL Server Agent Error Logs. {0} is the server name (P2-013 §6).</comment>
+  </data>
+  <data name="AgentPropertiesPageGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>General page in SQL Server Agent Properties (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesPageAdvanced" xml:space="preserve">
+    <value>Advanced</value>
+    <comment>Advanced page in SQL Server Agent Properties (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesPageAlertSystem" xml:space="preserve">
+    <value>Alert System</value>
+    <comment>Alert System page in SQL Server Agent Properties (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesPageJobSystem" xml:space="preserve">
+    <value>Job System</value>
+    <comment>Job System page in SQL Server Agent Properties (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesPageConnection" xml:space="preserve">
+    <value>Connection</value>
+    <comment>Connection page in SQL Server Agent Properties (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesPageHistory" xml:space="preserve">
+    <value>History</value>
+    <comment>History page in SQL Server Agent Properties (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesServiceState" xml:space="preserve">
+    <value>Service state:</value>
+    <comment>Read-only Agent service state label on General page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesServiceStateUnknown" xml:space="preserve">
+    <value>Unknown</value>
+    <comment>Fallback service state when sys.dm_server_services is unavailable (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesAutoRestartSqlServer" xml:space="preserve">
+    <value>Auto restart SQL Server if it stops unexpectedly</value>
+    <comment>General page check box (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesAutoRestartAgent" xml:space="preserve">
+    <value>Auto restart SQL Server Agent if it stops unexpectedly</value>
+    <comment>General page check box (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesErrorLogSection" xml:space="preserve">
+    <value>Error log</value>
+    <comment>General page Error log section heading (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesErrorLogFile" xml:space="preserve">
+    <value>Error log file:</value>
+    <comment>General page Error log file label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesIncludeExecutionTrace" xml:space="preserve">
+    <value>Include execution trace messages</value>
+    <comment>General page check box toggling bit 4 of errorlogging_level (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesWriteOemFile" xml:space="preserve">
+    <value>Write OEM error log</value>
+    <comment>General page and Configure Agent Error Logs check box (P2-013 §4).</comment>
+  </data>
+  <data name="AgentErrorLogConfigFileLocation" xml:space="preserve">
+    <value>Error log file location:</value>
+    <comment>Configure SQL Server Agent Error Logs file path label (P2-013 §6).</comment>
+  </data>
+  <data name="AgentErrorLogConfigLoggingLevel" xml:space="preserve">
+    <value>Logging level</value>
+    <comment>Configure SQL Server Agent Error Logs section heading (P2-013 §6).</comment>
+  </data>
+  <data name="AgentErrorLogConfigLevelErrors" xml:space="preserve">
+    <value>Errors</value>
+    <comment>Configure SQL Server Agent Error Logs Errors check box (P2-013 §6).</comment>
+  </data>
+  <data name="AgentErrorLogConfigLevelWarnings" xml:space="preserve">
+    <value>Warnings</value>
+    <comment>Configure SQL Server Agent Error Logs Warnings check box (P2-013 §6).</comment>
+  </data>
+  <data name="AgentErrorLogConfigLevelInformation" xml:space="preserve">
+    <value>Information</value>
+    <comment>Configure SQL Server Agent Error Logs Information check box (P2-013 §6).</comment>
+  </data>
+  <data name="AgentPropertiesEventForwardingSection" xml:space="preserve">
+    <value>SQL Server event forwarding</value>
+    <comment>Advanced page event forwarding section heading (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesForwardEvents" xml:space="preserve">
+    <value>Forward events to a different server</value>
+    <comment>Advanced page check box (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesForwardingServer" xml:space="preserve">
+    <value>Server:</value>
+    <comment>Advanced page forwarding target server label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesForwardUnhandledEvents" xml:space="preserve">
+    <value>Unhandled events</value>
+    <comment>Advanced page radio button (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesForwardAllEvents" xml:space="preserve">
+    <value>All events</value>
+    <comment>Advanced page radio button (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesForwardingSeverity" xml:space="preserve">
+    <value>If event has severity at or above:</value>
+    <comment>Advanced page severity threshold label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesIdleCpuSection" xml:space="preserve">
+    <value>Idle CPU condition</value>
+    <comment>Advanced page idle CPU section heading (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesDefineIdleCpu" xml:space="preserve">
+    <value>Define idle CPU condition</value>
+    <comment>Advanced page check box (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesIdleCpuPercent" xml:space="preserve">
+    <value>Average CPU usage falls below (%):</value>
+    <comment>Advanced page CPU percent label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesIdleCpuDuration" xml:space="preserve">
+    <value>And remains below this level for (seconds):</value>
+    <comment>Advanced page CPU duration label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesMailSessionSection" xml:space="preserve">
+    <value>Mail session</value>
+    <comment>Alert System page Mail session heading (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesEnableMailProfile" xml:space="preserve">
+    <value>Enable mail profile</value>
+    <comment>Alert System page check box (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesMailSystem" xml:space="preserve">
+    <value>Mail system:</value>
+    <comment>Alert System page mail system label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesMailProfile" xml:space="preserve">
+    <value>Mail profile:</value>
+    <comment>Alert System page mail profile label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesPagerEmailsSection" xml:space="preserve">
+    <value>Pager e-mails</value>
+    <comment>Alert System page Pager e-mails heading (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesPagerPrefix" xml:space="preserve">
+    <value>Prefix</value>
+    <comment>Alert System page Pager formatting Prefix column header (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesPagerSuffix" xml:space="preserve">
+    <value>Suffix</value>
+    <comment>Alert System page Pager formatting Suffix column header (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesPagerToLine" xml:space="preserve">
+    <value>To line:</value>
+    <comment>Alert System page Pager To line row label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesPagerCcLine" xml:space="preserve">
+    <value>Cc line:</value>
+    <comment>Alert System page Pager Cc line row label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesPagerSubject" xml:space="preserve">
+    <value>Subject:</value>
+    <comment>Alert System page Pager Subject row label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesIncludeBodyInEmail" xml:space="preserve">
+    <value>Include body of e-mail in notification message</value>
+    <comment>Alert System page check box (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesFailSafeSection" xml:space="preserve">
+    <value>Fail-safe operator</value>
+    <comment>Alert System page Fail-safe operator heading (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesEnableFailSafe" xml:space="preserve">
+    <value>Enable fail-safe operator</value>
+    <comment>Alert System page check box (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesFailSafeOperator" xml:space="preserve">
+    <value>Operator:</value>
+    <comment>Alert System page operator label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesFailSafeNotifyUsing" xml:space="preserve">
+    <value>Notify using:</value>
+    <comment>Alert System page notify using label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesNotifyEmail" xml:space="preserve">
+    <value>E-mail</value>
+    <comment>Alert System page E-mail notification check box (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesNotifyPager" xml:space="preserve">
+    <value>Pager</value>
+    <comment>Alert System page Pager notification check box (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesTokenReplacementSection" xml:space="preserve">
+    <value>Token replacement</value>
+    <comment>Alert System page Token replacement heading (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesReplaceTokens" xml:space="preserve">
+    <value>Replace tokens for all job responses to alerts</value>
+    <comment>Alert System page check box (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesShutdownTimeout" xml:space="preserve">
+    <value>Shutdown time-out interval (seconds):</value>
+    <comment>Job System page shutdown timeout label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesLocalHostAlias" xml:space="preserve">
+    <value>Alias local host server:</value>
+    <comment>Connection page local host alias label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesAuthSection" xml:space="preserve">
+    <value>SQL Server connection</value>
+    <comment>Connection page authentication section heading (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesUseWindowsAuth" xml:space="preserve">
+    <value>Use Windows Authentication</value>
+    <comment>Connection page radio button (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesUseSqlAuth" xml:space="preserve">
+    <value>Use SQL Server Authentication</value>
+    <comment>Connection page radio button (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesSqlLogin" xml:space="preserve">
+    <value>Login:</value>
+    <comment>Connection page SQL login label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesSqlPassword" xml:space="preserve">
+    <value>Password:</value>
+    <comment>Connection page SQL password label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesLimitHistorySize" xml:space="preserve">
+    <value>Limit size of job history log</value>
+    <comment>History page check box (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesMaxHistoryRows" xml:space="preserve">
+    <value>Maximum job history log size (in rows):</value>
+    <comment>History page max total rows label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesMaxHistoryRowsPerJob" xml:space="preserve">
+    <value>Maximum job history rows per job:</value>
+    <comment>History page max rows per job label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesRemoveAgentHistory" xml:space="preserve">
+    <value>Remove agent history</value>
+    <comment>History page one-time purge check box (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesRemoveHistoryOlderThan" xml:space="preserve">
+    <value>Older than:</value>
+    <comment>History page purge age label (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesHistoryUnitDays" xml:space="preserve">
+    <value>Day(s)</value>
+    <comment>History page retention unit Days (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesHistoryUnitWeeks" xml:space="preserve">
+    <value>Week(s)</value>
+    <comment>History page retention unit Weeks (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesHistoryUnitMonths" xml:space="preserve">
+    <value>Month(s)</value>
+    <comment>History page retention unit Months (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesValidationForwardingServer" xml:space="preserve">
+    <value>Enter a server name for event forwarding.</value>
+    <comment>Validation message on Advanced page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesValidationForwardingSeverity" xml:space="preserve">
+    <value>Event forwarding severity must be between 1 and 25.</value>
+    <comment>Validation message on Advanced page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesValidationIdleCpuPercent" xml:space="preserve">
+    <value>Average CPU usage must be between 10 and 100 percent.</value>
+    <comment>Validation message on Advanced page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesValidationIdleCpuDuration" xml:space="preserve">
+    <value>Idle CPU duration must be between 20 and 86,400 seconds.</value>
+    <comment>Validation message on Advanced page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesValidationFailSafeOperator" xml:space="preserve">
+    <value>Select a fail-safe operator.</value>
+    <comment>Validation message on Alert System page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesValidationFailSafeMethod" xml:space="preserve">
+    <value>Select at least one notification method for the fail-safe operator.</value>
+    <comment>Validation message on Alert System page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesValidationShutdownTimeout" xml:space="preserve">
+    <value>Shutdown time-out interval must be between 5 and 600 seconds.</value>
+    <comment>Validation message on Job System page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesValidationSqlLogin" xml:space="preserve">
+    <value>Enter a login name for SQL Server Authentication.</value>
+    <comment>Validation message on Connection page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesValidationHistoryRows" xml:space="preserve">
+    <value>Maximum job history rows per job must be at least 1 and no greater than the maximum log size.</value>
+    <comment>Validation message on History page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentPropertiesValidationRemoveHistory" xml:space="preserve">
+    <value>History age must be at least 1.</value>
+    <comment>Validation message on History page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentErrorLogConfigValidationFile" xml:space="preserve">
+    <value>Enter an error log file path.</value>
+    <comment>Validation message on Configure SQL Server Agent Error Logs (P2-013 §6).</comment>
+  </data>
+  <data name="AgentErrorLogConfigValidationLevel" xml:space="preserve">
+    <value>Select at least one logging level.</value>
+    <comment>Validation message on Configure SQL Server Agent Error Logs (P2-013 §6).</comment>
+  </data>
+  <data name="AgentErrorLogLogGroup" xml:space="preserve">
+    <value>SQL Server Agent</value>
+    <comment>Log File Viewer Select logs group for Agent error logs (P2-013 §4).</comment>
+  </data>
+  <data name="AgentErrorLogLevelError" xml:space="preserve">
+    <value>Error</value>
+    <comment>Agent error log severity 1 label in Log File Viewer (P2-013 §4).</comment>
+  </data>
+  <data name="AgentErrorLogLevelWarning" xml:space="preserve">
+    <value>Warning</value>
+    <comment>Agent error log severity 2 label in Log File Viewer (P2-013 §4).</comment>
+  </data>
+  <data name="AgentErrorLogLevelInformation" xml:space="preserve">
+    <value>Information</value>
+    <comment>Agent error log severity 3 label in Log File Viewer (P2-013 §4).</comment>
+  </data>
+  <data name="AgentErrorLogSummary" xml:space="preserve">
+    <value>{0}. {1} entries.</value>
+    <comment>Log File Viewer summary when showing Agent error logs only. {0} is filter state, {1} is count (P2-013 §4).</comment>
+  </data>
+  <data name="AgentErrorLogAndJobSummary" xml:space="preserve">
+    <value>{0}. {1} runs, {2} entries.</value>
+    <comment>Log File Viewer summary when showing both Job History and Agent error logs (P2-013 §4).</comment>
+  </data>
+  <data name="AgentErrorLogRecycleError" xml:space="preserve">
+    <value>Could not recycle the SQL Server Agent error log.</value>
+    <comment>Error dialog heading when sp_cycle_agent_errorlog fails (P2-013 §6).</comment>
+  </data>
 </root>
