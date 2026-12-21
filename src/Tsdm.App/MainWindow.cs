@@ -364,7 +364,8 @@ public sealed partial class MainWindow : Window
         var factory = new ShellDockFactory(language, Commands, Explorer, Bookmarks, OutputLog, KeyMap, HandleShortcutKeyDown)
         {
             Settings = optionsSettings,
-            RegisteredServerStore = () => RegisteredServers
+            RegisteredServerStore = () => RegisteredServers,
+            SearchState = SearchState
         };
         var layout = factory.CreateLayout();
         try
@@ -5564,6 +5565,10 @@ public sealed partial class MainWindow : Window
         Templates = new TemplateBrowserCommands(this, factory, () => layout, language,
             text => OpenNewQueryAsync(text), path => OpenFilePathAsync(path, OpenConnectionMode.Disconnected, null));
         Templates.Register(Commands.Global);
+        RegisterFindInFiles(factory, () => layout, language,
+            () => GetActiveDocument(),
+            OpenFilePathAsync,
+            doc => factory.SaveDocumentAsync?.Invoke(doc) ?? Task.FromResult(false));
         DefineConnection = async () =>
         {
             if (await ConnectQuery() is not { } session)

@@ -17550,4 +17550,160 @@ Last executed: {3}</value>
     <value>Transferring data...</value>
     <comment>Summary line on Performing Operation while running.</comment>
   </data>
+  <data name="FindInFilesToolTitle" xml:space="preserve">
+    <value>Find and Replace</value>
+    <comment>Dockable tool window title for Find in Files / Replace in Files (P2-006 §4).</comment>
+  </data>
+  <data name="FindResults1" xml:space="preserve">
+    <value>Find Results 1</value>
+    <comment>Dockable tool window title for Find Results 1 (P2-006 §4, §7.6).</comment>
+  </data>
+  <data name="FindResults2" xml:space="preserve">
+    <value>Find Results 2</value>
+    <comment>Dockable tool window title for Find Results 2 (P2-006 §4, §7.6).</comment>
+  </data>
+  <data name="FindResultsGoToLocation" xml:space="preserve">
+    <value>Go To Location</value>
+    <comment>Find Results context menu item (P2-006 §6).</comment>
+  </data>
+  <data name="FindResultsClearAll" xml:space="preserve">
+    <value>Clear All</value>
+    <comment>Find Results context menu item and toolbar button (P2-006 §6).</comment>
+  </data>
+  <data name="FindInFilesFindWhat" xml:space="preserve">
+    <value>Find what:</value>
+    <comment>Field label in Find in Files (P2-006 §4).</comment>
+  </data>
+  <data name="FindInFilesReplaceWith" xml:space="preserve">
+    <value>Replace with:</value>
+    <comment>Field label in Replace in Files (P2-006 §4).</comment>
+  </data>
+  <data name="FindInFilesScopeCustomFolders" xml:space="preserve">
+    <value>Selected Folders</value>
+    <comment>Look in scope entry for custom folder sets (P2-006 §5).</comment>
+  </data>
+  <data name="FindInFilesScopeAllOpenDocuments" xml:space="preserve">
+    <value>All Open Documents</value>
+    <comment>Look in scope entry for all open editor documents (P2-006 §5).</comment>
+  </data>
+  <data name="FindInFilesScopeCurrentProject" xml:space="preserve">
+    <value>Current Project</value>
+    <comment>Look in scope entry for the active solution project (P2-006 §5).</comment>
+  </data>
+  <data name="FindInFilesScopeEntireSolution" xml:space="preserve">
+    <value>Entire Solution</value>
+    <comment>Look in scope entry for all projects in the open solution (P2-006 §5).</comment>
+  </data>
+  <data name="FindInFilesFoldersLabel" xml:space="preserve">
+    <value>Search folders</value>
+    <comment>Accessible name for the custom search folders input box.</comment>
+  </data>
+  <data name="FindInFilesChooseFolders" xml:space="preserve">
+    <value>Choose Search Folders</value>
+    <comment>Tooltip, accessible name, and folder picker title for the [...] button (P2-006 §4).</comment>
+  </data>
+  <data name="FindInFilesIncludeSubfolders" xml:space="preserve">
+    <value>Include sub-folders</value>
+    <comment>CheckBox in Find in Files (P2-006 §4).</comment>
+  </data>
+  <data name="FindInFilesFindOptions" xml:space="preserve">
+    <value>Find options</value>
+    <comment>Section header in Find in Files (P2-006 §4).</comment>
+  </data>
+  <data name="FindInFilesUse" xml:space="preserve">
+    <value>Use:</value>
+    <comment>CheckBox label for Regular expressions / Wildcards in Find in Files (P2-006 §4, §5).</comment>
+  </data>
+  <data name="FindInFilesModeRegex" xml:space="preserve">
+    <value>Regular expressions</value>
+    <comment>Use list item in Find in Files (P2-006 §5).</comment>
+  </data>
+  <data name="FindInFilesModeWildcards" xml:space="preserve">
+    <value>Wildcards</value>
+    <comment>Use list item in Find in Files (P2-006 §5).</comment>
+  </data>
+  <data name="FindInFilesKeepModifiedOpen" xml:space="preserve">
+    <value>Keep modified files open after Replace All</value>
+    <comment>CheckBox in Replace in Files (P2-006 §7.6).</comment>
+  </data>
+  <data name="FindInFilesFileTypes" xml:space="preserve">
+    <value>Look at these file types:</value>
+    <comment>Field label in Find in Files (P2-006 §4).</comment>
+  </data>
+  <data name="FindInFilesResultOptions" xml:space="preserve">
+    <value>Result options</value>
+    <comment>Section header in Find in Files (P2-006 §4).</comment>
+  </data>
+  <data name="FindInFilesResults1Window" xml:space="preserve">
+    <value>Find Results 1 window</value>
+    <comment>Result options target in Find in Files (P2-006 §4).</comment>
+  </data>
+  <data name="FindInFilesResults2Window" xml:space="preserve">
+    <value>Find Results 2 window</value>
+    <comment>Result options target in Find in Files (P2-006 §4).</comment>
+  </data>
+  <data name="FindInFilesDisplayFileNamesOnly" xml:space="preserve">
+    <value>Display file names only</value>
+    <comment>CheckBox in Find in Files Result options (P2-006 §4).</comment>
+  </data>
+  <data name="FindInFilesFindAll" xml:space="preserve">
+    <value>Find All</value>
+    <comment>Button in Find in Files (P2-006 §4).</comment>
+  </data>
+  <data name="FindInFilesReplaceAll" xml:space="preserve">
+    <value>Replace All</value>
+    <comment>Button in Replace in Files (P2-006 §4).</comment>
+  </data>
+  <data name="FindInFilesSkipFile" xml:space="preserve">
+    <value>Skip File</value>
+    <comment>Button in Find in Files / Replace in Files (P2-006 §4).</comment>
+  </data>
+  <data name="FindInFilesStop" xml:space="preserve">
+    <value>Stop</value>
+    <comment>Button in Find in Files / Replace in Files (P2-006 §4, §7.6).</comment>
+  </data>
+  <data name="FindResultsHeaderFind" xml:space="preserve">
+    <value>Find all "{0}", {1}, "{2}", "{3}"</value>
+    <comment>Header line in Find Results window. {0}=query, {1}=options, {2}=scope, {3}=file types.</comment>
+  </data>
+  <data name="FindResultsHeaderReplace" xml:space="preserve">
+    <value>Replace all "{0}", "{1}", {2}, "{3}", "{4}"</value>
+    <comment>Header line in Find Results window for Replace All. {0}=query, {1}=replacement, {2}=options, {3}=scope, {4}=file types.</comment>
+  </data>
+  <data name="FindResultsSummaryFind" xml:space="preserve">
+    <value>Matching lines: {0}    Matching files: {1}    Total files searched: {2}</value>
+    <comment>Summary footer in Find Results window after Find All.</comment>
+  </data>
+  <data name="FindResultsSummaryReplace" xml:space="preserve">
+    <value>Total replaced: {0}    Matching files: {1}    Total files searched: {2}</value>
+    <comment>Summary footer in Find Results window after Replace All.</comment>
+  </data>
+  <data name="FindResultsStopped" xml:space="preserve">
+    <value>Search was stopped in progress.</value>
+    <comment>Summary footer when Find in Files or Replace in Files is stopped (P2-006 §7.6).</comment>
+  </data>
+  <data name="FindInFilesSubfoldersTag" xml:space="preserve">
+    <value>Subfolders</value>
+    <comment>Option tag included in Find Results header when Include sub-folders is checked.</comment>
+  </data>
+  <data name="FindInFilesDefaultOptionsTag" xml:space="preserve">
+    <value>Find Results</value>
+    <comment>Option tag included in Find Results header when no extra find options are active.</comment>
+  </data>
+  <data name="FindInFilesDirectReplaceConfirmTitle" xml:space="preserve">
+    <value>Replace in Files</value>
+    <comment>Confirmation dialog title before saving Replace in Files changes directly to disk (P2-006 §7.6).</comment>
+  </data>
+  <data name="FindInFilesDirectReplaceConfirmMessage" xml:space="preserve">
+    <value>{0} occurrence(s) in {1} file(s) will be replaced and saved directly to disk. Continue?</value>
+    <comment>Confirmation dialog message before saving Replace in Files changes directly to disk. {0}=occurrences, {1}=files.</comment>
+  </data>
+  <data name="FindInFilesDirectReplaceYes" xml:space="preserve">
+    <value>Replace All</value>
+    <comment>Confirm button in direct Replace in Files confirmation dialog.</comment>
+  </data>
+  <data name="FindInFilesDirectReplaceNo" xml:space="preserve">
+    <value>Cancel</value>
+    <comment>Cancel button in direct Replace in Files confirmation dialog.</comment>
+  </data>
 </root>
