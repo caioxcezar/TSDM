@@ -75,11 +75,11 @@ internal sealed class XEventGroupingDialog : Window
         GroupByList.DoubleTapped += (_, _) => RemoveGroupColumn();
 
         _addGroupButton = new Button { Name = "XEventGroupingAddButton", Content = ">", MinWidth = 40, HorizontalContentAlignment = HorizontalAlignment.Center };
-        AutomationProperties.SetName(_addGroupButton, "Add group-by column");
+        AutomationProperties.SetName(_addGroupButton, language["XEventGroupingAddName"]);
         _addGroupButton.Click += (_, _) => AddGroupColumn();
 
         _removeGroupButton = new Button { Name = "XEventGroupingRemoveButton", Content = "<", MinWidth = 40, HorizontalContentAlignment = HorizontalAlignment.Center };
-        AutomationProperties.SetName(_removeGroupButton, "Remove group-by column");
+        AutomationProperties.SetName(_removeGroupButton, language["XEventGroupingRemoveName"]);
         _removeGroupButton.Click += (_, _) => RemoveGroupColumn();
 
         _moveUpButton = new Button { Name = "XEventGroupingMoveUpButton", Content = language["XEventChooseColumnsMoveUp"], MinWidth = 88 };
@@ -140,7 +140,7 @@ internal sealed class XEventGroupingDialog : Window
             ItemsSource = AggregateFunctions.Select(f => f.Label).ToArray(),
             SelectedIndex = 0
         };
-        AutomationProperties.SetName(FunctionBox, "Aggregate function");
+        AutomationProperties.SetName(FunctionBox, language["XEventGroupingFunctionName"]);
 
         FieldBox = new ComboBox
         {
@@ -150,7 +150,7 @@ internal sealed class XEventGroupingDialog : Window
             ItemsSource = _allColumns,
             SelectedItem = _allColumns.Contains("duration", StringComparer.Ordinal) ? "duration" : _allColumns.FirstOrDefault()
         };
-        AutomationProperties.SetName(FieldBox, "Aggregate field");
+        AutomationProperties.SetName(FieldBox, language["XEventGroupingFieldName"]);
 
         var addAggButton = new Button
         {

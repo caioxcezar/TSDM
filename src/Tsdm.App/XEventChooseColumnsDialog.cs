@@ -76,15 +76,15 @@ internal sealed class XEventChooseColumnsDialog : Window
         SelectedList.DoubleTapped += (_, _) => RemoveSelected();
 
         _addButton = new Button { Name = "XEventColumnsAddButton", Content = ">", MinWidth = 40, HorizontalContentAlignment = HorizontalAlignment.Center };
-        AutomationProperties.SetName(_addButton, "Add selected columns");
+        AutomationProperties.SetName(_addButton, language["XEventChooseColumnsAddName"]);
         _addButton.Click += (_, _) => AddSelected();
 
         _removeButton = new Button { Name = "XEventColumnsRemoveButton", Content = "<", MinWidth = 40, HorizontalContentAlignment = HorizontalAlignment.Center };
-        AutomationProperties.SetName(_removeButton, "Remove selected columns");
+        AutomationProperties.SetName(_removeButton, language["XEventChooseColumnsRemoveName"]);
         _removeButton.Click += (_, _) => RemoveSelected();
 
         var addAllButton = new Button { Name = "XEventColumnsAddAllButton", Content = ">>", MinWidth = 40, HorizontalContentAlignment = HorizontalAlignment.Center };
-        AutomationProperties.SetName(addAllButton, "Add all columns");
+        AutomationProperties.SetName(addAllButton, language["XEventChooseColumnsAddAllName"]);
         addAllButton.Click += (_, _) => AddAll();
 
         _moveUpButton = new Button { Name = "XEventColumnsMoveUpButton", Content = language["XEventChooseColumnsMoveUp"], MinWidth = 88 };
@@ -152,7 +152,7 @@ internal sealed class XEventChooseColumnsDialog : Window
             PlaceholderText = "batch_text, statement",
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
-        AutomationProperties.SetName(MergeSourceInput, "Source fields to merge");
+        AutomationProperties.SetName(MergeSourceInput, language["XEventChooseColumnsMergeSourcesName"]);
 
         var mergeButton = new Button
         {

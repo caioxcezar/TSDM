@@ -451,6 +451,9 @@ public class XEventProfilerUiTests
         var window = new MainWindow { Width = 1100, Height = 640 };
         var tempDir = Path.Combine(Path.GetTempPath(), $"tsdm-xevent-export-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
+        // The CSV separator follows the regional list separator; pin it so the expected commas hold on any host.
+        var savedCulture = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("en-US");
         window.Show();
         try
         {
@@ -509,6 +512,7 @@ public class XEventProfilerUiTests
         }
         finally
         {
+            System.Globalization.CultureInfo.CurrentCulture = savedCulture;
             window.Close();
             try { Directory.Delete(tempDir, recursive: true); } catch { /* best effort */ }
         }
@@ -585,6 +589,80 @@ public class XEventProfilerUiTests
     {
         await WaitUntilAsync(window, () => window.GetVisualDescendants().OfType<XEventViewerView>().Any());
         return window.GetVisualDescendants().OfType<XEventViewerView>().Single();
+    }
+
+    [AvaloniaFact]
+    public void P2014_ViewerDialogsLocalizeOperatorsCombinatorsAndAccessibleNames()
+    {
+        // ADR-0002: word operators, And/Or and accessible names come from ResX; symbols and SQL aggregates stay literal.
+        var savedCulture = System.Globalization.CultureInfo.CurrentUICulture;
+        var language = new Localizer(System.Globalization.CultureInfo.GetCultureInfo("pt-BR"),
+            viewResources: [LocalizationTests.FixtureStrings, DesktopApp.AppStrings]);
+        language.SelectLanguage("pt-BR");
+        try
+        {
+            string[] fields = ["name", "database_name", "duration"];
+
+            var filters = new XEventFiltersDialog(language, fields, XEventFilter.Empty);
+            filters.Show();
+            try
+            {
+                filters.AddClause(new XEventFilterClause("database_name", XEventFilterOperator.IsNull, string.Empty));
+                filters.AddClause(new XEventFilterClause("name", XEventFilterOperator.Contains, "x", XEventFilterCombinator.Or));
+                Dispatcher.UIThread.RunJobs();
+                var boxes = filters.GetVisualDescendants().OfType<ComboBox>().ToArray();
+                var operatorBox = boxes.First(b =>
+                    Avalonia.Automation.AutomationProperties.GetName(b) == language["XEventFiltersColumnOperator"]);
+                Assert.Equal(
+                    ["=", "<>", "<", ">", "Contém (teste)", "Não contém (teste)", "É nulo (teste)", "Não é nulo (teste)"],
+                    operatorBox.ItemsSource!.Cast<string>());
+                Assert.Equal("É nulo (teste)", operatorBox.SelectedItem);
+                var combinatorBox = boxes.Last(b =>
+                    Avalonia.Automation.AutomationProperties.GetName(b) == language["XEventFiltersColumnAndOr"]);
+                Assert.Equal(["E (teste)", "Ou (teste)"], combinatorBox.ItemsSource!.Cast<string>());
+                Assert.Equal("Ou (teste)", combinatorBox.SelectedItem);
+            }
+            finally
+            {
+                filters.Close();
+            }
+
+            var columns = new XEventChooseColumnsDialog(language, ["name"], fields, new XEventColumnLayout(["name"], []));
+            columns.Show();
+            try
+            {
+                Assert.Equal("Adicionar colunas selecionadas (teste)", AccessibleName(columns, "XEventColumnsAddButton"));
+                Assert.Equal("Remover colunas selecionadas (teste)", AccessibleName(columns, "XEventColumnsRemoveButton"));
+                Assert.Equal("Adicionar todas as colunas (teste)", AccessibleName(columns, "XEventColumnsAddAllButton"));
+                Assert.Equal("Campos de origem para mesclar (teste)", AccessibleName(columns, "XEventMergeColumnSourcesInput"));
+            }
+            finally
+            {
+                columns.Close();
+            }
+
+            var grouping = new XEventGroupingDialog(language, fields, XEventGrouping.None);
+            grouping.Show();
+            try
+            {
+                Assert.Equal("Adicionar coluna de agrupamento (teste)", AccessibleName(grouping, "XEventGroupingAddButton"));
+                Assert.Equal("Remover coluna de agrupamento (teste)", AccessibleName(grouping, "XEventGroupingRemoveButton"));
+                Assert.Equal("Função de agregação (teste)", AccessibleName(grouping, "XEventAggregationFunctionBox"));
+                Assert.Equal("Campo de agregação (teste)", AccessibleName(grouping, "XEventAggregationFieldBox"));
+                Assert.Equal(["SUM", "AVG", "MIN", "MAX"], grouping.FunctionBox.ItemsSource!.Cast<string>());
+            }
+            finally
+            {
+                grouping.Close();
+            }
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = savedCulture;
+        }
+
+        static string? AccessibleName(Window dialog, string name) => Avalonia.Automation.AutomationProperties.GetName(
+            Assert.Single(dialog.GetVisualDescendants().OfType<Control>(), c => c.Name == name));
     }
 
     private static async Task WaitUntilAsync(MainWindow window, Func<bool> condition)

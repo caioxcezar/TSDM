@@ -13,23 +13,20 @@ namespace Tsdm.App;
 /// <c>Field | Operator | Value</c> clauses joined by And/Or (P2-014 §5 †).</summary>
 internal sealed class XEventFiltersDialog : Window
 {
-    private static readonly (XEventFilterOperator Op, string Label)[] Operators =
+    // Comparison symbols stay literal; word operators and combinators come from ResX (ADR-0002).
+    private static readonly (XEventFilterOperator Op, string? LabelKey, string Symbol)[] Operators =
     [
-        (XEventFilterOperator.Equals, "="),
-        (XEventFilterOperator.NotEquals, "<>"),
-        (XEventFilterOperator.LessThan, "<"),
-        (XEventFilterOperator.GreaterThan, ">"),
-        (XEventFilterOperator.Contains, "Contains"),
-        (XEventFilterOperator.DoesNotContain, "Does not contain"),
-        (XEventFilterOperator.IsNull, "Is Null"),
-        (XEventFilterOperator.IsNotNull, "Is Not Null")
+        (XEventFilterOperator.Equals, null, "="),
+        (XEventFilterOperator.NotEquals, null, "<>"),
+        (XEventFilterOperator.LessThan, null, "<"),
+        (XEventFilterOperator.GreaterThan, null, ">"),
+        (XEventFilterOperator.Contains, "FilterOperatorContains", ""),
+        (XEventFilterOperator.DoesNotContain, "FilterOperatorDoesNotContain", ""),
+        (XEventFilterOperator.IsNull, "XEventFiltersOperatorIsNull", ""),
+        (XEventFilterOperator.IsNotNull, "XEventFiltersOperatorIsNotNull", "")
     ];
 
-    private static readonly (XEventFilterCombinator Combinator, string Label)[] Combinators =
-    [
-        (XEventFilterCombinator.And, "And"),
-        (XEventFilterCombinator.Or, "Or")
-    ];
+    private static readonly string[] CombinatorKeys = ["XEventFiltersCombinatorAnd", "XEventFiltersCombinatorOr"];
 
     private readonly Localizer _language;
     private readonly IReadOnlyList<string> _availableFields;
@@ -271,7 +268,7 @@ internal sealed class XEventFiltersDialog : Window
     {
         var combinatorBox = new ComboBox
         {
-            ItemsSource = Combinators.Select(c => c.Label).ToArray(),
+            ItemsSource = CombinatorKeys.Select(key => _language[key]).ToArray(),
             SelectedIndex = clause.Combinator == XEventFilterCombinator.Or ? 1 : 0,
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
@@ -291,7 +288,7 @@ internal sealed class XEventFiltersDialog : Window
         var opIndex = Array.FindIndex(Operators, item => item.Op == clause.Operator);
         var operatorBox = new ComboBox
         {
-            ItemsSource = Operators.Select(o => o.Label).ToArray(),
+            ItemsSource = Operators.Select(o => o.LabelKey is null ? o.Symbol : _language[o.LabelKey]).ToArray(),
             SelectedIndex = opIndex >= 0 ? opIndex : 0,
             HorizontalAlignment = HorizontalAlignment.Stretch
         };

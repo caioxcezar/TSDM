@@ -18362,4 +18362,52 @@ Last executed: {3}</value>
     <value>Remove</value>
     <comment>Button that removes the selected aggregation column (P2-014 §5).</comment>
   </data>
+  <data name="XEventFiltersOperatorIsNull" xml:space="preserve">
+    <value>Is Null</value>
+    <comment>Filter operator that matches events where the field has no value (P2-014 §5).</comment>
+  </data>
+  <data name="XEventFiltersOperatorIsNotNull" xml:space="preserve">
+    <value>Is Not Null</value>
+    <comment>Filter operator that matches events where the field has a value (P2-014 §5).</comment>
+  </data>
+  <data name="XEventFiltersCombinatorAnd" xml:space="preserve">
+    <value>And</value>
+    <comment>Logical combinator that joins a filter clause to the previous one with AND (P2-014 §5).</comment>
+  </data>
+  <data name="XEventFiltersCombinatorOr" xml:space="preserve">
+    <value>Or</value>
+    <comment>Logical combinator that joins a filter clause to the previous one with OR (P2-014 §5).</comment>
+  </data>
+  <data name="XEventChooseColumnsAddName" xml:space="preserve">
+    <value>Add selected columns</value>
+    <comment>Accessible name for the &gt; button that moves selected available columns to the selected list (P2-014 §5).</comment>
+  </data>
+  <data name="XEventChooseColumnsRemoveName" xml:space="preserve">
+    <value>Remove selected columns</value>
+    <comment>Accessible name for the &lt; button that removes selected columns from the grid (P2-014 §5).</comment>
+  </data>
+  <data name="XEventChooseColumnsAddAllName" xml:space="preserve">
+    <value>Add all columns</value>
+    <comment>Accessible name for the &gt;&gt; button that adds every available column (P2-014 §5).</comment>
+  </data>
+  <data name="XEventChooseColumnsMergeSourcesName" xml:space="preserve">
+    <value>Source fields to merge</value>
+    <comment>Accessible name for the comma-separated list of fields combined into a merged column (P2-014 §5).</comment>
+  </data>
+  <data name="XEventGroupingAddName" xml:space="preserve">
+    <value>Add group-by column</value>
+    <comment>Accessible name for the &gt; button that adds the selected column to the group-by list (P2-014 §5).</comment>
+  </data>
+  <data name="XEventGroupingRemoveName" xml:space="preserve">
+    <value>Remove group-by column</value>
+    <comment>Accessible name for the &lt; button that removes the selected group-by column (P2-014 §5).</comment>
+  </data>
+  <data name="XEventGroupingFunctionName" xml:space="preserve">
+    <value>Aggregate function</value>
+    <comment>Accessible name for the aggregate function selector (SUM, AVG, MIN, MAX) (P2-014 §5).</comment>
+  </data>
+  <data name="XEventGroupingFieldName" xml:space="preserve">
+    <value>Aggregate field</value>
+    <comment>Accessible name for the field the aggregate function is applied to (P2-014 §5).</comment>
+  </data>
 </root>
