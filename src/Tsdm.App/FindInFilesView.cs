@@ -917,7 +917,8 @@ internal sealed class FindInFilesView : DockPanel
 
     private StackPanel LabeledField(string labelKey, Control control)
     {
-        var label = new TextBlock { FontSize = 12 };
+        var label = new TextBlock();
+        label.Bind(TextBlock.FontSizeProperty, new DynamicResourceExtension("UiFontSize"));
         label.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, labelKey));
         var stack = new StackPanel { Spacing = 3 };
         stack.Children.Add(label);

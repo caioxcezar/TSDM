@@ -193,11 +193,11 @@ internal sealed class FindResultsView : DockPanel
         {
             Text = line.Text,
             FontFamily = MonoFont,
-            FontSize = 12,
             FontWeight = line.IsSummary ? FontWeight.SemiBold : FontWeight.Normal,
             TextWrapping = TextWrapping.NoWrap,
             TextTrimming = TextTrimming.CharacterEllipsis
         };
+        text.Bind(TextBlock.FontSizeProperty, new DynamicResourceExtension("UiFontSize"));
         ToolTip.SetTip(text, line.Text);
         AutomationProperties.SetName(text, line.Text);
         return text;
