@@ -18438,4 +18438,304 @@ Last executed: {3}</value>
     <value>Running</value>
     <comment>Accessible description part of a live operator that has opened and not yet closed.</comment>
   </data>
+  <data name="ObjectExplorerQueryStore" xml:space="preserve">
+    <value>Query Store</value>
+    <comment>Object Explorer folder under a database whose Query Store is on.</comment>
+  </data>
+  <data name="ObjectExplorerOpen" xml:space="preserve">
+    <value>Open</value>
+    <comment>Object Explorer menu item that opens the selected report.</comment>
+  </data>
+  <data name="QueryStoreRegressedQueries" xml:space="preserve">
+    <value>Regressed Queries</value>
+    <comment>Query Store report node name.</comment>
+  </data>
+  <data name="QueryStoreOverallResourceConsumption" xml:space="preserve">
+    <value>Overall Resource Consumption</value>
+    <comment>Query Store report node name.</comment>
+  </data>
+  <data name="QueryStoreTopResourceConsumingQueries" xml:space="preserve">
+    <value>Top Resource Consuming Queries</value>
+    <comment>Query Store report node name and report title.</comment>
+  </data>
+  <data name="QueryStoreQueriesWithForcedPlans" xml:space="preserve">
+    <value>Queries With Forced Plans</value>
+    <comment>Query Store report node name.</comment>
+  </data>
+  <data name="QueryStoreQueriesWithHighVariation" xml:space="preserve">
+    <value>Queries With High Variation</value>
+    <comment>Query Store report node name.</comment>
+  </data>
+  <data name="QueryStoreQueryWaitStatistics" xml:space="preserve">
+    <value>Query Wait Statistics</value>
+    <comment>Query Store report node name.</comment>
+  </data>
+  <data name="QueryStoreTrackedQueries" xml:space="preserve">
+    <value>Tracked Queries</value>
+    <comment>Query Store report node name.</comment>
+  </data>
+  <data name="QueryStoreReportTabTitle" xml:space="preserve">
+    <value>{0} [{1}]</value>
+    <comment>Query Store report tab title. {0} is the report name, {1} the database.</comment>
+  </data>
+  <data name="QueryStoreMetricLabel" xml:space="preserve">
+    <value>Metric:</value>
+    <comment>Label of the Query Store report metric drop-down.</comment>
+  </data>
+  <data name="QueryStoreMetricName" xml:space="preserve">
+    <value>Metric</value>
+    <comment>Accessible name of the Query Store report metric drop-down.</comment>
+  </data>
+  <data name="QueryStoreStatisticLabel" xml:space="preserve">
+    <value>Statistic:</value>
+    <comment>Label of the Query Store report statistic drop-down.</comment>
+  </data>
+  <data name="QueryStoreStatisticName" xml:space="preserve">
+    <value>Statistic</value>
+    <comment>Accessible name of the Query Store report statistic drop-down.</comment>
+  </data>
+  <data name="QueryStoreMetricDuration" xml:space="preserve">
+    <value>Duration (ms)</value>
+    <comment>Query Store metric.</comment>
+  </data>
+  <data name="QueryStoreMetricCpuTime" xml:space="preserve">
+    <value>CPU Time (ms)</value>
+    <comment>Query Store metric.</comment>
+  </data>
+  <data name="QueryStoreMetricLogicalReads" xml:space="preserve">
+    <value>Logical Reads (KB)</value>
+    <comment>Query Store metric.</comment>
+  </data>
+  <data name="QueryStoreMetricLogicalWrites" xml:space="preserve">
+    <value>Logical Writes (KB)</value>
+    <comment>Query Store metric.</comment>
+  </data>
+  <data name="QueryStoreMetricPhysicalReads" xml:space="preserve">
+    <value>Physical Reads (KB)</value>
+    <comment>Query Store metric.</comment>
+  </data>
+  <data name="QueryStoreMetricClrTime" xml:space="preserve">
+    <value>CLR Time (ms)</value>
+    <comment>Query Store metric.</comment>
+  </data>
+  <data name="QueryStoreMetricDop" xml:space="preserve">
+    <value>DOP</value>
+    <comment>Query Store metric: degree of parallelism.</comment>
+  </data>
+  <data name="QueryStoreMetricMemory" xml:space="preserve">
+    <value>Memory Consumption (KB)</value>
+    <comment>Query Store metric.</comment>
+  </data>
+  <data name="QueryStoreMetricRowCount" xml:space="preserve">
+    <value>Row Count</value>
+    <comment>Query Store metric.</comment>
+  </data>
+  <data name="QueryStoreMetricLogMemory" xml:space="preserve">
+    <value>Log Memory Used (KB)</value>
+    <comment>Query Store metric.</comment>
+  </data>
+  <data name="QueryStoreMetricTempDbMemory" xml:space="preserve">
+    <value>Temp DB Memory Used (KB)</value>
+    <comment>Query Store metric.</comment>
+  </data>
+  <data name="QueryStoreMetricWaitTime" xml:space="preserve">
+    <value>Wait Time (ms)</value>
+    <comment>Query Store metric.</comment>
+  </data>
+  <data name="QueryStoreStatisticTotal" xml:space="preserve">
+    <value>Total</value>
+    <comment>Query Store statistic.</comment>
+  </data>
+  <data name="QueryStoreStatisticAvg" xml:space="preserve">
+    <value>Avg</value>
+    <comment>Query Store statistic: average.</comment>
+  </data>
+  <data name="QueryStoreStatisticMax" xml:space="preserve">
+    <value>Max</value>
+    <comment>Query Store statistic: maximum.</comment>
+  </data>
+  <data name="QueryStoreStatisticMin" xml:space="preserve">
+    <value>Min</value>
+    <comment>Query Store statistic: minimum.</comment>
+  </data>
+  <data name="QueryStoreStatisticStdDev" xml:space="preserve">
+    <value>Std Dev</value>
+    <comment>Query Store statistic: standard deviation.</comment>
+  </data>
+  <data name="QueryStoreIntervalLast5Minutes" xml:space="preserve">
+    <value>Last 5 minutes</value>
+    <comment>Query Store Configure time interval.</comment>
+  </data>
+  <data name="QueryStoreIntervalLast15Minutes" xml:space="preserve">
+    <value>Last 15 minutes</value>
+    <comment>Query Store Configure time interval.</comment>
+  </data>
+  <data name="QueryStoreIntervalLast30Minutes" xml:space="preserve">
+    <value>Last 30 minutes</value>
+    <comment>Query Store Configure time interval.</comment>
+  </data>
+  <data name="QueryStoreIntervalLastHour" xml:space="preserve">
+    <value>Last hour</value>
+    <comment>Query Store Configure time interval.</comment>
+  </data>
+  <data name="QueryStoreIntervalLast12Hours" xml:space="preserve">
+    <value>Last 12 hours</value>
+    <comment>Query Store Configure time interval.</comment>
+  </data>
+  <data name="QueryStoreIntervalLastDay" xml:space="preserve">
+    <value>Last day</value>
+    <comment>Query Store Configure time interval.</comment>
+  </data>
+  <data name="QueryStoreIntervalLast2Days" xml:space="preserve">
+    <value>Last 2 days</value>
+    <comment>Query Store Configure time interval.</comment>
+  </data>
+  <data name="QueryStoreIntervalLastWeek" xml:space="preserve">
+    <value>Last week</value>
+    <comment>Query Store Configure time interval.</comment>
+  </data>
+  <data name="QueryStoreIntervalLastMonth" xml:space="preserve">
+    <value>Last month</value>
+    <comment>Query Store Configure time interval.</comment>
+  </data>
+  <data name="QueryStoreRefresh" xml:space="preserve">
+    <value>Refresh</value>
+    <comment>Query Store report toolbar button.</comment>
+  </data>
+  <data name="QueryStoreShowGrid" xml:space="preserve">
+    <value>Grid</value>
+    <comment>Query Store report toolbar toggle that shows the top consumers as a grid.</comment>
+  </data>
+  <data name="QueryStoreShowChart" xml:space="preserve">
+    <value>Chart</value>
+    <comment>Query Store report toolbar toggle that shows the top consumers as a bar chart.</comment>
+  </data>
+  <data name="QueryStoreViewQueryText" xml:space="preserve">
+    <value>View Query Text</value>
+    <comment>Query Store report toolbar button that opens the selected query's text in a new editor.</comment>
+  </data>
+  <data name="QueryStoreConfigure" xml:space="preserve">
+    <value>Configure</value>
+    <comment>Query Store report toolbar button that opens the report settings.</comment>
+  </data>
+  <data name="QueryStoreConfigureInterval" xml:space="preserve">
+    <value>Time interval:</value>
+    <comment>Query Store Configure field.</comment>
+  </data>
+  <data name="QueryStoreConfigureTop" xml:space="preserve">
+    <value>Number of queries:</value>
+    <comment>Query Store Configure field: how many top queries are returned.</comment>
+  </data>
+  <data name="QueryStoreConfigureMinPlans" xml:space="preserve">
+    <value>Minimum plan count:</value>
+    <comment>Query Store Configure field: queries with fewer plans are left out.</comment>
+  </data>
+  <data name="QueryStoreConfigureApply" xml:space="preserve">
+    <value>Apply</value>
+    <comment>Query Store Configure button that applies the settings and reloads.</comment>
+  </data>
+  <data name="QueryStoreToolbarName" xml:space="preserve">
+    <value>Query Store report toolbar</value>
+    <comment>Accessible name of the Query Store report toolbar.</comment>
+  </data>
+  <data name="QueryStoreLoading" xml:space="preserve">
+    <value>Loading Query Store data...</value>
+    <comment>Progress text while a Query Store report loads.</comment>
+  </data>
+  <data name="QueryStoreCancel" xml:space="preserve">
+    <value>Cancel</value>
+    <comment>Button that cancels a running Query Store report load.</comment>
+  </data>
+  <data name="QueryStoreCanceled" xml:space="preserve">
+    <value>The report was canceled.</value>
+    <comment>Shown after a Query Store report load is canceled.</comment>
+  </data>
+  <data name="QueryStoreFailed" xml:space="preserve">
+    <value>The report could not be loaded: {0}</value>
+    <comment>Shown when a Query Store report read fails. {0} is the server error.</comment>
+  </data>
+  <data name="QueryStoreNoData" xml:space="preserve">
+    <value>No queries were recorded in the selected time interval.</value>
+    <comment>Shown when the Query Store report has no rows.</comment>
+  </data>
+  <data name="QueryStorePlanUnavailable" xml:space="preserve">
+    <value>The plan is no longer available in Query Store.</value>
+    <comment>Shown when the selected plan cannot be read.</comment>
+  </data>
+  <data name="QueryStoreQueryTextUnavailable" xml:space="preserve">
+    <value>The query text is no longer available in Query Store.</value>
+    <comment>Shown when View Query Text finds no text.</comment>
+  </data>
+  <data name="QueryStoreTopHeader" xml:space="preserve">
+    <value>Top {0} resource consumers: {1}, {2}</value>
+    <comment>Heading of the Query Store top consumers pane. {0} is the number of queries, {1} the metric, {2} the statistic.</comment>
+  </data>
+  <data name="QueryStoreChartName" xml:space="preserve">
+    <value>Top resource consumers chart</value>
+    <comment>Accessible name of the Query Store bar chart.</comment>
+  </data>
+  <data name="QueryStoreGridName" xml:space="preserve">
+    <value>Top resource consumers grid</value>
+    <comment>Accessible name of the Query Store top consumers grid.</comment>
+  </data>
+  <data name="QueryStoreBarName" xml:space="preserve">
+    <value>Query {0}: {1}</value>
+    <comment>Accessible name of one top consumer. {0} is the query id, {1} the metric value.</comment>
+  </data>
+  <data name="QueryStoreGridQueryId" xml:space="preserve">
+    <value>Query Id</value>
+    <comment>Query Store grid column.</comment>
+  </data>
+  <data name="QueryStoreGridObject" xml:space="preserve">
+    <value>Object</value>
+    <comment>Query Store grid column: the module that contains the query.</comment>
+  </data>
+  <data name="QueryStoreGridValue" xml:space="preserve">
+    <value>Value</value>
+    <comment>Query Store grid column: the selected metric and statistic.</comment>
+  </data>
+  <data name="QueryStoreGridExecutions" xml:space="preserve">
+    <value>Executions</value>
+    <comment>Query Store grid column.</comment>
+  </data>
+  <data name="QueryStoreGridPlans" xml:space="preserve">
+    <value>Plans</value>
+    <comment>Query Store grid column: number of plans.</comment>
+  </data>
+  <data name="QueryStorePlanSummaryHeader" xml:space="preserve">
+    <value>Plan summary for query {0}</value>
+    <comment>Heading of the Query Store plan summary pane. {0} is the query id.</comment>
+  </data>
+  <data name="QueryStorePlanSummaryEmpty" xml:space="preserve">
+    <value>Plan summary</value>
+    <comment>Heading of the Query Store plan summary pane with no query selected.</comment>
+  </data>
+  <data name="QueryStorePlanChartName" xml:space="preserve">
+    <value>Plan summary chart</value>
+    <comment>Accessible name of the Query Store plan summary chart.</comment>
+  </data>
+  <data name="QueryStorePlanListName" xml:space="preserve">
+    <value>Plans</value>
+    <comment>Accessible name of the Query Store plan list.</comment>
+  </data>
+  <data name="QueryStorePlanItem" xml:space="preserve">
+    <value>Plan {0}</value>
+    <comment>Query Store plan list entry. {0} is the plan id.</comment>
+  </data>
+  <data name="QueryStorePlanItemForced" xml:space="preserve">
+    <value>Plan {0} (forced ✔)</value>
+    <comment>Query Store plan list entry for a forced plan. {0} is the plan id.</comment>
+  </data>
+  <data name="QueryStorePlanHeader" xml:space="preserve">
+    <value>Plan {0}</value>
+    <comment>Heading of the Query Store plan pane. {0} is the plan id.</comment>
+  </data>
+  <data name="QueryStorePlanHeaderForced" xml:space="preserve">
+    <value>Plan {0} (forced ✔)</value>
+    <comment>Heading of the Query Store plan pane for a forced plan. {0} is the plan id.</comment>
+  </data>
+  <data name="QueryStorePlanNone" xml:space="preserve">
+    <value>No plan selected</value>
+    <comment>Heading of the Query Store plan pane with no plan selected.</comment>
+  </data>
 </root>

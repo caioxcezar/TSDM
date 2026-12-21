@@ -104,6 +104,7 @@ the concepts below are TSDM's own.
 | `alert.disabled` | disabled Agent alert (P2-013) † | bell + red disabled badge |
 | `proxy` | Agent proxy (P2-013) † | person + arrow + credential card |
 | `proxy.disabled` | disabled Agent proxy (P2-013) † | same + red disabled badge |
+| `report` | Query Store report (P2-015) † | page with a bar chart |
 | `loading` | `(expanding...)` placeholder | animated spinner |
 
 The source confirms one state convention: a running Extended Events session has a green icon,

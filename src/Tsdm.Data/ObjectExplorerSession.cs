@@ -71,6 +71,11 @@ public interface IServerSession : IObjectExplorerConnection
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Agent proxy session is not supported by this session.");
 
+    /// <summary>Returns the reader of <paramref name="databaseName"/>'s Query Store reports; each read opens its own
+    /// connection in that database (P2-015 §7.2).</summary>
+    IQueryStoreReportSource OpenQueryStoreReportSource(string databaseName) =>
+        throw new NotSupportedException("Query Store reports are not supported by this session.");
+
     /// <summary>Opens a dedicated connection for SQL Server Agent Properties and Configure Agent Error Logs (P2-013 §4, §9).</summary>
     Task<TaskDialogSession<IAgentPropertiesSession>> OpenAgentPropertiesSessionAsync(
         CancellationToken cancellationToken = default) =>
@@ -1082,6 +1087,11 @@ public sealed partial class ObjectExplorerSession : IServerSession
                 cancellationToken,
                 filter: node.Filter,
                 filterColumns: ObjectExplorerFilterColumns.SchemaObject("sn")),
+            ObjectExplorerFolderKind.QueryStore => EmitDatabaseStaticFoldersAsync(
+                node,
+                QueryStore.CreateReportNodes,
+                onChild,
+                cancellationToken),
             ObjectExplorerFolderKind.Storage => EmitDatabaseStaticFoldersAsync(
                 node,
                 ObjectExplorerDatabaseSecuritySynonymsStorage.CreateStorageChildFolders,
@@ -1856,11 +1866,36 @@ public sealed partial class ObjectExplorerSession : IServerSession
         if (!hasAccess)
             throw new InvalidOperationException(Localizer.CoreText("ObjectExplorerDatabaseNotAccessible", databaseName));
 
-        foreach (var folder in ObjectExplorerDatabases.CreateDatabaseChildFolders(databaseName))
+        var hasQueryStore = await HasQueryStoreAsync(databaseName, nodePath, cancellationToken).ConfigureAwait(false);
+        foreach (var folder in ObjectExplorerDatabases.CreateDatabaseChildFolders(databaseName, hasQueryStore))
         {
             cancellationToken.ThrowIfCancellationRequested();
             onChild(folder);
         }
+    }
+
+    // OE-002 §7.4, P2-015 §7.1: the Query Store folder shows only while the store is not OFF. A login that cannot
+    // read sys.database_query_store_options (VIEW DATABASE STATE) sees no folder rather than a failed expand.
+    private async Task<bool> HasQueryStoreAsync(string databaseName, string? nodePath, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var state = await ReadDatabaseScopedEntriesAsync(databaseName, QueryStore.StateSql,
+                reader => Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture), cancellationToken,
+                nodePath: nodePath).ConfigureAwait(false);
+            return state.FirstOrDefault() == 1;
+        }
+        catch (SqlException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
+    public IQueryStoreReportSource OpenQueryStoreReportSource(string databaseName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return new SqlQueryStoreReportSource(token => OpenScriptingConnectionAsync(databaseName, token), databaseName);
     }
 
     private static DatabaseCatalogEntry ReadDatabaseEntry(SqlDataReader reader) => new(

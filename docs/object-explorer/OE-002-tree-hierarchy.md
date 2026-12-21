@@ -93,8 +93,7 @@ Columns, Keys, Constraints, Triggers, Indexes, Statistics. Node text formats and
 
 Not shown at all (see out-of-scope.md): Database Diagrams, External Resources, Service Broker,
 Replication, PolyBase, Always On High Availability, Integration Services Catalogs, Policy
-Management, Data Collection, Resource Governor, Maintenance Plans, Query Store (until P2-015
-adds a `Query Store` folder under each database), Full Text Catalogs, Assemblies, Rules,
+Management, Data Collection, Resource Governor, Maintenance Plans, Full Text Catalogs, Assemblies, Rules,
 Defaults, Plan Guides, Audits, Cryptographic Providers, Endpoints.
 
 "SQL Server Agent" keeps its engine name because it is the name of the engine's job service, in
