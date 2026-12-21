@@ -12,7 +12,8 @@ namespace Tsdm.App;
 
 /// <summary>Builds the Restore Database task dialog (P2-012) on top of <see cref="TaskDialogWindow{TSession}"/>.
 /// P-30 covers the device source, the plan grid, Verify Backup Media and execution; P-31 the Files
-/// page (relocation, Restore As) and the Options page (REPLACE, recovery state, connections).</summary>
+/// page (relocation, Restore As) and the Options page (REPLACE, recovery state, connections);
+/// P-32 history-based plans from <c>msdb</c> and point-in-time Timeline selection.</summary>
 internal static class RestoreDatabaseDialog
 {
     internal static readonly Uri GeneralHelpUri =
@@ -211,7 +212,8 @@ internal static class RestoreDatabaseDialog
     }];
 }
 
-/// <summary>General page: Source (Device), Destination and the Restore plan grid (P2-012 §4, §5).</summary>
+/// <summary>General page: Source (Database history or Device), Destination (with Timeline...)
+/// and the Restore plan grid (P2-012 §4, §5).</summary>
 internal sealed class RestoreDatabaseGeneralPage : Grid
 {
     /// <summary>Documented backup set columns (P2-012 §5) with their widths.</summary>
@@ -230,11 +232,15 @@ internal sealed class RestoreDatabaseGeneralPage : Grid
     private readonly string _server;
     private readonly Func<Func<IRestoreDatabaseSession, CancellationToken, Task>, Task> _run;
     private readonly Func<Window> _owner;
+    private readonly RadioButton _databaseSource = new() { Name = "RestoreSourceFromDatabase", GroupName = "RestoreSource" };
+    private readonly ComboBox _historyDatabase = new() { Name = "RestoreHistoryDatabase", HorizontalAlignment = HorizontalAlignment.Stretch };
+    private readonly RadioButton _deviceSource = new() { Name = "RestoreSourceFromDevice", GroupName = "RestoreSource" };
     private readonly TextBox _device = new() { Name = "RestoreDevicePath", IsReadOnly = true };
     private readonly Button _browse = new() { Name = "RestoreDeviceBrowse", Content = "...", MinWidth = 32 };
     private readonly ComboBox _sourceDatabase = new() { Name = "RestoreSourceDatabase", HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly ComboBox _destination = new() { Name = "RestoreDestinationDatabase", IsEditable = true, HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly TextBlock _restoreTo = new() { Name = "RestoreToValue", VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+    private readonly Button _timeline;
     private readonly TextBlock _banner = new() { Name = "RestorePlanBanner", TextWrapping = TextWrapping.Wrap, IsVisible = false };
     private readonly Grid _sets = new() { Name = "RestoreBackupSets" };
     private readonly Button _verify;
@@ -258,15 +264,34 @@ internal sealed class RestoreDatabaseGeneralPage : Grid
         AutomationProperties.SetLiveSetting(_banner, AutomationLiveSetting.Assertive);
         AddRow(_banner, 0);
 
-        // Source: the history-based Database option arrives with P-32; Device is the active source.
-        var databaseSource = new RadioButton { Name = "RestoreSourceFromDatabase", GroupName = "RestoreSource", IsEnabled = false };
-        databaseSource.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "RestoreSourceDatabaseOption"));
-        var deviceSource = new RadioButton { Name = "RestoreSourceFromDevice", GroupName = "RestoreSource", IsChecked = true };
-        deviceSource.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "RestoreSourceDeviceOption"));
+        _databaseSource.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "RestoreSourceDatabaseOption"));
+        _deviceSource.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "RestoreSourceDeviceOption"));
+        AutomationProperties.SetName(_historyDatabase, language["RestoreHistoryDatabaseName"]);
         AutomationProperties.SetName(_device, language["RestoreSourceDeviceOption"]);
         AutomationProperties.SetName(_browse, language["RestoreBrowseDevices"]);
         ToolTip.SetTip(_browse, language["RestoreBrowseDevices"]);
         AutomationProperties.SetName(_sourceDatabase, language["RestoreSourceDatabaseName"]);
+
+        _databaseSource.IsCheckedChanged += async (_, _) =>
+        {
+            if (_updating || _databaseSource.IsChecked != true)
+                return;
+            _model.SourceMode = RestoreSourceMode.Database;
+            await LoadFilesAsync(ignoreFileListErrors: true);
+        };
+        _deviceSource.IsCheckedChanged += async (_, _) =>
+        {
+            if (_updating || _deviceSource.IsChecked != true)
+                return;
+            _model.SourceMode = RestoreSourceMode.Device;
+            await LoadFilesAsync();
+        };
+        _historyDatabase.SelectionChanged += async (_, _) =>
+        {
+            if (_updating || _historyDatabase.SelectedItem is not string name)
+                return;
+            await LoadHistoryDatabaseAsync(name);
+        };
         _browse.Click += async (_, _) => await BrowseDevicesAsync();
         _sourceDatabase.SelectionChanged += async (_, _) =>
         {
@@ -275,10 +300,12 @@ internal sealed class RestoreDatabaseGeneralPage : Grid
             _model.SourceDatabase = name;
             await LoadFilesAsync();
         };
+
         var source = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 8, RowSpacing = 6 };
         source.RowDefinitions = new RowDefinitions("Auto,Auto,Auto");
-        Place(source, databaseSource, 0, 0);
-        Place(source, deviceSource, 1, 0);
+        Place(source, _databaseSource, 0, 0);
+        Place(source, _historyDatabase, 0, 1);
+        Place(source, _deviceSource, 1, 0);
         Place(source, _device, 1, 1);
         Place(source, _browse, 1, 2);
         var sourceDatabaseLabel = RestoreDatabaseDialog.Label(language, "RestoreDatabaseLabel");
@@ -293,15 +320,15 @@ internal sealed class RestoreDatabaseGeneralPage : Grid
             if (!_updating && args.Property == ComboBox.TextProperty)
                 _model.DestinationDatabase = _destination.Text ?? string.Empty;
         };
-        var timeline = RestoreDatabaseDialog.MakeButton(language, "RestoreTimeline", "RestoreTimeline");
-        timeline.IsEnabled = false; // P-32
+        _timeline = RestoreDatabaseDialog.MakeButton(language, "RestoreTimeline", "RestoreTimeline");
+        _timeline.Click += async (_, _) => await OpenTimelineAsync();
         var destination = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 8, RowSpacing = 6 };
         destination.RowDefinitions = new RowDefinitions("Auto,Auto");
         Place(destination, RestoreDatabaseDialog.Label(language, "RestoreDatabaseLabel"), 0, 0);
         Place(destination, _destination, 0, 1);
         Place(destination, RestoreDatabaseDialog.Label(language, "RestoreToLabel"), 1, 0);
         Place(destination, _restoreTo, 1, 1);
-        Place(destination, timeline, 1, 2);
+        Place(destination, _timeline, 1, 2);
         AddRow(Section("RestoreDestinationSection", destination), 2);
 
         AddRow(RestoreDatabaseDialog.Caption(language, "RestorePlanSection"), 3);
@@ -331,13 +358,25 @@ internal sealed class RestoreDatabaseGeneralPage : Grid
     public async Task LoadAsync(IRestoreDatabaseSession session, CancellationToken cancellationToken)
     {
         var databases = await session.ListDatabasesAsync(cancellationToken);
+        var historyDatabases = await session.ListBackupHistoryDatabasesAsync(cancellationToken);
         var (dataFolder, logFolder) = await session.LoadDefaultFileFoldersAsync(cancellationToken);
         _model.SetExistingDatabases(databases);
+        _model.SetHistoryDatabases(historyDatabases);
         _model.SetDefaultFolders(dataFolder, logFolder);
         _updating = true;
         _destination.ItemsSource = databases;
         _destination.Text = _model.DestinationDatabase;
         _updating = false;
+
+        if (!string.IsNullOrWhiteSpace(_model.InitialDatabase) &&
+            historyDatabases.FirstOrDefault(db => string.Equals(db, _model.InitialDatabase, StringComparison.OrdinalIgnoreCase)) is { } initialHistory)
+        {
+            var sets = await session.ReadBackupHistoryAsync(initialHistory, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            _filesFor = null;
+            _model.SetHistoryBackupSets(initialHistory, sets);
+            await LoadFilesAsync(session, cancellationToken, ignoreFileListErrors: true);
+        }
     }
 
     public string? Validate()
@@ -350,12 +389,21 @@ internal sealed class RestoreDatabaseGeneralPage : Grid
     public void FocusInvalid()
     {
         if (_model.PlanError is RestorePlanError.NoBackupSelected && _model.BackupSets.Count == 0)
-            _browse.Focus();
+            (_model.SourceMode == RestoreSourceMode.Database ? (Control)_historyDatabase : _browse).Focus();
         else if (_model.PlanError is not null && _checks.Count > 0)
             _checks[0].Focus();
         else
             _destination.Focus();
     }
+
+    private async Task LoadHistoryDatabaseAsync(string databaseName) => await _run(async (session, token) =>
+    {
+        var sets = await session.ReadBackupHistoryAsync(databaseName, token);
+        token.ThrowIfCancellationRequested();
+        _filesFor = null;
+        _model.SetHistoryBackupSets(databaseName, sets);
+        await LoadFilesAsync(session, token, ignoreFileListErrors: true);
+    });
 
     private async Task BrowseDevicesAsync() => await _run(async (session, token) =>
     {
@@ -371,12 +419,25 @@ internal sealed class RestoreDatabaseGeneralPage : Grid
         token.ThrowIfCancellationRequested();
         _filesFor = null;
         _model.SetDevices(loaded);
-        await LoadFilesAsync(session, token);
+        await LoadFilesAsync(session, token, ignoreFileListErrors: false);
     });
 
-    private Task LoadFilesAsync() => _run(LoadFilesAsync);
+    private async Task OpenTimelineAsync()
+    {
+        if (_model.TimelineRange is not { } range)
+            return;
+        var dialog = new RestoreTimelineDialog(_language, _model.SourceDatabase, _model.BackupSets, range, _model.TargetTime);
+        var selection = await dialog.ShowDialog<RestoreTimelineSelection?>(_owner());
+        if (selection is null)
+            return;
+        _model.TargetTime = selection.TargetTime;
+        await LoadFilesAsync(ignoreFileListErrors: _model.SourceMode == RestoreSourceMode.Database);
+    }
 
-    private async Task LoadFilesAsync(IRestoreDatabaseSession session, CancellationToken token)
+    private Task LoadFilesAsync(bool ignoreFileListErrors = false) =>
+        _run((session, token) => LoadFilesAsync(session, token, ignoreFileListErrors));
+
+    private async Task LoadFilesAsync(IRestoreDatabaseSession session, CancellationToken token, bool ignoreFileListErrors)
     {
         var full = _model.CheckedSets.FirstOrDefault(set => set.Type == RestoreBackupType.Full) ??
             _model.BackupSets.FirstOrDefault(set => set.Type == RestoreBackupType.Full);
@@ -384,7 +445,22 @@ internal sealed class RestoreDatabaseGeneralPage : Grid
         if (key == _filesFor)
             return;
         _filesFor = key;
-        _model.SetFiles(full is null ? [] : await session.ReadFileListAsync(full, token));
+        if (full is null)
+        {
+            _model.SetFiles([]);
+            return;
+        }
+
+        try
+        {
+            _model.SetFiles(await session.ReadFileListAsync(full, token));
+        }
+        catch (Exception error) when (ignoreFileListErrors && error is not OperationCanceledException)
+        {
+            // A history entry's backup file may have been moved or removed; keep the history grid usable
+            // so the user can inspect sets or run Verify Backup Media.
+            _model.SetFiles([]);
+        }
     }
 
     private async Task VerifyAsync() => await _run(async (session, token) =>
@@ -409,11 +485,24 @@ internal sealed class RestoreDatabaseGeneralPage : Grid
     private void Refresh()
     {
         _updating = true;
+        var isDatabaseMode = _model.SourceMode == RestoreSourceMode.Database;
+        _databaseSource.IsChecked = isDatabaseMode;
+        _deviceSource.IsChecked = !isDatabaseMode;
+        _historyDatabase.IsEnabled = isDatabaseMode;
+        _device.IsEnabled = !isDatabaseMode;
+        _browse.IsEnabled = !isDatabaseMode;
+        _sourceDatabase.IsEnabled = !isDatabaseMode;
+
+        var historyDatabases = _model.HistoryDatabases;
+        if (!(_historyDatabase.ItemsSource is IReadOnlyList<string> shownHistory && shownHistory.SequenceEqual(historyDatabases)))
+            _historyDatabase.ItemsSource = historyDatabases;
+        _historyDatabase.SelectedItem = _model.HistoryDatabase;
+
         _device.Text = string.Join("; ", _model.Devices);
         var databases = _model.SourceDatabases;
         if (!(_sourceDatabase.ItemsSource is IReadOnlyList<string> shown && shown.SequenceEqual(databases)))
             _sourceDatabase.ItemsSource = databases;
-        _sourceDatabase.SelectedItem = _model.SourceDatabase;
+        _sourceDatabase.SelectedItem = isDatabaseMode ? null : _model.SourceDatabase;
         if (!string.Equals(_destination.Text ?? string.Empty, _model.DestinationDatabase, StringComparison.Ordinal))
             _destination.Text = _model.DestinationDatabase;
         _updating = false;
@@ -424,9 +513,12 @@ internal sealed class RestoreDatabaseGeneralPage : Grid
         for (var index = 0; index < _checks.Count; index++)
             _checks[index].IsChecked = _model.IsChecked(_shownSets[index]);
 
-        _restoreTo.Text = _model.LastPlannedSet is { } last
-            ? _language.Format("RestoreToLastBackup", RestoreDatabaseDialog.FormatDate(last.FinishDate))
-            : _language["RestoreToLastBackupNone"];
+        _restoreTo.Text = _model.TargetTime is { } target
+            ? _language.Format("RestoreToSpecificTime", RestoreDatabaseDialog.FormatDate(target))
+            : _model.LastPlannedSet is { } last
+                ? _language.Format("RestoreToLastBackup", RestoreDatabaseDialog.FormatDate(last.FinishDate))
+                : _language["RestoreToLastBackupNone"];
+        _timeline.IsEnabled = _model.TimelineRange is not null;
         _verify.IsEnabled = _model.CheckedSets.Count > 0;
 
         var error = _model.BackupSets.Count == 0 ? null : _model.PlanError;

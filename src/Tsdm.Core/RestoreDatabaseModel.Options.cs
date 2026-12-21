@@ -18,7 +18,8 @@ public sealed record RestoreStatementOptions(
     bool KeepReplication = false,
     bool RestrictedUser = false,
     RestoreRecoveryState RecoveryState = RestoreRecoveryState.Recovery,
-    string? StandbyFile = null)
+    string? StandbyFile = null,
+    DateTime? StopAt = null)
 {
     public static RestoreStatementOptions Default { get; } = new([]);
 }
@@ -240,7 +241,7 @@ public sealed partial class RestoreDatabaseModel
             : null;
 
     public RestoreStatementOptions StatementOptions =>
-        new(Moves, _replace, KeepReplication, _restrictedUser, _recoveryState, _standbyFile.Trim());
+        new(Moves, _replace, KeepReplication, _restrictedUser, _recoveryState, _standbyFile.Trim(), _targetTime);
 
     /// <summary>Statements OK runs in order: closing connections (only for an existing
     /// destination), then one RESTORE per checked backup set, then, after closing connections, the

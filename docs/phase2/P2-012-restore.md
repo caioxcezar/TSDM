@@ -62,7 +62,7 @@ Options
 | Source ▸ Database | Databases that have backup history in `msdb` (documented). |
 | Source ▸ Device + `[...]` | Select backup devices dialog: media type `File`, list with Add (server file picker) / Remove / Contents. The Database list under it shows databases found in the selected files. |
 | Destination ▸ Database | Editable combo: existing databases or a new name (documented). |
-| Restore to / Timeline... | Default "last backup taken". Timeline dialog (could): slider over the backup interval to pick a point in time. |
+| Restore to / Timeline... | Default "last backup taken". Timeline dialog: radio buttons for "Last backup taken" and "Specific date and time" (`yyyy-MM-dd` / `HH:mm:ss`), visual backup interval bar and slider over the interval to pick a point in time, and a planned-sets summary †. Choosing a specific time emits `STOPAT` on `RESTORE LOG` statements. |
 | Backup sets grid | Documented columns: Restore, Name, Component, Type, Server, Database, Position, First LSN, Last LSN, Checkpoint LSN, Full LSN, Start Date, Finish Date, Size, User Name, Expiration. Check boxes pick the sets; an invalid combination shows a banner error. TSDM's banner texts (no full backup, several full backups, differential not based on the full backup, broken log chain, file/partial sets) are best guesses †. |
 | Verify Backup Media | Runs `RESTORE VERIFYONLY` on each checked set and reports one line per set in a message box: `<name> (position n) on <device>: valid.` or `…: not valid. <server message>` †. |
 | Files grid | Restore As is editable (+ server folder picker that keeps the file name); "Relocate all files" rewrites every Restore As into the two folders. An edited Restore As wins until the destination name, relocation or the folders change. Empty or duplicate Restore As paths block OK † ("Every file needs a Restore As path." / "Two files cannot be restored to the same path."). |
@@ -100,13 +100,15 @@ DLG-002.
 
 ## 9. SQL it runs
 ```sql
--- history
+-- history (disk media, first stripe; logins without msdb read access get an empty list †)
 SELECT bs.backup_set_id, bs.name, bs.type, bs.server_name, bs.database_name, bs.position,
        bs.first_lsn, bs.last_lsn, bs.checkpoint_lsn, bs.database_backup_lsn,
        bs.backup_start_date, bs.backup_finish_date, bs.backup_size, bs.user_name, bs.expiration_date,
        bmf.physical_device_name
 FROM msdb.dbo.backupset bs JOIN msdb.dbo.backupmediafamily bmf ON bmf.media_set_id = bs.media_set_id
-WHERE bs.database_name = @db ORDER BY bs.backup_finish_date;
+WHERE bs.database_name = @db AND bmf.device_type IN (2, 102) AND bmf.family_sequence_number = 1
+  AND NULLIF(bmf.physical_device_name, N'') IS NOT NULL
+ORDER BY bs.backup_finish_date, bs.position;
 -- device
 RESTORE HEADERONLY FROM DISK = N'…';   RESTORE FILELISTONLY FROM DISK = N'…' WITH FILE = n;
 -- restore

@@ -56,18 +56,99 @@ public enum RestorePlanError
     UnsupportedComponent
 }
 
-/// <summary>Builds and checks restore plans from device backup sets (P2-012 §7.1, §9).</summary>
+/// <summary>Where the Restore Database dialog reads backup sets from (P2-012 §4, §5).</summary>
+public enum RestoreSourceMode
+{
+    Database,
+    Device
+}
+
+/// <summary>One backup set mapped onto the normalized [0, 1] timeline track (P2-012 §5).</summary>
+public sealed record RestoreTimelineSegment(RestoreBackupSet Set, double StartFraction, double EndFraction);
+
+/// <summary>Interval across a database's backup sets used by the Backup Timeline dialog (P2-012 §5).</summary>
+public sealed class RestoreTimelineRange
+{
+    private RestoreTimelineRange(DateTime start, DateTime end, IReadOnlyList<RestoreTimelineSegment> segments)
+    {
+        Start = start;
+        End = end;
+        TotalSeconds = Math.Max(0d, (end - start).TotalSeconds);
+        Segments = segments;
+    }
+
+    public DateTime Start { get; }
+
+    public DateTime End { get; }
+
+    public double TotalSeconds { get; }
+
+    public IReadOnlyList<RestoreTimelineSegment> Segments { get; }
+
+    public DateTime TimeAtOffset(double seconds)
+    {
+        if (TotalSeconds <= 0d)
+            return End;
+        var clamped = Math.Clamp(seconds, 0d, TotalSeconds);
+        if (clamped >= TotalSeconds)
+            return End;
+        return Start.AddSeconds(Math.Round(clamped));
+    }
+
+    public double OffsetOf(DateTime time) =>
+        TotalSeconds <= 0d ? 0d : Math.Clamp((time - Start).TotalSeconds, 0d, TotalSeconds);
+
+    public static RestoreTimelineRange? FromSets(IEnumerable<RestoreBackupSet> sets)
+    {
+        var dated = sets.Where(set => set.FinishDate != default).ToList();
+        if (dated.Count == 0)
+            return null;
+
+        var start = dated.Min(set => set.StartDate != default && set.StartDate <= set.FinishDate ? set.StartDate : set.FinishDate);
+        var end = dated.Max(set => set.FinishDate);
+        var total = (end - start).TotalSeconds;
+        var segments = dated
+            .OrderBy(set => set.FinishDate)
+            .ThenBy(set => set.Position)
+            .Select(set =>
+            {
+                var setStart = set.StartDate != default && set.StartDate <= set.FinishDate ? set.StartDate : set.FinishDate;
+                var startFraction = total <= 0d ? 0d : Math.Clamp((setStart - start).TotalSeconds / total, 0d, 1d);
+                var endFraction = total <= 0d ? 1d : Math.Clamp((set.FinishDate - start).TotalSeconds / total, 0d, 1d);
+                return new RestoreTimelineSegment(set, startFraction, endFraction);
+            })
+            .ToList();
+        return new RestoreTimelineRange(start, end, segments);
+    }
+}
+
+/// <summary>Builds and checks restore plans from backup history or device backup sets (P2-012 §7.1, §9).</summary>
 public static class RestorePlan
 {
     /// <summary>Percent step reported by the server while restoring (P2-012 §7.3).</summary>
     public const int StatsPercent = 5;
 
+    /// <summary>Maps <c>msdb.dbo.backupset.type</c> single-character codes to <see cref="RestoreBackupType"/>.</summary>
+    public static RestoreBackupType ParseHistoryBackupType(string? code) => code?.Trim().ToUpperInvariant() switch
+    {
+        "D" => RestoreBackupType.Full,
+        "I" => RestoreBackupType.Differential,
+        "L" => RestoreBackupType.TransactionLog,
+        "F" => RestoreBackupType.File,
+        "G" => RestoreBackupType.FileDifferential,
+        "P" => RestoreBackupType.Partial,
+        "Q" => RestoreBackupType.PartialDifferential,
+        _ => RestoreBackupType.Full
+    };
+
     /// <summary>Newest full backup, the newest differential based on it, then the log chain
-    /// that follows (P2-012 §7.1). Returns the proposed sets in restore order.</summary>
-    public static IReadOnlyList<RestoreBackupSet> Propose(IEnumerable<RestoreBackupSet> sets)
+    /// up to <paramref name="targetTime"/> (or the last backup taken when null) (P2-012 §7.1).
+    /// Returns the proposed sets in restore order.</summary>
+    public static IReadOnlyList<RestoreBackupSet> Propose(IEnumerable<RestoreBackupSet> sets, DateTime? targetTime = null)
     {
         var all = sets.ToList();
-        var full = all.Where(set => set.Type == RestoreBackupType.Full)
+        var full = all.Where(set => set.Type == RestoreBackupType.Full &&
+                (targetTime is null || set.FinishDate <= targetTime.Value))
             .OrderByDescending(set => set.CheckpointLsn).ThenByDescending(set => set.FinishDate)
             .FirstOrDefault();
         if (full is null)
@@ -75,11 +156,15 @@ public static class RestorePlan
 
         var plan = new List<RestoreBackupSet> { full };
         var differential = all.Where(set => set.Type == RestoreBackupType.Differential &&
-                set.DatabaseBackupLsn == full.CheckpointLsn && set.LastLsn > full.LastLsn)
+                set.DatabaseBackupLsn == full.CheckpointLsn && set.LastLsn > full.LastLsn &&
+                (targetTime is null || set.FinishDate <= targetTime.Value))
             .OrderByDescending(set => set.LastLsn)
             .FirstOrDefault();
         if (differential is not null)
             plan.Add(differential);
+
+        if (targetTime is { } target && plan[^1].FinishDate >= target)
+            return plan;
 
         var current = plan[^1].LastLsn;
         var logs = all.Where(set => set.IsLog).OrderBy(set => set.FirstLsn).ToList();
@@ -87,6 +172,8 @@ public static class RestorePlan
         {
             plan.Add(next);
             current = next.LastLsn;
+            if (targetTime is { } stopAt && next.FinishDate >= stopAt)
+                break;
         }
 
         return plan;
@@ -172,6 +259,8 @@ public static class RestorePlan
                 builder.Append(", STANDBY = ").Append(QuoteString(options.StandbyFile ?? string.Empty));
             else
                 builder.Append(", RECOVERY");
+            if (set.IsLog && options.StopAt is { } stopAt)
+                builder.Append(", STOPAT = ").Append(QuoteString(stopAt.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture)));
             if (first && options.Replace)
                 builder.Append(", REPLACE");
             if (first && options.RestrictedUser)
@@ -322,6 +411,14 @@ public interface IRestoreDatabaseSession : IAsyncDisposable
     /// <summary>Existing databases offered by the editable Destination ▸ Database combo.</summary>
     Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>Databases that have disk backup history in <c>msdb</c> (Source ▸ Database, P2-012 §5).</summary>
+    Task<IReadOnlyList<string>> ListBackupHistoryDatabasesAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<string>>([]);
+
+    /// <summary>Backup sets recorded in <c>msdb</c> for <paramref name="databaseName"/> (P2-012 §9).</summary>
+    Task<IReadOnlyList<RestoreBackupSet>> ReadBackupHistoryAsync(string databaseName, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<RestoreBackupSet>>([]);
+
     Task<IReadOnlyList<RestoreBackupSet>> ReadBackupSetsAsync(string devicePath, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<RestoreBackupFile>> ReadFileListAsync(RestoreBackupSet set, CancellationToken cancellationToken = default);
@@ -332,14 +429,19 @@ public interface IRestoreDatabaseSession : IAsyncDisposable
     Task RestoreAsync(IReadOnlyList<string> batches, IProgress<int> progress, CancellationToken cancellationToken = default);
 }
 
-/// <summary>State of the Restore Database dialog's device source and plan (P2-012 §4, §5, §7.1).</summary>
+/// <summary>State of the Restore Database dialog's source, timeline and plan (P2-012 §4, §5, §7.1).</summary>
 public sealed partial class RestoreDatabaseModel
 {
     private readonly List<string> _devices = [];
-    private readonly List<RestoreBackupSet> _allSets = [];
+    private readonly List<RestoreBackupSet> _deviceSets = [];
+    private readonly List<string> _historyDatabases = [];
+    private readonly List<RestoreBackupSet> _historySets = [];
     private readonly HashSet<RestoreBackupSet> _checked = [];
-    private string? _sourceDatabase;
+    private RestoreSourceMode _sourceMode = RestoreSourceMode.Database;
+    private string? _historyDatabase;
+    private string? _deviceSourceDatabase;
     private string _destinationDatabase;
+    private DateTime? _targetTime;
 
     public RestoreDatabaseModel(string? initialDatabase = null)
     {
@@ -352,24 +454,48 @@ public sealed partial class RestoreDatabaseModel
 
     public event EventHandler? Changed;
 
+    public RestoreSourceMode SourceMode
+    {
+        get => _sourceMode;
+        set
+        {
+            if (_sourceMode == value)
+                return;
+            var previous = SourceDatabase;
+            _sourceMode = value;
+            _targetTime = null;
+            _restoreAsEdits.Clear();
+            UpdateDestinationFromSource(previous, SourceDatabase);
+            ProposePlan();
+        }
+    }
+
+    /// <summary>Databases with backup history in <c>msdb</c> (Source ▸ Database list).</summary>
+    public IReadOnlyList<string> HistoryDatabases => _historyDatabases;
+
+    /// <summary>Selected database under Source ▸ Database.</summary>
+    public string? HistoryDatabase => _historyDatabase;
+
     public IReadOnlyList<string> Devices => _devices;
 
     /// <summary>Databases found in the selected backup files (Source ▸ Database list under Device).</summary>
     public IReadOnlyList<string> SourceDatabases =>
-        _allSets.Select(set => set.DatabaseName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        _deviceSets.Select(set => set.DatabaseName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
     public string? SourceDatabase
     {
-        get => _sourceDatabase;
+        get => _sourceMode == RestoreSourceMode.Database ? _historyDatabase : _deviceSourceDatabase;
         set
         {
-            if (string.Equals(_sourceDatabase, value, StringComparison.Ordinal))
+            var previous = SourceDatabase;
+            if (string.Equals(previous, value, StringComparison.Ordinal))
                 return;
-            var previous = _sourceDatabase;
-            _sourceDatabase = value;
-            if (string.IsNullOrWhiteSpace(_destinationDatabase) ||
-                string.Equals(_destinationDatabase, previous, StringComparison.Ordinal))
-                _destinationDatabase = value ?? string.Empty;
+            if (_sourceMode == RestoreSourceMode.Database)
+                _historyDatabase = value;
+            else
+                _deviceSourceDatabase = value;
+            _targetTime = null;
+            UpdateDestinationFromSource(previous, value);
             _restoreAsEdits.Clear();
             ProposePlan();
         }
@@ -389,9 +515,27 @@ public sealed partial class RestoreDatabaseModel
         }
     }
 
+    /// <summary>Point-in-time target chosen through Timeline...; null restores to the last backup taken.</summary>
+    public DateTime? TargetTime
+    {
+        get => _targetTime;
+        set
+        {
+            if (_targetTime == value)
+                return;
+            _targetTime = value;
+            ProposePlan();
+        }
+    }
+
+    /// <summary>Backup interval spanned by the active source database's backup sets.</summary>
+    public RestoreTimelineRange? TimelineRange => RestoreTimelineRange.FromSets(BackupSets);
+
     /// <summary>Backup sets of the selected source database, oldest first (grid rows).</summary>
     public IReadOnlyList<RestoreBackupSet> BackupSets =>
-        _allSets.Where(set => string.Equals(set.DatabaseName, _sourceDatabase, StringComparison.OrdinalIgnoreCase))
+        (_sourceMode == RestoreSourceMode.Database
+            ? _historySets
+            : _deviceSets.Where(set => string.Equals(set.DatabaseName, _deviceSourceDatabase, StringComparison.OrdinalIgnoreCase)))
             .OrderBy(set => set.FinishDate).ThenBy(set => set.Position).ToList();
 
     public IReadOnlyList<RestoreBackupSet> CheckedSets => RestorePlan.Order(BackupSets.Where(_checked.Contains));
@@ -412,34 +556,70 @@ public sealed partial class RestoreDatabaseModel
     /// <summary>OK has an action once any backup set is checked.</summary>
     public bool HasChanges => _checked.Count > 0;
 
+    /// <summary>Updates the list of databases with backup history in <c>msdb</c>.</summary>
+    public void SetHistoryDatabases(IEnumerable<string> databases)
+    {
+        _historyDatabases.Clear();
+        _historyDatabases.AddRange(databases);
+        OnChanged();
+    }
+
+    /// <summary>Loads backup history sets for <paramref name="databaseName"/> and proposes a plan
+    /// (P2-012 §7.1).</summary>
+    public void SetHistoryBackupSets(string? databaseName, IEnumerable<RestoreBackupSet> sets)
+    {
+        var previous = SourceDatabase;
+        _sourceMode = RestoreSourceMode.Database;
+        _historyDatabase = databaseName;
+        _historySets.Clear();
+        _historySets.AddRange(sets);
+        _targetTime = null;
+        _restoreAsEdits.Clear();
+        UpdateDestinationFromSource(previous, _historyDatabase);
+        ProposePlan();
+    }
+
     /// <summary>Replaces the device list and its backup sets, then picks the source database and
     /// proposes a plan (P2-012 §7.1).</summary>
     public void SetDevices(IEnumerable<(string Path, IReadOnlyList<RestoreBackupSet> Sets)> devices)
     {
+        var previous = SourceDatabase;
+        _sourceMode = RestoreSourceMode.Device;
         _devices.Clear();
-        _allSets.Clear();
+        _deviceSets.Clear();
         _checked.Clear();
+        _targetTime = null;
         foreach (var (path, sets) in devices)
         {
             _devices.Add(path);
-            _allSets.AddRange(sets);
+            _deviceSets.AddRange(sets);
         }
 
         var databases = SourceDatabases;
-        var source = databases.FirstOrDefault(name => string.Equals(name, _sourceDatabase, StringComparison.OrdinalIgnoreCase)) ??
+        var source = databases.FirstOrDefault(name => string.Equals(name, _deviceSourceDatabase, StringComparison.OrdinalIgnoreCase)) ??
             databases.FirstOrDefault(name => string.Equals(name, InitialDatabase, StringComparison.OrdinalIgnoreCase)) ??
             databases.FirstOrDefault();
-        if (string.Equals(source, _sourceDatabase, StringComparison.Ordinal))
-            ProposePlan();
-        else
-            SourceDatabase = source;
+        _deviceSourceDatabase = source;
+        UpdateDestinationFromSource(previous, source);
+        _restoreAsEdits.Clear();
+        ProposePlan();
     }
 
+    private void UpdateDestinationFromSource(string? previousSource, string? newSource)
+    {
+        if (string.IsNullOrWhiteSpace(_destinationDatabase) ||
+            (!string.IsNullOrWhiteSpace(previousSource) &&
+             string.Equals(_destinationDatabase, previousSource, StringComparison.Ordinal)))
+        {
+            if (!string.IsNullOrWhiteSpace(newSource))
+                _destinationDatabase = newSource;
+        }
+    }
 
     private void ProposePlan()
     {
         _checked.Clear();
-        foreach (var set in RestorePlan.Propose(BackupSets))
+        foreach (var set in RestorePlan.Propose(BackupSets, _targetTime))
             _checked.Add(set);
         OnChanged();
     }

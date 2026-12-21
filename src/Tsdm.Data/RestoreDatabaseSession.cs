@@ -72,6 +72,90 @@ public sealed class SqlRestoreDatabaseSession(SqlConnection connection) : IResto
         return names;
     }
 
+    internal const string BackupHistoryDatabasesSql = """
+        SELECT DISTINCT bs.database_name
+        FROM msdb.dbo.backupset bs
+        JOIN msdb.dbo.backupmediafamily bmf ON bmf.media_set_id = bs.media_set_id
+        WHERE bmf.device_type IN (2, 102)
+          AND bmf.family_sequence_number = 1
+          AND NULLIF(bmf.physical_device_name, N'') IS NOT NULL
+          AND bs.database_name IS NOT NULL
+        ORDER BY bs.database_name;
+        """;
+
+    internal const string BackupHistorySetsSql = """
+        SELECT bs.backup_set_id, bs.name, bs.type, bs.server_name, bs.database_name, bs.position,
+               bs.first_lsn, bs.last_lsn, bs.checkpoint_lsn, bs.database_backup_lsn,
+               bs.backup_start_date, bs.backup_finish_date, bs.backup_size, bs.user_name, bs.expiration_date,
+               bmf.physical_device_name
+        FROM msdb.dbo.backupset bs
+        JOIN msdb.dbo.backupmediafamily bmf ON bmf.media_set_id = bs.media_set_id
+        WHERE bs.database_name = @db
+          AND bmf.device_type IN (2, 102)
+          AND bmf.family_sequence_number = 1
+          AND NULLIF(bmf.physical_device_name, N'') IS NOT NULL
+        ORDER BY bs.backup_finish_date, bs.position;
+        """;
+
+    public async Task<IReadOnlyList<string>> ListBackupHistoryDatabasesAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await using var command = _connection.CreateCommand();
+            command.CommandText = BackupHistoryDatabasesSql;
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            var names = new List<string>();
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                names.Add(reader.GetString(0));
+            return names;
+        }
+        catch (SqlException error) when (error.Number is 229 or 262 or 916)
+        {
+            // Logins without read access to msdb backup history can still restore from Device.
+            return [];
+        }
+    }
+
+    public async Task<IReadOnlyList<RestoreBackupSet>> ReadBackupHistoryAsync(string databaseName,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        await using var command = _connection.CreateCommand();
+        command.CommandText = BackupHistorySetsSql;
+        command.Parameters.AddWithValue("@db", databaseName);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var sets = new List<RestoreBackupSet>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            sets.Add(new RestoreBackupSet(
+                DevicePath: Value("physical_device_name") as string ?? string.Empty,
+                Position: Convert.ToInt32(Value("position") ?? 1, CultureInfo.InvariantCulture),
+                Name: Value("name") as string,
+                Type: RestorePlan.ParseHistoryBackupType(Value("type") as string),
+                ServerName: Value("server_name") as string ?? string.Empty,
+                DatabaseName: Value("database_name") as string ?? databaseName,
+                FirstLsn: Lsn("first_lsn"),
+                LastLsn: Lsn("last_lsn"),
+                CheckpointLsn: Lsn("checkpoint_lsn"),
+                DatabaseBackupLsn: Lsn("database_backup_lsn"),
+                StartDate: Value("backup_start_date") as DateTime? ?? default,
+                FinishDate: Value("backup_finish_date") as DateTime? ?? default,
+                Size: Convert.ToInt64(Value("backup_size") ?? 0L, CultureInfo.InvariantCulture),
+                UserName: Value("user_name") as string ?? string.Empty,
+                Expiration: Value("expiration_date") as DateTime?));
+        }
+
+        return sets;
+
+        object? Value(string column)
+        {
+            var ordinal = reader.GetOrdinal(column);
+            return reader.IsDBNull(ordinal) ? null : reader.GetValue(ordinal);
+        }
+
+        decimal Lsn(string column) => Convert.ToDecimal(Value(column) ?? 0m, CultureInfo.InvariantCulture);
+    }
+
     public async Task<IReadOnlyList<RestoreBackupSet>> ReadBackupSetsAsync(string devicePath,
         CancellationToken cancellationToken = default)
     {
