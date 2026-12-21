@@ -10,6 +10,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using Tsdm.Core;
 using Tsdm.Data;
 
@@ -685,6 +686,17 @@ internal sealed class QueryStoreReportView : DockPanel
     }
 }
 
+/// <summary>Brushes the Query Store charts draw with besides their data colors.</summary>
+internal static class QueryStoreChartBrushes
+{
+    /// <summary>Fully transparent fill that makes the whole chart area hit-testable.</summary>
+    internal static IBrush HitTest { get; } = new ImmutableSolidColorBrush(0u);
+
+    /// <summary>The theme's text brush, used for axes and labels when no foreground is inherited.</summary>
+    internal static IBrush? Text(Control control) =>
+        control.TryFindResource("TextBrush", control.ActualThemeVariant, out var resource) ? resource as IBrush : null;
+}
+
 /// <summary>One plan row under the plan summary chart; the swatch matches the plan's chart color.</summary>
 internal sealed record QueryStorePlanItem(long PlanId, bool IsForced, int ColorIndex);
 
@@ -779,13 +791,13 @@ internal sealed class QueryStoreBarChart : Control
 
     public override void Render(DrawingContext context)
     {
-        context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
+        context.FillRectangle(QueryStoreChartBrushes.HitTest, new Rect(Bounds.Size));
         if (_bars.Count == 0 || Bounds.Width <= 0 || Bounds.Height <= AxisHeight)
             return;
         var max = Math.Max(_bars.Max(bar => bar.Value), double.Epsilon);
         var slot = Bounds.Width / _bars.Count;
         var plotHeight = Bounds.Height - AxisHeight;
-        var foreground = Foreground ?? Brushes.Gray;
+        var foreground = Foreground ?? QueryStoreChartBrushes.Text(this);
         var axis = new Pen(foreground, 1);
         context.DrawLine(axis, new Point(0, plotHeight + 0.5), new Point(Bounds.Width, plotHeight + 0.5));
         for (var i = 0; i < _bars.Count; i++)
@@ -899,8 +911,8 @@ internal sealed class QueryStorePlanSummaryChart : Control
 
     public override void Render(DrawingContext context)
     {
-        context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
-        var foreground = Foreground ?? Brushes.Gray;
+        context.FillRectangle(QueryStoreChartBrushes.HitTest, new Rect(Bounds.Size));
+        var foreground = Foreground ?? QueryStoreChartBrushes.Text(this);
         var axis = new Pen(foreground, 1);
         context.DrawLine(axis, new Point(ChartMargin, Bounds.Height - ChartMargin + 0.5), new Point(Bounds.Width - ChartMargin, Bounds.Height - ChartMargin + 0.5));
         var layout = Layout();
