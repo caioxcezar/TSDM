@@ -16282,6 +16282,30 @@ Last executed: {3}</value>
     <value>Value</value>
     <comment>XEvent viewer Details column (P2-014 §4).</comment>
   </data>
+  <data name="ExecutionPlanSaveAs" xml:space="preserve">
+    <value>Save Execution Plan As...</value>
+    <comment>Plan context menu item to save the plan as a .sqlplan file (P2-001 §6).</comment>
+  </data>
+  <data name="ExecutionPlanSaveAsTitle" xml:space="preserve">
+    <value>Save Execution Plan As</value>
+    <comment>Title of the save file picker for .sqlplan files (P2-001 §7.5).</comment>
+  </data>
+  <data name="ExecutionPlanSaveFailed" xml:space="preserve">
+    <value>Could not save the execution plan.</value>
+    <comment>Heading of the error dialog shown when a .sqlplan file cannot be saved (P2-001 §7.5).</comment>
+  </data>
+  <data name="ExecutionPlanShowXml" xml:space="preserve">
+    <value>Show Execution Plan XML...</value>
+    <comment>Plan context menu item to open the plan XML in a read-only tab (P2-001 §6, §7.6).</comment>
+  </data>
+  <data name="ExecutionPlanFiles" xml:space="preserve">
+    <value>Execution Plan Files (*.sqlplan)</value>
+    <comment>Execution plan file filter label in open and save file pickers (P2-001 §7.5).</comment>
+  </data>
+  <data name="ExecutionPlanDocumentTitle" xml:space="preserve">
+    <value>ExecutionPlan{0}.sqlplan</value>
+    <comment>Default title of a standalone execution plan document tab. {0} sequence number.</comment>
+  </data>
   <data name="ExecutionPlanZoomIn" xml:space="preserve">
     <value>Zoom In</value>
     <comment>Plan context menu (P2-001 §6).</comment>

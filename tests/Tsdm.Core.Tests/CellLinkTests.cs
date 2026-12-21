@@ -84,6 +84,15 @@ public class CellLinkTests
     [InlineData(CellLinkKind.Xml, "", 2, "XML2.xml")]
     [InlineData(CellLinkKind.Json, "", 4, "JSON4.json")]
     [InlineData(CellLinkKind.Xml, "a/b\\c", 1, "a_b_c1.xml")]
+    [InlineData(CellLinkKind.ExecutionPlan, "Microsoft SQL Server 2005 XML Showplan", 1, "Microsoft SQL Server 2005 XML Showplan1.sqlplan")]
+    [InlineData(CellLinkKind.ExecutionPlan, "", 2, "ExecutionPlan2.sqlplan")]
     public void Title_IsColumnNameNumberAndExtension(CellLinkKind kind, string column, int number, string expected) =>
         Assert.Equal(expected, CellLink.Title(kind, column, number));
+
+    [Theory]
+    [InlineData("xml", false)]
+    [InlineData("nvarchar", false)]
+    [InlineData("nvarchar", true)]
+    public void P2001_7_ShowplanXmlInXmlOrTextColumnLinksAsExecutionPlan(string sqlType, bool jsonOption) =>
+        Assert.Equal(CellLinkKind.ExecutionPlan, CellLink.Kind(sqlType, ExecutionPlanTests.JoinPlan, jsonOption));
 }

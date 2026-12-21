@@ -7,8 +7,10 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
+using Dock.Model.Avalonia.Controls;
 using Tsdm.App;
 using Tsdm.Core;
 using Tsdm.Data;
@@ -358,6 +360,359 @@ public partial class QueryDocumentTests
         {
             window.Close();
             app.SelectTheme(original);
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task P2001_5_SaveAsSqlPlanAndReopenWithoutConnection(bool dark)
+    {
+        var tempDir = Directory.CreateTempSubdirectory("tsdm-p05-");
+        using var paths = new TemporaryMessageSettings();
+        var app = Assert.IsType<DesktopApp>(Application.Current);
+        var original = app.SelectedTheme;
+        app.SelectTheme(dark ? ThemeVariant.Dark : ThemeVariant.Light);
+        var savedPath = Path.Combine(tempDir.FullName, "saved-query.sqlplan");
+        var session = new FakeQuerySession
+        {
+            OnExecute = SelectTwoCustomers,
+            PlanFor = sql => ScanPlan(sql.Trim(), actualRows: "42")
+        };
+
+        // 1. Capture an actual execution plan in a connected query and save it via "Save Execution Plan As...".
+        var connected = new MainWindow(settings: paths.Store)
+        {
+            Width = 1200,
+            Height = 820,
+            ServerConnection = _ => Task.FromResult<IQuerySession>(session)
+        };
+        connected.Show();
+        try
+        {
+            FilePickerSaveOptions? capturedSaveOptions = null;
+            connected.PickSaveFile = async options =>
+            {
+                capturedSaveOptions = options;
+                await File.WriteAllTextAsync(savedPath, string.Empty);
+                return await connected.StorageProvider.TryGetFileFromPathAsync(savedPath);
+            };
+
+            var tab = OpenSelect(connected);
+            var view = Assert.IsType<QueryDocumentView>(tab.Content);
+            view.Editor.Text = "SELECT CustomerId, Day FROM Customers;";
+            connected.Commands["ActualPlan"].Execute(null);
+            await State(tab).ExecuteAsync();
+            Update(connected);
+
+            var saveMenuItem = view.ResultsPane.ExecutionPlan.ContextMenu!.Items.OfType<MenuItem>()
+                .Single(item => item.Name == "ExecutionPlanSaveAs");
+            Assert.True(saveMenuItem.IsEnabled);
+            saveMenuItem.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+            await WaitUntilAsync(connected, () => File.Exists(savedPath) && new FileInfo(savedPath).Length > 0);
+
+            Assert.NotNull(capturedSaveOptions);
+            Assert.Equal("sqlplan", capturedSaveOptions!.DefaultExtension);
+            Assert.Contains(capturedSaveOptions.FileTypeChoices!, choice => choice.Patterns?.Contains("*.sqlplan") == true);
+            var writtenXml = await File.ReadAllTextAsync(savedPath);
+            Assert.Contains("<ShowPlanXML", writtenXml, StringComparison.Ordinal);
+            Assert.Contains("ActualRows=\"42\"", writtenXml, StringComparison.Ordinal);
+        }
+        finally
+        {
+            connected.Close();
+        }
+
+        // 2. Reopen the .sqlplan file in a fresh window with NO server connection available.
+        var disconnected = new MainWindow(settings: paths.Store)
+        {
+            Width = 1200,
+            Height = 820,
+            ServerConnection = _ => throw new InvalidOperationException("Opening .sqlplan must not open a SQL connection.")
+        };
+        disconnected.Show();
+        try
+        {
+            FilePickerOpenOptions? capturedOpenOptions = null;
+            disconnected.PickOpenFiles = async options =>
+            {
+                capturedOpenOptions = options;
+                var file = await disconnected.StorageProvider.TryGetFileFromPathAsync(savedPath);
+                return file is null ? [] : [file];
+            };
+
+            disconnected.Commands["OpenFile"].Execute(null);
+            await WaitUntilAsync(disconnected, () => FindDock(disconnected).VisibleDockables!.OfType<Document>().Any());
+
+            Assert.NotNull(capturedOpenOptions);
+            Assert.Contains(capturedOpenOptions!.FileTypeFilter!, filter => filter.Patterns?.Contains("*.sqlplan") == true);
+
+            var dock = FindDock(disconnected);
+            var planDoc = Assert.Single(dock.VisibleDockables!.OfType<Document>());
+            Assert.Equal("saved-query.sqlplan", planDoc.Title);
+            var planView = Assert.IsType<ExecutionPlanView>(planDoc.Content);
+            Assert.NotNull(planView.Plan);
+            Assert.True(planView.Plan!.IsActual);
+            var stmt = Assert.Single(planView.Plan.Statements);
+            Assert.Equal("SELECT CustomerId, Day FROM Customers;", stmt.Text);
+            Assert.Equal(42, stmt.Root!.ActualRows);
+
+            // Selecting an operator in a standalone .sqlplan tab populates the Properties window.
+            planView.SelectOperator(stmt.Root);
+            Update(disconnected);
+            planView.ContextMenu!.Items.OfType<MenuItem>()
+                .Single(item => item.Name == "ExecutionPlanProperties")
+                .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+            Update(disconnected);
+
+            var grid = Assert.Single(disconnected.GetVisualDescendants().OfType<PropertyGrid>());
+            var entries = Values(grid);
+            Assert.Equal("Nested Loops", entries["PhysicalOperation"]);
+            Assert.Equal("42", entries["ActualRows"]);
+
+            if (Environment.GetEnvironmentVariable("TSDM_CAPTURE_P05_DIR") is { Length: > 0 } directory)
+            {
+                Directory.CreateDirectory(directory);
+                using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(disconnected.ClientSize, 1), new Vector(96, 96));
+                bitmap.Render(disconnected);
+                bitmap.Save(Path.Combine(directory, dark ? "P-05-sqlplan-dark.png" : "P-05-sqlplan-light.png"),
+                    new PngBitmapEncoderOptions());
+            }
+
+            // Reopening the same .sqlplan activates the existing tab rather than opening a duplicate.
+            disconnected.Commands["OpenFile"].Execute(null);
+            await Task.Delay(50);
+            Update(disconnected);
+            Assert.Single(dock.VisibleDockables!.OfType<Document>());
+        }
+        finally
+        {
+            disconnected.Close();
+            app.SelectTheme(original);
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2001_5_ShowExecutionPlanXmlOpensReadOnlyXmlTabWithoutConnection()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("tsdm-p05-xml-");
+        using var paths = new TemporaryMessageSettings();
+        var planPath = Path.Combine(tempDir.FullName, "offline-plan.sqlplan");
+        await File.WriteAllTextAsync(planPath, ScanPlan("SELECT 1;", actualRows: null));
+
+        var window = new MainWindow(settings: paths.Store)
+        {
+            Width = 1100,
+            Height = 760
+        };
+        window.Show();
+        try
+        {
+            window.PickOpenFiles = async _ =>
+            {
+                var file = await window.StorageProvider.TryGetFileFromPathAsync(planPath);
+                return file is null ? [] : [file];
+            };
+
+            window.Commands["OpenFile"].Execute(null);
+            await WaitUntilAsync(window, () => FindDock(window).VisibleDockables!.OfType<Document>().Any());
+
+            var dock = FindDock(window);
+            var planTab = Assert.Single(dock.VisibleDockables!.OfType<Document>());
+            var planView = Assert.IsType<ExecutionPlanView>(planTab.Content);
+            var showXmlItem = planView.ContextMenu!.Items.OfType<MenuItem>()
+                .Single(item => item.Name == "ExecutionPlanShowXml");
+            showXmlItem.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+            Update(window);
+
+            var docs = dock.VisibleDockables!.OfType<Document>().ToList();
+            Assert.Equal(2, docs.Count);
+            var xmlTab = docs.Single(d => d.Content is ValueViewer);
+            Assert.EndsWith(".xml", xmlTab.Title, StringComparison.Ordinal);
+            var viewer = Assert.IsType<ValueViewer>(xmlTab.Content);
+            Assert.Equal(CellLinkKind.Xml, viewer.Kind);
+            Assert.True(viewer.IsReadOnly);
+            Assert.Contains("<ShowPlanXML", viewer.Text, StringComparison.Ordinal);
+            Assert.Contains("SELECT 1;", viewer.Text, StringComparison.Ordinal);
+            Assert.NotEmpty(viewer.Folds);
+        }
+        finally
+        {
+            window.Close();
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2001_5_DragDropSqlPlanOpensWithoutConnection()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("tsdm-p05-drop-");
+        using var paths = new TemporaryMessageSettings();
+        var planPath = Path.Combine(tempDir.FullName, "dropped.sqlplan");
+        await File.WriteAllTextAsync(planPath, ScanPlan("SELECT 42;", actualRows: null));
+
+        var window = new MainWindow(settings: paths.Store)
+        {
+            Width = 1000,
+            Height = 700,
+            ServerConnection = _ => throw new InvalidOperationException("Dropping .sqlplan must not open a SQL connection.")
+        };
+        window.Show();
+        try
+        {
+            var storageFile = await window.StorageProvider.TryGetFileFromPathAsync(planPath);
+            Assert.NotNull(storageFile);
+            var transfer = new DataTransfer();
+            transfer.Add(DataTransferItem.CreateFile(storageFile!));
+            var dropArgs = new DragEventArgs(DragDrop.DropEvent, transfer, window, new Point(100, 100), KeyModifiers.None);
+            window.RaiseEvent(dropArgs);
+
+            await WaitUntilAsync(window, () => FindDock(window).VisibleDockables!.OfType<Document>().Any());
+
+            var doc = Assert.Single(FindDock(window).VisibleDockables!.OfType<Document>());
+            Assert.Equal("dropped.sqlplan", doc.Title);
+            var view = Assert.IsType<ExecutionPlanView>(doc.Content);
+            Assert.Equal("SELECT 42;", Assert.Single(view.Plan!.Statements).Text);
+        }
+        finally
+        {
+            window.Close();
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2001_5_InvalidSqlPlanShowsErrorDialog()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("tsdm-p05-bad-");
+        using var paths = new TemporaryMessageSettings();
+        var badPath = Path.Combine(tempDir.FullName, "corrupt.sqlplan");
+        await File.WriteAllTextAsync(badPath, "<not-a-showplan />");
+
+        var window = new MainWindow(settings: paths.Store)
+        {
+            Width = 1000,
+            Height = 700
+        };
+        window.Show();
+        try
+        {
+            window.PickOpenFiles = async _ =>
+            {
+                var file = await window.StorageProvider.TryGetFileFromPathAsync(badPath);
+                return file is null ? [] : [file];
+            };
+
+            window.Commands["OpenFile"].Execute(null);
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ErrorDialog>().Any());
+
+            var dialog = Assert.Single(window.OwnedWindows.OfType<ErrorDialog>());
+            dialog.Close();
+            Update(window);
+            Assert.Empty(FindDock(window).VisibleDockables!.OfType<Document>());
+        }
+        finally
+        {
+            window.Close();
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2001_5_StandalonePlanSaveAsUpdatesTabAndWritesFile()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("tsdm-p05-saveas-");
+        using var paths = new TemporaryMessageSettings();
+        var firstPath = Path.Combine(tempDir.FullName, "first.sqlplan");
+        var secondPath = Path.Combine(tempDir.FullName, "second.sqlplan");
+        await File.WriteAllTextAsync(firstPath, ScanPlan("SELECT 100;", actualRows: null));
+
+        var window = new MainWindow(settings: paths.Store)
+        {
+            Width = 1000,
+            Height = 700
+        };
+        window.Show();
+        try
+        {
+            window.PickOpenFiles = async _ =>
+            {
+                var file = await window.StorageProvider.TryGetFileFromPathAsync(firstPath);
+                return file is null ? [] : [file];
+            };
+            window.PickSaveFile = async _ =>
+            {
+                await File.WriteAllTextAsync(secondPath, string.Empty);
+                return await window.StorageProvider.TryGetFileFromPathAsync(secondPath);
+            };
+
+            window.Commands["OpenFile"].Execute(null);
+            await WaitUntilAsync(window, () => FindDock(window).VisibleDockables!.OfType<Document>().Any());
+
+            var doc = Assert.Single(FindDock(window).VisibleDockables!.OfType<Document>());
+            Assert.Equal("first.sqlplan", doc.Title);
+
+            var planView = Assert.IsType<ExecutionPlanView>(doc.Content);
+            planView.ContextMenu!.Items.OfType<MenuItem>()
+                .Single(item => item.Name == "ExecutionPlanSaveAs")
+                .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+
+            await WaitUntilAsync(window, () => File.Exists(secondPath) && new FileInfo(secondPath).Length > 0);
+
+            Assert.Equal("second.sqlplan", doc.Title);
+            Assert.Contains("SELECT 100;", await File.ReadAllTextAsync(secondPath), StringComparison.Ordinal);
+        }
+        finally
+        {
+            window.Close();
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2001_7_ResultGridShowplanXmlLinkOpensGraphicalPlan()
+    {
+        using var paths = new TemporaryMessageSettings();
+        var showplanXml = ScanPlan("SELECT * FROM dbo.Orders;", actualRows: null);
+        var session = new FakeQuerySession
+        {
+            OnExecute = receive =>
+            {
+                receive(new BatchEvent.Columns(0, [new("Microsoft SQL Server 2005 XML Showplan", "nvarchar", true)]));
+                receive(new BatchEvent.Row(0, [showplanXml]));
+                receive(new BatchEvent.SetEnd(0));
+                receive(new BatchEvent.RowCount(0, 1));
+                return Task.CompletedTask;
+            }
+        };
+        var window = new MainWindow(settings: paths.Store)
+        {
+            Width = 1100,
+            Height = 760,
+            ServerConnection = _ => Task.FromResult<IQuerySession>(session)
+        };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            await State(tab).ExecuteAsync();
+            Update(window);
+
+            var grid = Assert.Single(Pane(tab).Grids);
+            ResultGridTests.Draw(grid);
+            Assert.Equal(CellLinkKind.ExecutionPlan, grid.LinkKind(0, showplanXml));
+
+            ClickCell(window, grid, 0, 0);
+
+            var planDoc = FindDock(window).VisibleDockables!.OfType<Document>().Single(d => d.Content is ExecutionPlanView);
+            Assert.EndsWith(".sqlplan", planDoc.Title, StringComparison.Ordinal);
+            var planView = Assert.IsType<ExecutionPlanView>(planDoc.Content);
+            Assert.Equal("SELECT * FROM dbo.Orders;", Assert.Single(planView.Plan!.Statements).Text);
+        }
+        finally
+        {
+            window.Close();
         }
     }
 }

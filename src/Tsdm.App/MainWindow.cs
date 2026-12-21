@@ -329,6 +329,7 @@ public sealed partial class MainWindow : Window
 
         AvaloniaObject? activeDocument = null;
         QueryDocument? activeQuery = null;
+        ExecutionPlanDocument? activePlanDocument = null;
         Control? focusedControl = null;
         var isNavigatingHistory = false;
         var chordFallbackTimer = new DispatcherTimer();
@@ -690,6 +691,7 @@ public sealed partial class MainWindow : Window
         var textFileNumber = 0;
         var openedFileNumber = 0;
         var viewerNumber = 0;
+        var executionPlanNumber = 0;
         var closedTabs = new LinkedList<Func<Task<bool>>>();
         var restoringClosedTab = false;
         var lastFileDirectory = Path.Combine(
@@ -1338,6 +1340,16 @@ public sealed partial class MainWindow : Window
                     }
                 }
             };
+            view.ResultsPane.ExecutionPlan.SaveAsRequested += (_, _) =>
+            {
+                if (view.ResultsPane.ExecutionPlan.Plan is { } plan)
+                    _ = SaveExecutionPlanAsAsync(plan, queryDoc.FileName ?? query.Title ?? "ExecutionPlan");
+            };
+            view.ResultsPane.ExecutionPlan.ShowXmlRequested += (_, _) =>
+            {
+                if (view.ResultsPane.ExecutionPlan.Plan is { } plan)
+                    OpenExecutionPlanXml(plan, queryDoc.FileName ?? query.Title ?? "ExecutionPlan");
+            };
             queryDoc.Initialize(number, commands, Commands, ConnectQuery);
             query.PropertyChanged += (_, args) =>
             {
@@ -1402,16 +1414,26 @@ public sealed partial class MainWindow : Window
             return queryDoc;
         }
 
-        // RS-001 §5 Hyperlink cell: the complete value in a new document tab.
+        // RS-001 §5 Hyperlink cell, P2-001 §7.7: open showplan XML as a graphical plan, or XML/JSON in a read-only viewer tab.
         void OpenValueViewer(CellLinkRequest request, int? restoredNumber = null)
         {
+            if (request.Kind == CellLinkKind.ExecutionPlan && ExecutionPlan.TryParse(request.Value, out var cellPlan))
+            {
+                var planTitle = CellLink.Title(CellLinkKind.ExecutionPlan, request.ColumnName, ++executionPlanNumber);
+                OpenExecutionPlanDocument(cellPlan!, title: planTitle);
+                return;
+            }
+            var kind = request.Kind == CellLinkKind.ExecutionPlan ? CellLinkKind.Xml : request.Kind;
             var number = restoredNumber ?? ++viewerNumber;
             var tab = new Document
             {
                 Id = FormattableString.Invariant($"value-{number}"),
-                Title = CellLink.Title(request.Kind, request.ColumnName, number)
+                Title = CellLink.Title(kind, request.ColumnName, number)
             };
-            var viewer = new ValueViewer(this, language, tab, request.Kind, request.Value);
+            var viewer = new ValueViewer(this, language, tab, kind, request.Value)
+            {
+                PickFile = options => (PickSaveFile ?? StorageProvider.SaveFilePickerAsync)(options)
+            };
             tab.Content = viewer;
             tab.SetValue(CaptureTabReopenProperty, () => () => ReopenSynchronousTab(() => OpenValueViewer(request, number)));
             var commands = new CommandScope();
@@ -1424,6 +1446,82 @@ public sealed partial class MainWindow : Window
             {
                 viewer.Loaded -= FocusViewer;
                 viewer.TextArea.Focus();
+            }
+        }
+
+        // P2-001 §7.5: save a plan from a results-pane Execution plan tab as .sqlplan.
+        async Task SaveExecutionPlanAsAsync(ExecutionPlan plan, string suggestedStem)
+        {
+            await ExecutionPlanDocument.SavePlanAsAsync(
+                this,
+                language,
+                plan,
+                options => (PickSaveFile ?? StorageProvider.SaveFilePickerAsync)(options),
+                suggestedStem,
+                await GetInitialFolderAsync(),
+                path =>
+                {
+                    RememberFileDirectory(path);
+                    if (!string.IsNullOrWhiteSpace(path))
+                        UpdateRecentFiles(path);
+                });
+        }
+
+        // P2-001 §7.6: Show Execution Plan XML opens the plan XML in a read-only text tab.
+        void OpenExecutionPlanXml(ExecutionPlan plan, string stem) =>
+            OpenValueViewer(new CellLinkRequest(Path.GetFileNameWithoutExtension(stem), CellLinkKind.Xml, plan.ToXml()));
+
+        // P2-001 §4, §7.5: standalone graphical execution plan document tab (no connection needed).
+        ExecutionPlanDocument OpenExecutionPlanDocument(ExecutionPlan plan, IStorageFile? file = null,
+            string? title = null, string? canonical = null, string? localPath = null)
+        {
+            var number = ++executionPlanNumber;
+            var planView = new ExecutionPlanView(language);
+            planView.ShowPlan(plan);
+            var tab = new Document
+            {
+                Id = file != null
+                    ? FormattableString.Invariant($"sqlplan-file-{++openedFileNumber}")
+                    : FormattableString.Invariant($"sqlplan-{number}"),
+                Title = title ?? file?.Name ?? language.Format("ExecutionPlanDocumentTitle", number),
+                Content = planView
+            };
+            var planDoc = new ExecutionPlanDocument(this, language, tab, planView, plan, file, path =>
+            {
+                RememberFileDirectory(path);
+                if (!string.IsNullOrWhiteSpace(path))
+                    UpdateRecentFiles(path);
+            })
+            {
+                PickSaveFile = options => (PickSaveFile ?? StorageProvider.SaveFilePickerAsync)(options),
+                GetSuggestedFolder = GetInitialFolderAsync
+            };
+            tab.SetValue(ExecutionPlanDocument.StateProperty, planDoc);
+            if (!string.IsNullOrWhiteSpace(canonical))
+                tab.SetValue(CanonicalPathProperty, canonical);
+            if (!string.IsNullOrWhiteSpace(localPath))
+                tab.SetValue(DocumentTooltipProperty, localPath);
+
+            planView.PropertiesRequested += (_, _) => Commands["PropertiesWindow"].Execute(null);
+            planView.SaveAsRequested += (_, _) => _ = planDoc.SaveAsync(saveAs: true);
+            planView.ShowXmlRequested += (_, _) =>
+                OpenExecutionPlanXml(planDoc.Plan, planDoc.FileName ?? tab.Title ?? "ExecutionPlan");
+
+            var commands = new CommandScope();
+            tab.SetValue(CommandScopeProperty, commands);
+            planDoc.RegisterCommands(commands, Commands.Refresh);
+            tab.SetValue(CaptureTabReopenProperty, () => file is { } opened
+                ? () => OpenStorageFilesAsync([opened], OpenConnectionMode.Disconnected)
+                : () => ReopenSynchronousTab(() => OpenExecutionPlanDocument(plan, title: tab.Title)));
+
+            InsertNewDocument(tab);
+            planView.Loaded += FocusPlanView;
+            return planDoc;
+
+            void FocusPlanView(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
+            {
+                planView.Loaded -= FocusPlanView;
+                planView.Focus();
             }
         }
 
@@ -2107,7 +2205,8 @@ public sealed partial class MainWindow : Window
         {
             var active = GetActiveDocument();
             var activePath = active?.GetValue(QueryDocument.StateProperty)?.FilePath
-                ?? active?.GetValue(PlainTextDocument.StateProperty)?.FilePath;
+                ?? active?.GetValue(PlainTextDocument.StateProperty)?.FilePath
+                ?? active?.GetValue(ExecutionPlanDocument.StateProperty)?.FilePath;
             var folder = DocumentFileOptions.FromSettings(optionsSettings).ResolveOpenDirectory(activePath, lastFileDirectory);
             return !string.IsNullOrWhiteSpace(folder) && Directory.Exists(folder)
                 ? await StorageProvider.TryGetFolderFromPathAsync(folder)
@@ -2132,6 +2231,7 @@ public sealed partial class MainWindow : Window
                 FileTypeFilter =
                 [
                     new FilePickerFileType(language["SqlFiles"]) { Patterns = ["*.sql"] },
+                    new FilePickerFileType(language["ExecutionPlanFiles"]) { Patterns = ["*.sqlplan"] },
                     new FilePickerFileType(language["AllFiles"]) { Patterns = ["*"] }
                 ]
             });
@@ -2291,6 +2391,29 @@ public sealed partial class MainWindow : Window
                     Notifications.Add(language["OpenFileTitle"], language.Format("LargeFileWarning", file.Name));
 
                 RememberFileDirectory(localPath);
+
+                // P2-001 §4, §7.5: .sqlplan files open as standalone graphical plans without a connection.
+                if (openAsQuery != true && Path.GetExtension(file.Name).Equals(".sqlplan", StringComparison.OrdinalIgnoreCase))
+                {
+                    ExecutionPlan parsedPlan;
+                    try
+                    {
+                        parsedPlan = ExecutionPlan.Parse(decoded.Text);
+                    }
+                    catch (FormatException ex)
+                    {
+                        await new ErrorDialog(language["OpenFileTitle"],
+                            language.Format("ExecutionPlanUnreadable", ex.Message),
+                            [new OperationError(ex.Message)]).ShowDialog(this);
+                        continue;
+                    }
+                    OpenExecutionPlanDocument(parsedPlan, file, canonical: canonical, localPath: localPath);
+                    if (!string.IsNullOrWhiteSpace(localPath))
+                        UpdateRecentFiles(localPath);
+                    openedAny = true;
+                    continue;
+                }
+
                 var normalizeLineEndings = await DocumentSaveGuard.AskNormalizeLineEndingsAsync(this, language,
                     DocumentFileOptions.FromSettings(optionsSettings), decoded.Format, localPath ?? file.Name);
 
@@ -2534,6 +2657,7 @@ public sealed partial class MainWindow : Window
         {
             var path = doc.GetValue(QueryDocument.StateProperty)?.FilePath
                 ?? doc.GetValue(PlainTextDocument.StateProperty)?.FilePath
+                ?? doc.GetValue(ExecutionPlanDocument.StateProperty)?.FilePath
                 ?? (doc.Content is ValueViewer viewer ? viewer.FilePath : null)
                 ?? (doc.GetValue(SettingsJsonEditor.StateProperty) != null ? optionsSettings.FilePath : null);
             if (!string.IsNullOrWhiteSpace(path))
@@ -2545,6 +2669,7 @@ public sealed partial class MainWindow : Window
         string? GetDocumentFileName(Document doc) =>
             doc.GetValue(QueryDocument.StateProperty)?.FileName
             ?? doc.GetValue(PlainTextDocument.StateProperty)?.FileName
+            ?? doc.GetValue(ExecutionPlanDocument.StateProperty)?.FileName
             ?? doc.Title;
 
         async Task RenameDocumentTabAsync(Document doc)
@@ -2608,6 +2733,7 @@ public sealed partial class MainWindow : Window
         {
             if (doc.GetValue(QueryDocument.StateProperty) != null
                 || doc.GetValue(PlainTextDocument.StateProperty) != null
+                || doc.GetValue(ExecutionPlanDocument.StateProperty) != null
                 || doc.GetValue(SettingsJsonEditor.StateProperty) != null
                 || doc.GetValue(TableDesignerDocument.StateProperty) != null
                 || doc.Content is ValueViewer)
@@ -2621,6 +2747,8 @@ public sealed partial class MainWindow : Window
                 return await query.SaveAsync();
             if (doc.GetValue(PlainTextDocument.StateProperty) is { } textDoc)
                 return await textDoc.SaveAsync();
+            if (doc.GetValue(ExecutionPlanDocument.StateProperty) is { } planDoc)
+                return await planDoc.SaveAsync();
             if (doc.GetValue(SettingsJsonEditor.StateProperty) is { } jsonEditor)
                 return await jsonEditor.SaveAsync();
             if (doc.GetValue(TableDesignerDocument.StateProperty) is { } tableDesigner)
@@ -3099,9 +3227,18 @@ public sealed partial class MainWindow : Window
                 UpdateProperties();
         }
 
+        void PlanPropertiesChanged(object? sender, EventArgs args)
+        {
+            if (ReferenceEquals(sender, activePlanDocument?.View))
+                UpdateProperties();
+        }
+
         // SH-008 §7, P2-001 §5: the Properties window follows the active document (selected plan operator or query connection).
         void UpdateProperties() =>
-            factory.SetProperties(activeQuery?.GetProperties(key => language[key], language.Culture) ?? []);
+            factory.SetProperties(
+                activeQuery?.GetProperties(key => language[key], language.Culture)
+                ?? activePlanDocument?.GetProperties(key => language[key], language.Culture)
+                ?? []);
 
         void QueryDestinationChanged(object? sender, EventArgs args) => menuBar.SyncQueryState();
 
@@ -3181,8 +3318,11 @@ public sealed partial class MainWindow : Window
                     activeQuery.DatabaseSelectorRequested -= OpenDatabaseSelector;
                     activeQuery.PropertiesChanged -= QueryPropertiesChanged;
                 }
+                if (activePlanDocument != null)
+                    activePlanDocument.View.SelectedOperatorChanged -= PlanPropertiesChanged;
                 activeDocument = selected;
                 activeQuery = (activeDocument as Document)?.GetValue(QueryDocument.StateProperty);
+                activePlanDocument = (activeDocument as Document)?.GetValue(ExecutionPlanDocument.StateProperty);
                 if (activeDocument != null)
                     activeDocument.PropertyChanged += DocumentTitleChanged;
                 if (activeQuery != null)
@@ -3192,6 +3332,8 @@ public sealed partial class MainWindow : Window
                     activeQuery.DatabaseSelectorRequested += OpenDatabaseSelector;
                     activeQuery.PropertiesChanged += QueryPropertiesChanged;
                 }
+                if (activePlanDocument != null)
+                    activePlanDocument.View.SelectedOperatorChanged += PlanPropertiesChanged;
                 sqlEditorBar.BindDocument(activeQuery, hasActiveDocument: activeDocument != null);
                 UpdateProperties();
                 if (activeDocument is Document newDoc && GetDocumentEditor(newDoc) is { } newEditor)
@@ -4753,18 +4895,7 @@ public sealed partial class MainWindow : Window
             view.Logged += line => OutputLog.WriteLine(channel.Id, line, OutputLogLevelOption.Error);
             view.EditQueryTextRequested += (sql, database) => _ = OpenActivityMonitorQueryAsync(session, sql, database);
             view.ExecutionPlanRequested += plan =>
-            {
-                var planView = new ExecutionPlanView(language);
-                planView.ShowPlan(plan);
-                planView.PropertiesRequested += (_, _) => Commands["PropertiesWindow"].Execute(null);
-                var planTab = new Document
-                {
-                    Id = FormattableString.Invariant($"activity-monitor-plan-{++activityMonitorNumber}"),
-                    Title = language.Format("ActivityMonitorExecutionPlanTabTitle", serverName),
-                    Content = planView
-                };
-                InsertNewDocument(planTab);
-            };
+                OpenExecutionPlanDocument(plan, title: language.Format("ActivityMonitorExecutionPlanTabTitle", serverName));
             var tab = new Document
             {
                 Id = FormattableString.Invariant($"activity-monitor-{++activityMonitorNumber}"),

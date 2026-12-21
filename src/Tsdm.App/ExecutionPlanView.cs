@@ -23,6 +23,8 @@ internal sealed class ExecutionPlanView : ScrollViewer
 
     private readonly Localizer _language;
     private readonly LayoutTransformControl _zoomHost;
+    private readonly MenuItem _saveAsItem;
+    private readonly MenuItem _showXmlItem;
     private readonly Dictionary<ExecutionPlanOperator, Border> _nodeBoxes = new(ReferenceEqualityComparer.Instance);
     private readonly List<ExecutionPlanLayout> _layouts = [];
     private ExecutionPlan? _plan;
@@ -44,11 +46,19 @@ internal sealed class ExecutionPlanView : ScrollViewer
         // A transparent background lets an empty area take the press that starts a pan.
         this[!BackgroundProperty] = new DynamicResourceExtension("HitTestTransparentBrush");
 
+        _saveAsItem = MenuItem("ExecutionPlanSaveAs", () => SaveAsRequested?.Invoke(this, EventArgs.Empty), null);
+        _showXmlItem = MenuItem("ExecutionPlanShowXml", () => ShowXmlRequested?.Invoke(this, EventArgs.Empty), null);
+        _saveAsItem.IsEnabled = false;
+        _showXmlItem.IsEnabled = false;
+
         ContextMenu = new ContextMenu
         {
             Name = "ExecutionPlanMenu",
             Items =
             {
+                _saveAsItem,
+                _showXmlItem,
+                new Separator(),
                 MenuItem("ExecutionPlanZoomIn", ZoomIn, "Ctrl++"),
                 MenuItem("ExecutionPlanZoomOut", ZoomOut, "Ctrl+-"),
                 MenuItem("ExecutionPlanZoomToFit", ZoomToFit, null),
@@ -71,6 +81,12 @@ internal sealed class ExecutionPlanView : ScrollViewer
     /// <summary>Raised when the user invokes the Properties item from the plan context menu (P2-001 §6).</summary>
     public event EventHandler? PropertiesRequested;
 
+    /// <summary>Raised when the user invokes Save Execution Plan As... from the plan context menu (P2-001 §6, §7.5).</summary>
+    public event EventHandler? SaveAsRequested;
+
+    /// <summary>Raised when the user invokes Show Execution Plan XML... from the plan context menu (P2-001 §6, §7.6).</summary>
+    public event EventHandler? ShowXmlRequested;
+
     /// <summary>The current scale, 1 = 100 %.</summary>
     internal double Zoom => _zoom;
 
@@ -82,6 +98,9 @@ internal sealed class ExecutionPlanView : ScrollViewer
     public void ShowPlan(ExecutionPlan? plan)
     {
         _plan = plan;
+        var hasPlan = plan is not null;
+        _saveAsItem.IsEnabled = hasPlan;
+        _showXmlItem.IsEnabled = hasPlan;
         var hadSelection = _selectedOperator is not null;
         _selectedOperator = null;
         Refresh();
