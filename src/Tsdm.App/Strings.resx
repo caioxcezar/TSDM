@@ -17706,4 +17706,68 @@ Last executed: {3}</value>
     <value>Cancel</value>
     <comment>Cancel button in direct Replace in Files confirmation dialog.</comment>
   </data>
+  <data name="RestoreHistoryDatabaseName" xml:space="preserve">
+    <value>Source database (backup history)</value>
+    <comment>Accessible name of the Source -&gt; Database combo box (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreToSpecificTime" xml:space="preserve">
+    <value>Specific date and time ({0})</value>
+    <comment>Restore to value when a point in time is selected. {0} is the target timestamp (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreTimelineTitle" xml:space="preserve">
+    <value>Backup Timeline</value>
+    <comment>Backup Timeline dialog title without a database (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreTimelineTitleWithName" xml:space="preserve">
+    <value>Backup Timeline - {0}</value>
+    <comment>Backup Timeline dialog title. {0} is the source database name (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreTimelineRestoreToSection" xml:space="preserve">
+    <value>Restore to</value>
+    <comment>Backup Timeline dialog section caption (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreTimelineLastBackup" xml:space="preserve">
+    <value>Last backup taken</value>
+    <comment>Backup Timeline radio button for restoring to the last backup (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreTimelineSpecificTime" xml:space="preserve">
+    <value>Specific date and time</value>
+    <comment>Backup Timeline radio button for point-in-time restore (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreTimelineDateLabel" xml:space="preserve">
+    <value>Date:</value>
+    <comment>Backup Timeline date field label (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreTimelineTimeLabel" xml:space="preserve">
+    <value>Time:</value>
+    <comment>Backup Timeline time field label (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreTimelineIntervalSection" xml:space="preserve">
+    <value>Backup timeline</value>
+    <comment>Backup Timeline interval slider section caption (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreTimelineSliderName" xml:space="preserve">
+    <value>Target point in time</value>
+    <comment>Accessible name of the Backup Timeline slider (P2-012 §5).</comment>
+  </data>
+  <data name="RestoreTimelineInvalidDate" xml:space="preserve">
+    <value>Enter a valid date (yyyy-MM-dd).</value>
+    <comment>Validation message when the timeline date cannot be parsed (P2-012 §5) †.</comment>
+  </data>
+  <data name="RestoreTimelineInvalidTime" xml:space="preserve">
+    <value>Enter a valid time (HH:mm:ss).</value>
+    <comment>Validation message when the timeline time cannot be parsed (P2-012 §5) †.</comment>
+  </data>
+  <data name="RestoreTimelineOutOfRange" xml:space="preserve">
+    <value>Enter a date and time between {0} and {1}.</value>
+    <comment>Validation message when the timeline timestamp is outside the backup interval (P2-012 §5) †.</comment>
+  </data>
+  <data name="RestoreTimelineSummarySets" xml:space="preserve">
+    <value>{0} backup set(s) will be restored.</value>
+    <comment>Summary line in the Backup Timeline dialog. {0} is the planned set count (P2-012 §5) †.</comment>
+  </data>
+  <data name="RestoreTimelineSummaryNone" xml:space="preserve">
+    <value>No full backup finishes on or before this point in time.</value>
+    <comment>Summary line when the chosen timestamp precedes every full backup (P2-012 §5) †.</comment>
+  </data>
 </root>
