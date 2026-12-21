@@ -211,6 +211,20 @@ public interface IObjectExplorerConnection : IAsyncDisposable
         bool enabled,
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Agent alerts are not supported by this connection.");
+
+    /// <summary>Lists the archive numbers under <c>SQL Server Agent ▸ Error Logs</c> (P2-013 §4, §9).</summary>
+    Task<IReadOnlyList<int>> LoadAgentErrorLogArchivesAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<int>>([0]);
+
+    /// <summary>Reads one SQL Server Agent error log archive (<c>xp_readerrorlog &lt;archive&gt;, 2</c>) (P2-013 §4, §9).</summary>
+    Task<IReadOnlyList<AgentErrorLogEntry>> ReadAgentErrorLogAsync(
+        int archiveNumber,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Agent error logs are not supported by this connection.");
+
+    /// <summary>Recycles the current SQL Server Agent error log (<c>msdb.dbo.sp_cycle_agent_errorlog</c>) (P2-013 §6, §9).</summary>
+    Task RecycleAgentErrorLogAsync(CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Agent error logs are not supported by this connection.");
 }
 
 public enum ObjectExplorerFolderKind

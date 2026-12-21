@@ -229,6 +229,7 @@ public static partial class ObjectExplorerContextMenuBuilder
                 when node.Parent?.FolderKind != ObjectExplorerFolderKind.ServerTriggers => ModifyDefaultAction,
 
             ObjectExplorerNodeKind.ErrorLog => ViewLogDefaultAction,
+            ObjectExplorerNodeKind.AgentErrorLog => ViewAgentLogDefaultAction,
 
             _ when XEventProfiler.IsProfilerSession(node) => LaunchSessionDefaultAction,
             ObjectExplorerNodeKind.Agent when node.FolderKind == ObjectExplorerFolderKind.JobActivityMonitor =>
