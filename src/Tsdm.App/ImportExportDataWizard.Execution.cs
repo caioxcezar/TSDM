@@ -313,20 +313,20 @@ internal static partial class ImportExportDataWizard
 
         private TextBlock SeverityBadge(ImportExportConversionSeverity severity)
         {
-            var (glyph, color) = severity switch
+            var (glyph, brushKey) = severity switch
             {
-                ImportExportConversionSeverity.Success => ("✓", Brushes.ForestGreen),
-                ImportExportConversionSeverity.Warning => ("⚠", Brushes.DarkGoldenrod),
-                _ => ("×", Brushes.Firebrick)
+                ImportExportConversionSeverity.Success => ("✓", "WizardSuccessBrush"),
+                ImportExportConversionSeverity.Warning => ("⚠", "WarningBannerIconBrush"),
+                _ => ("×", "ErrorIconBrush")
             };
             var text = new TextBlock
             {
                 Text = glyph,
-                Foreground = color,
                 FontWeight = FontWeight.Bold,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             };
+            text.Bind(TextBlock.ForegroundProperty, new DynamicResourceExtension(brushKey));
             ToolTip.SetTip(text, SeverityText(severity));
             AutomationProperties.SetName(text, SeverityText(severity));
             return text;
