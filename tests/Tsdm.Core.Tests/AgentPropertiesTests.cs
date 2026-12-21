@@ -156,6 +156,56 @@ public class AgentPropertiesTests
     }
 
     [Fact]
+    public void P2013_BuildScript_DeclaresVariableForSqlAuthPassword()
+    {
+        var original = new AgentPropertiesDefinition
+        {
+            LocalHostServerAlias = "(local)",
+            UseSqlServerAuthentication = false,
+            SqlLogin = string.Empty
+        };
+
+        var sqlAuth = original with
+        {
+            LocalHostServerAlias = "sql01",
+            UseSqlServerAuthentication = true,
+            SqlLogin = "agent_user",
+            SqlPassword = "p'ssword"
+        };
+
+        var enableSql = AgentProperties.BuildScript(original, sqlAuth);
+        var declareLine = "DECLARE @host_login_password varbinary(512) = CONVERT(varbinary(512), N'p''ssword');";
+        var execLine = "EXEC msdb.dbo.sp_set_sqlagent_properties";
+        Assert.Contains(declareLine, enableSql, StringComparison.Ordinal);
+        Assert.Contains(execLine, enableSql, StringComparison.Ordinal);
+        Assert.True(enableSql.IndexOf(declareLine, StringComparison.Ordinal) < enableSql.IndexOf(execLine, StringComparison.Ordinal));
+        Assert.Contains("@local_host_server = N'sql01'", enableSql, StringComparison.Ordinal);
+        Assert.Contains("@regular_connections = 1", enableSql, StringComparison.Ordinal);
+        Assert.Contains("@host_login_name = N'agent_user'", enableSql, StringComparison.Ordinal);
+        Assert.Contains("@host_login_password = @host_login_password", enableSql, StringComparison.Ordinal);
+        Assert.DoesNotContain("@host_login_password = CONVERT(", enableSql, StringComparison.Ordinal);
+
+        // Changing only the password when SQL Server Authentication is already enabled.
+        var existingSqlAuth = sqlAuth with { SqlPassword = string.Empty };
+        var passwordOnlySql = AgentProperties.BuildScript(existingSqlAuth, existingSqlAuth with { SqlPassword = "new_secret" });
+        Assert.Contains("DECLARE @host_login_password varbinary(512) = CONVERT(varbinary(512), N'new_secret');", passwordOnlySql, StringComparison.Ordinal);
+        Assert.Contains("@host_login_password = @host_login_password", passwordOnlySql, StringComparison.Ordinal);
+        Assert.DoesNotContain("@regular_connections", passwordOnlySql, StringComparison.Ordinal);
+        Assert.DoesNotContain("@host_login_name", passwordOnlySql, StringComparison.Ordinal);
+
+        // Switching back to Windows Authentication omits login/password even if a password text was left in memory.
+        var windowsAuthSql = AgentProperties.BuildScript(existingSqlAuth, existingSqlAuth with
+        {
+            UseSqlServerAuthentication = false,
+            SqlPassword = "ignored"
+        });
+        Assert.Contains("@regular_connections = 0", windowsAuthSql, StringComparison.Ordinal);
+        Assert.DoesNotContain("DECLARE @host_login_password", windowsAuthSql, StringComparison.Ordinal);
+        Assert.DoesNotContain("@host_login_password", windowsAuthSql, StringComparison.Ordinal);
+        Assert.DoesNotContain("@host_login_name", windowsAuthSql, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task P2013_AgentErrorLogContextMenus_ExposeExpectedCommandsAndDefaultAction()
     {
         var model = new ObjectExplorerModel();

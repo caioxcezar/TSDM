@@ -268,7 +268,11 @@ public static class AgentProperties
         var statements = new List<string>();
         var agentParams = BuildAgentPropertyParameters(original, edited);
         if (agentParams.Count > 0)
+        {
+            if (edited.UseSqlServerAuthentication && !string.IsNullOrEmpty(edited.SqlPassword))
+                statements.Add($"DECLARE @host_login_password varbinary(512) = CONVERT(varbinary(512), {Quote(edited.SqlPassword)});");
             statements.Add($"EXEC msdb.dbo.sp_set_sqlagent_properties\n    {string.Join(",\n    ", agentParams)};");
+        }
 
         var alertParams = BuildAlertInfoParameters(original, edited);
         if (alertParams.Count > 0)
@@ -346,7 +350,7 @@ public static class AgentProperties
         if (edited.UseSqlServerAuthentication && !string.Equals(original.SqlLogin, edited.SqlLogin, StringComparison.Ordinal))
             parameters.Add($"@host_login_name = {Quote(edited.SqlLogin.Trim())}");
         if (edited.UseSqlServerAuthentication && !string.IsNullOrEmpty(edited.SqlPassword))
-            parameters.Add($"@host_login_password = CONVERT(varbinary(512), {Quote(edited.SqlPassword)})");
+            parameters.Add("@host_login_password = @host_login_password");
 
         var originalMaxRows = original.LimitJobHistoryLogSize ? original.MaxJobHistoryLogRows : -1;
         var editedMaxRows = edited.LimitJobHistoryLogSize ? edited.MaxJobHistoryLogRows : -1;
