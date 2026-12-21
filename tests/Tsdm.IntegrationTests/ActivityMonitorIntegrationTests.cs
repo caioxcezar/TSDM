@@ -200,7 +200,16 @@ public class ActivityMonitorIntegrationTests
         Assert.Contains(ioRows1, row => row.Database.Equals("master", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(row.FileName));
         Assert.Contains(ioRows1, row => row.Database.Equals("tempdb", StringComparison.OrdinalIgnoreCase));
         var ioRows2 = ioTracker.Add(now.AddSeconds(10), await monitor.ReadDataFileIoAsync(token));
-        Assert.Equal(ioRows1.Count, ioRows2.Count);
+        // Total file count can change while parallel tests create or drop temporary databases,
+        // so verify stable system databases and non-negative delta rates on the second sample.
+        Assert.Contains(ioRows2, row => row.Database.Equals("master", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(row.FileName));
+        Assert.Contains(ioRows2, row => row.Database.Equals("tempdb", StringComparison.OrdinalIgnoreCase));
+        Assert.All(ioRows2, row =>
+        {
+            Assert.True(row.MbPerSecRead >= 0);
+            Assert.True(row.MbPerSecWritten >= 0);
+            Assert.True(row.ResponseTimeMs >= 0);
+        });
 
         // 3. Recent Expensive Queries (excludes monitor's own queries and fetches Showplan XML)
         var marker = $"tsdm_p10_{Guid.NewGuid():N}";
