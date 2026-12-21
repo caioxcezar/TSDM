@@ -55,9 +55,27 @@ public sealed class SqlAgentJobSession(SqlConnection connection) : IAgentJobSess
         """;
 
     internal const string DefaultsSql = """
-        SELECT ISNULL(SUSER_SNAME(), N'');
+        SELECT ISNULL(SUSER_SNAME(), N''), CONVERT(int, ISNULL(IS_SRVROLEMEMBER('sysadmin'), 0));
         SELECT name FROM msdb.dbo.syscategories WHERE category_class = 1 ORDER BY name;
         SELECT name FROM sys.databases WHERE state = 0 ORDER BY name;
+        """;
+
+    internal const string OperatorsSql = "SELECT name FROM msdb.dbo.sysoperators ORDER BY name;";
+
+    internal const string JobAlertsSql = """
+        SELECT a.name, a.enabled, a.message_id, a.severity, a.database_name, a.event_description_keyword,
+               a.performance_condition, j.name, a.include_event_description, a.notification_message,
+               a.delay_between_responses
+        FROM msdb.dbo.sysalerts AS a
+        LEFT JOIN msdb.dbo.sysjobs_view AS j ON j.job_id = a.job_id
+        WHERE a.job_id = @job_id
+        ORDER BY a.name;
+        SELECT a.name, o.name, n.notification_method
+        FROM msdb.dbo.sysnotifications AS n
+        JOIN msdb.dbo.sysalerts AS a ON a.id = n.alert_id
+        JOIN msdb.dbo.sysoperators AS o ON o.id = n.operator_id
+        WHERE a.job_id = @job_id
+        ORDER BY a.name, o.name;
         """;
 
     internal const string CmdExecProxiesSql = """
@@ -71,14 +89,19 @@ public sealed class SqlAgentJobSession(SqlConnection connection) : IAgentJobSess
 
     public async Task<AgentJobDefaults> LoadDefaultsAsync(CancellationToken cancellationToken = default)
     {
-        string owner;
+        var owner = "";
+        var canAlterAlerts = false;
         var categories = new List<string>();
         var databases = new List<string>();
         await using (var command = connection.CreateCommand())
         {
             command.CommandText = DefaultsSql;
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            owner = await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? reader.GetString(0) : "";
+            if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                owner = reader.GetString(0);
+                canAlterAlerts = Int(reader, 1) == 1;
+            }
             await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                 categories.Add(reader.GetString(0));
@@ -100,14 +123,28 @@ public sealed class SqlAgentJobSession(SqlConnection connection) : IAgentJobSess
         {
             // Logins outside sysadmin may not read the proxy tables; Run as then offers only the Agent account.
         }
-        return new AgentJobDefaults(owner, categories, databases, proxies);
+
+        var operators = new List<string>();
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = OperatorsSql;
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                operators.Add(reader.GetString(0));
+        }
+        catch (SqlException)
+        {
+            // Logins without permission on sysoperators still open Job Properties.
+        }
+        return new AgentJobDefaults(owner, categories, databases, proxies, operators, canAlterAlerts);
     }
 
     public async Task<AgentJobRecord?> LoadJobAsync(string jobName, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(jobName);
         Guid jobId;
-        Func<IReadOnlyList<AgentJobStepRecord>, IReadOnlyList<AgentJobScheduleRecord>, AgentJobRecord> build;
+        Func<IReadOnlyList<AgentJobStepRecord>, IReadOnlyList<AgentJobScheduleRecord>, IReadOnlyList<AgentAlertDefinition>, AgentJobRecord> build;
         await using (var command = connection.CreateCommand())
         {
             command.CommandText = JobSql;
@@ -131,8 +168,8 @@ public sealed class SqlAgentJobSession(SqlConnection connection) : IAgentJobSess
             DateTime? created = reader.IsDBNull(13) ? null : reader.GetDateTime(13);
             DateTime? modified = reader.IsDBNull(14) ? null : reader.GetDateTime(14);
             var lastRun = AgentDateTime(Int(reader, 15), Int(reader, 16));
-            build = (steps, schedules) => new AgentJobRecord(jobId, name, enabled, description, category, owner, startStep,
-                eventLog, email, page, delete, emailOperator, pageOperator, created, modified, lastRun, steps, schedules);
+            build = (steps, schedules, alerts) => new AgentJobRecord(jobId, name, enabled, description, category, owner, startStep,
+                eventLog, email, page, delete, emailOperator, pageOperator, created, modified, lastRun, steps, schedules, alerts);
         }
 
         var stepRows = new List<AgentJobStepRecord>();
@@ -158,8 +195,42 @@ public sealed class SqlAgentJobSession(SqlConnection connection) : IAgentJobSess
             command.Parameters.Add(new SqlParameter("@job_id", System.Data.SqlDbType.UniqueIdentifier) { Value = jobId });
             await ReadSchedulesAsync(command, schedules, cancellationToken).ConfigureAwait(false);
         }
-        return build(stepRows, schedules);
+
+        var alerts = new List<AgentAlertDefinition>();
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = JobAlertsSql;
+            command.Parameters.Add(new SqlParameter("@job_id", System.Data.SqlDbType.UniqueIdentifier) { Value = jobId });
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                alerts.Add(SqlAgentAlertSession.ReadAlert(reader));
+
+            var byAlert = new Dictionary<string, List<AgentAlertNotification>>(StringComparer.OrdinalIgnoreCase);
+            await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var alertName = reader.GetString(0);
+                var method = Int(reader, 2);
+                if (!byAlert.TryGetValue(alertName, out var list))
+                    byAlert[alertName] = list = [];
+                list.Add(new(reader.GetString(1), (method & 1) != 0, (method & 2) != 0));
+            }
+            for (var i = 0; i < alerts.Count; i++)
+            {
+                if (byAlert.TryGetValue(alerts[i].Name, out var list))
+                    alerts[i] = alerts[i] with { Notifications = list };
+            }
+        }
+        catch (SqlException)
+        {
+            // Logins without permission on sysalerts still load the job.
+        }
+        return build(stepRows, schedules, alerts);
     }
+
+    public Task<AgentAlertCatalog> LoadAlertCatalogAsync(CancellationToken cancellationToken = default) =>
+        SqlAgentAlertSession.LoadCatalogAsync(connection, cancellationToken);
 
     public async Task<IReadOnlyList<AgentJobScheduleRecord>> LoadOwnerSchedulesAsync(string owner,
         CancellationToken cancellationToken = default)

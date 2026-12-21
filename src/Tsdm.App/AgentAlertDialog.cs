@@ -369,6 +369,7 @@ internal sealed class AgentAlertResponsePage : ScrollViewer
     };
     private readonly List<(string Name, CheckBox Email, CheckBox Pager)> _rows = [];
     private bool _syncing;
+    private bool _jobLocked;
 
     public AgentAlertResponsePage(Localizer language)
     {
@@ -435,16 +436,28 @@ internal sealed class AgentAlertResponsePage : ScrollViewer
 
     public event Action? Changed;
 
-    public void Load(AgentAlertCatalog catalog, AgentAlertDefinition alert)
+    public void Load(AgentAlertCatalog catalog, AgentAlertDefinition alert, string? lockedJobName = null)
     {
         _syncing = true;
+        _jobLocked = lockedJobName is not null;
         try
         {
-            _job.ItemsSource = alert.JobName is { } current && !catalog.Jobs.Contains(current, StringComparer.Ordinal)
-                ? [current, .. catalog.Jobs]
-                : catalog.Jobs;
-            _job.SelectedItem = alert.JobName;
-            _executeJob.IsChecked = alert.JobName is not null;
+            if (lockedJobName is not null)
+            {
+                _job.ItemsSource = new[] { lockedJobName };
+                _job.SelectedIndex = 0;
+                _executeJob.IsChecked = true;
+                _executeJob.IsEnabled = false;
+            }
+            else
+            {
+                _executeJob.IsEnabled = true;
+                _job.ItemsSource = alert.JobName is { } current && !catalog.Jobs.Contains(current, StringComparer.Ordinal)
+                    ? [current, .. catalog.Jobs]
+                    : catalog.Jobs;
+                _job.SelectedItem = alert.JobName;
+                _executeJob.IsChecked = alert.JobName is not null;
+            }
 
             var notifications = alert.ActiveNotifications.ToDictionary(item => item.OperatorName, StringComparer.OrdinalIgnoreCase);
             var names = catalog.Operators.Concat(notifications.Keys).Distinct(StringComparer.OrdinalIgnoreCase)
@@ -522,7 +535,7 @@ internal sealed class AgentAlertResponsePage : ScrollViewer
 
     private void UpdateState()
     {
-        _job.IsEnabled = _executeJob.IsChecked == true;
+        _job.IsEnabled = !_jobLocked && _executeJob.IsChecked == true;
         _operators.IsEnabled = _notify.IsChecked == true;
     }
 }

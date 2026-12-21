@@ -75,15 +75,33 @@ public class StandardReportIntegrationTests
         }
         finally
         {
-            await ExecuteAsync(setup, $"""
-                IF EXISTS (SELECT 1 FROM sys.dm_exec_sessions WHERE login_name = N'{login}')
-                BEGIN
+            // SQL Server finishes session teardown and KILL asynchronously, so guard KILL against
+            // already-closed sessions and retry while DROP LOGIN reports 15434 (still logged in).
+            for (var attempt = 1; ; attempt++)
+            {
+                var stillLoggedIn = false;
+                var result = await setup.ExecuteAsync($"""
                     DECLARE @kill nvarchar(max) = N'';
-                    SELECT @kill += N'KILL ' + CAST(session_id AS nvarchar(10)) + N';' FROM sys.dm_exec_sessions WHERE login_name = N'{login}';
-                    EXEC (@kill);
-                END;
-                IF SUSER_ID(N'{login}') IS NOT NULL DROP LOGIN [{login}];
-                """, ct);
+                    SELECT @kill += N'BEGIN TRY KILL ' + CAST(session_id AS nvarchar(10)) + N'; END TRY BEGIN CATCH END CATCH;'
+                    FROM sys.dm_exec_sessions WHERE login_name = N'{login}';
+                    IF LEN(@kill) > 0 EXEC (@kill);
+                    IF SUSER_ID(N'{login}') IS NOT NULL DROP LOGIN [{login}];
+                    """,
+                    ev =>
+                    {
+                        if (ev is BatchEvent.Diagnostic { Number: 15434 })
+                            stillLoggedIn = true;
+                    },
+                    CancellationToken.None);
+                if (result.Outcome == BatchOutcome.Succeeded)
+                    break;
+                if (!stillLoggedIn || attempt >= 40)
+                {
+                    Assert.Equal(BatchOutcome.Succeeded, result.Outcome);
+                    break;
+                }
+                await Task.Delay(250, CancellationToken.None);
+            }
         }
     }
 

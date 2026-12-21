@@ -83,11 +83,17 @@ public sealed partial class MainWindow
         return dialog;
     }
 
-    private Task RefreshJobsFolderAsync(ObjectExplorerNode serverRoot) =>
-        ObjectExplorerModel.FindAgentNode(serverRoot)?.Children
-            .FirstOrDefault(child => child.FolderKind == ObjectExplorerFolderKind.Jobs) is { HasCompletedLoad: true } jobs
-            ? Explorer.RefreshNodeAsync(jobs)
-            : Task.CompletedTask;
+    private async Task RefreshJobsFolderAsync(ObjectExplorerNode serverRoot)
+    {
+        var agent = ObjectExplorerModel.FindAgentNode(serverRoot);
+        if (agent is null)
+            return;
+        foreach (var kind in new[] { ObjectExplorerFolderKind.Jobs, ObjectExplorerFolderKind.AgentAlerts })
+        {
+            if (agent.Children.FirstOrDefault(child => child.FolderKind == kind) is { HasCompletedLoad: true } folder)
+                await Explorer.RefreshNodeAsync(folder);
+        }
+    }
 
     private async Task ScriptSelectedAgentJobAsync(Localizer language, bool create, bool drop)
     {
