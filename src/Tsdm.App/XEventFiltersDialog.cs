@@ -194,7 +194,7 @@ internal sealed class XEventFiltersDialog : Window
         _validationText = new TextBlock
         {
             Name = "XEventFiltersValidationText",
-            Foreground = Brushes.IndianRed,
+            [!TextBlock.ForegroundProperty] = new DynamicResourceExtension("ErrorIconBrush"),
             IsVisible = false,
             TextWrapping = TextWrapping.Wrap
         };
