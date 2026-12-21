@@ -688,6 +688,7 @@ public sealed partial class MainWindow : Window
         var tableDesignerNumber = 0;
         var errorLogNumber = 0;
         var reportNumber = 0;
+        var queryStoreReportNumber = 0;
         var activityMonitorNumber = 0;
         var newTableNumber = 0;
         var textFileNumber = 0;
@@ -843,6 +844,10 @@ public sealed partial class MainWindow : Window
             Commands.Global.RegisterParameterized(ObjectExplorerContextMenuBuilder.OpenStandardReportCommandName,
                 parameter => _ = OpenStandardReportAsync(parameter as string),
                 parameter => FindStandardReportTarget(parameter as string) != null);
+            // P2-015 §4, §6: Query Store ▸ <report> ▸ Open opens the report document for the database.
+            Commands.Global.Register(QueryStore.OpenReportCommandName, () => _ = OpenQueryStoreReportAsync(),
+                () => GetTargetDocumentDock() != null &&
+                    Explorer.SelectedNode is { ServerRoot.Connection: IServerSession } node && QueryStore.CanOpen(node));
             Commands.Global.Register("ActivityMonitor", () => _ = OpenActivityMonitorAsync(), () => GetTargetDocumentDock() != null);
             // P2-013 §4, §6: Job Activity Monitor ▸ View Job Activity opens the monitor tab for the server.
             Commands.Global.Register(ObjectExplorerContextMenuBuilder.ViewJobActivityCommandName, () => OpenJobActivityMonitor(),
@@ -4808,6 +4813,83 @@ public sealed partial class MainWindow : Window
             }
 
             void OnWindowClosed(object? sender, EventArgs args) => view.Close();
+        }
+
+        // P2-015 §4, §7.2: one tab per report and database; the report reads Query Store on its own connections.
+        async Task OpenQueryStoreReportAsync()
+        {
+            if (GetTargetDocumentDock() == null ||
+                Explorer.SelectedNode is not { ServerRoot.Connection: IServerSession session } node ||
+                !QueryStore.CanOpen(node) || QueryStore.GetReport(node) is not { } report)
+                return;
+            var database = node.DatabaseName!;
+            var serverRoot = node.ServerRoot;
+            if (factory.GetOpenDocuments(layout).FirstOrDefault(doc =>
+                    doc.Content is QueryStoreReportView open && open.ServerRoot == serverRoot &&
+                    open.Report.Kind == report.Kind &&
+                    string.Equals(open.Database, database, StringComparison.Ordinal)) is { } existing)
+            {
+                ActivateDocumentWindow(existing);
+                return;
+            }
+
+            IQueryStoreReportSource source;
+            try
+            {
+                source = session.OpenQueryStoreReportSource(database);
+            }
+            catch (Exception error) when (error is NotSupportedException or ObjectDisposedException)
+            {
+                await new ErrorDialog(language[report.LabelKey], language.Format("QueryStoreFailed", error.Message),
+                    OperationErrors.Capture(error)).ShowDialog(this);
+                return;
+            }
+            var server = !string.IsNullOrWhiteSpace(session.Facts.Server) ? session.Facts.Server : serverRoot.BaseText;
+            var view = new QueryStoreReportView(language, serverRoot, server, database, report, source)
+            {
+                CommandsChanged = Commands.Refresh
+            };
+            view.QueryTextRequested += text => _ = OpenQueryStoreTextAsync(session, database, text);
+            var tab = new Document
+            {
+                Id = FormattableString.Invariant($"query-store-report-{++queryStoreReportNumber}"),
+                Title = view.TabTitle,
+                Content = view
+            };
+            view.TitleChanged += () => tab.Title = view.TabTitle;
+            tab.SetValue(CommandScopeProperty, view.Commands);
+            tab.SetValue(KeyScopeProperty, KeyBindingScopes.Report);
+            factory.DockableClosed += OnTabClosed;
+            Closed += OnWindowClosed;
+            InsertNewDocument(tab);
+            await view.RefreshAsync();
+
+            void OnTabClosed(object? sender, DockableClosedEventArgs args)
+            {
+                if (args.Dockable != tab)
+                    return;
+                view.Close();
+                factory.DockableClosed -= OnTabClosed;
+                Closed -= OnWindowClosed;
+            }
+
+            void OnWindowClosed(object? sender, EventArgs args) => view.Close();
+        }
+
+        // P2-015 §5 View query text: a new editor connected to the report's database holds the statement text.
+        async Task OpenQueryStoreTextAsync(IServerSession targetSession, string database, string text)
+        {
+            IQuerySession? querySession = null;
+            try
+            {
+                querySession = await targetSession.OpenQuerySessionAsync(database, CancellationToken.None);
+            }
+            catch (Exception error) when (error is DbException or InvalidOperationException or NotSupportedException
+                or CertificateValidationException or IOException)
+            {
+                // Fall back to a disconnected editor so the text is still available.
+            }
+            OpenQuery(querySession, initialText: text);
         }
 
         Func<Task<bool>> CaptureErrorLogReopen(ServerFacts facts, string serverName, int archiveNumber, string logName) =>

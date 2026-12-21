@@ -27,7 +27,12 @@ Wait Statistics; the full set is `UNSPECIFIED (OQ-032)` best guess):
 └─ 📊 Tracked Queries
 ```
 
-Report document tab, title `<report name> [<database>]`. Three panes (documented for Top
+Each report node shows `Open` (bold, double-click); a node whose report has not shipped yet shows it
+disabled (P-41 opens Top Resource Consuming Queries; Regressed Queries lands with P-42 and the
+other views with P-43).
+
+Report document tab, title `<report name> [<database>]`; opening the same report of the same
+database again activates its tab. Three panes (documented for Top
 Resource Consuming Queries: histogram left, plan summary right, plan below):
 
 ```
@@ -48,13 +53,13 @@ Resource Consuming Queries: histogram left, plan summary right, plan below):
 | Control | Behavior |
 | --- | --- |
 | Metric | Duration (ms) (default), CPU Time (ms), Logical Reads (KB), Logical Writes (KB), Physical Reads (KB), CLR Time (ms), DOP, Memory Consumption (KB), Row Count, Log Memory Used (KB), Temp DB Memory Used (KB), Wait Time (ms) (the first four are documented). |
-| Statistic | Total (default for most), Avg, Max, Min, Std Dev (documented). |
+| Statistic | Total (default for most), Avg, Max, Min, Std Dev (documented). Choosing a metric selects its default statistic: Avg for DOP †, Total for the others. |
 | Refresh | Reloads. |
-| Grid/chart toggle | Left pane as bar chart or grid (documented). |
+| Grid/chart toggle | Left pane as bar chart or grid (documented). The button names the view it switches to (`Grid` / `Chart`) †; the grid columns are Query Id, Object, Value, Executions, Plans †. |
 | View query text | Opens the query text in a new editor (documented). |
-| Configure | Time interval (Last 5 minutes … Last month, Custom), number of queries returned (Top n), minimum plan count. |
+| Configure | Time interval (Last 5 minutes … Last month, Custom), number of queries returned (Top n), minimum plan count. † TSDM offers the presets Last 5 minutes, Last 15 minutes, Last 30 minutes, Last hour (default), Last 12 hours, Last day, Last 2 days, Last week and Last month, measured back from the server clock; Custom is not offered yet. Top n defaults to 25 (1–1000), minimum plan count to 1. Apply reloads the report. |
 | Bar / row | Selecting a query fills the plan summary. |
-| Plan point | Selecting a plan shows it below; Ctrl+click selects a second plan for Compare. |
+| Plan point | Selecting a plan shows it below; Ctrl+click selects a second plan for Compare. A plan list under the chart (`Plan <id>`, `Plan <id> (forced ✔)`, swatch in the plan's color) selects plans from the keyboard †. After a load the previously selected plan stays selected, otherwise the plan of the latest interval is shown †. |
 | Force Plan / Unforce Plan | Confirmation, then forces/unforces the selected plan for the query (documented). A forced plan shows a check mark. |
 | Compare | Opens the two selected plans in the comparison view (P2-001; documented). |
 
@@ -74,9 +79,11 @@ the queries contributing to the selected category (documented); **Tracked Querie
 
 ## 7. Behavior
 1. The folder is hidden when Query Store is off for the database or the engine does not support
-   it.
+   it. Expanding (or refreshing) a database reads `sys.database_query_store_options.actual_state`;
+   a login that cannot read it sees no folder †.
 2. Reports run on their own connection; long queries show a progress overlay and can be
-   canceled.
+   canceled. Each read (top queries, plan summary, plan XML, query text) opens its own connection
+   in the database. A failed read shows the server error in the report.
 3. Force Plan failure (plan no longer available) shows the server error.
 4. Reports are read-only apart from force/unforce.
 
@@ -87,6 +94,14 @@ F5 refresh.
 Reads: `sys.query_store_query`, `sys.query_store_query_text`, `sys.query_store_plan`,
 `sys.query_store_runtime_stats`, `sys.query_store_runtime_stats_interval`,
 `sys.query_store_wait_stats`, `sys.database_query_store_options`.
+Statistics †: runtime stats store per-interval averages, so Total is `SUM(avg_<x> * count_executions)`,
+Avg is that total divided by `SUM(count_executions)`, Max / Min use `max_<x>` / `min_<x>`, and
+Std Dev pools the interval variances weighted by executions. Wait Time reads
+`sys.query_store_wait_stats` (`total_query_wait_time_ms` for Total, unweighted averages of the
+other columns). Units: µs → ms, 8 KB pages → KB, log bytes → KB. Top Resource Consuming Queries
+keeps intervals whose `end_time` falls in the selected interval, groups by `query_id`, applies
+the minimum plan count and orders by the value, descending.
+
 Writes: `EXEC sp_query_store_force_plan @query_id, @plan_id`,
 `EXEC sp_query_store_unforce_plan @query_id, @plan_id`, `ALTER DATABASE … SET QUERY_STORE (…)`,
 `ALTER DATABASE … SET QUERY_STORE CLEAR`.
@@ -95,12 +110,12 @@ Writes: `EXEC sp_query_store_force_plan @query_id, @plan_id`,
 None.
 
 ## 11. Acceptance criteria
-- [ ] A database with Query Store enabled shows a Query Store folder with the report nodes after refresh.
-- [ ] Top Resource Consuming Queries shows a bar chart, a plan summary for the selected query and the selected plan's graphical plan.
-- [ ] Changing Metric and Statistic reloads the chart.
+- [x] A database with Query Store enabled shows a Query Store folder with the report nodes after refresh.
+- [x] Top Resource Consuming Queries shows a bar chart, a plan summary for the selected query and the selected plan's graphical plan.
+- [x] Changing Metric and Statistic reloads the chart.
 - [ ] Force Plan marks the plan as forced and `sys.query_store_plan.is_forced_plan` becomes 1; Unforce reverses it.
-- [ ] View query text opens the text in a new editor.
-- [ ] A database with Query Store off shows no folder.
+- [x] View query text opens the text in a new editor.
+- [x] A database with Query Store off shows no folder.
 
 ## 12. Dependencies
 P2-001, OE-002, DLG-004, SH-006.
