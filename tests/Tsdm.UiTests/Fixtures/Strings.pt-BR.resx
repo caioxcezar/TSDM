@@ -62,4 +62,60 @@
     <value>Arquivo ausente: {0}. Remover da lista?</value>
     <comment>Test translation for the missing recent file prompt. The argument is the file path.</comment>
   </data>
+  <data name="FilterOperatorContains" xml:space="preserve">
+    <value>Contém (teste)</value>
+    <comment>Test fixture only.</comment>
+  </data>
+  <data name="FilterOperatorDoesNotContain" xml:space="preserve">
+    <value>Não contém (teste)</value>
+    <comment>Test fixture only.</comment>
+  </data>
+  <data name="XEventFiltersOperatorIsNull" xml:space="preserve">
+    <value>É nulo (teste)</value>
+    <comment>Test fixture only.</comment>
+  </data>
+  <data name="XEventFiltersOperatorIsNotNull" xml:space="preserve">
+    <value>Não é nulo (teste)</value>
+    <comment>Test fixture only.</comment>
+  </data>
+  <data name="XEventFiltersCombinatorAnd" xml:space="preserve">
+    <value>E (teste)</value>
+    <comment>Test fixture only.</comment>
+  </data>
+  <data name="XEventFiltersCombinatorOr" xml:space="preserve">
+    <value>Ou (teste)</value>
+    <comment>Test fixture only.</comment>
+  </data>
+  <data name="XEventChooseColumnsAddName" xml:space="preserve">
+    <value>Adicionar colunas selecionadas (teste)</value>
+    <comment>Test fixture only.</comment>
+  </data>
+  <data name="XEventChooseColumnsRemoveName" xml:space="preserve">
+    <value>Remover colunas selecionadas (teste)</value>
+    <comment>Test fixture only.</comment>
+  </data>
+  <data name="XEventChooseColumnsAddAllName" xml:space="preserve">
+    <value>Adicionar todas as colunas (teste)</value>
+    <comment>Test fixture only.</comment>
+  </data>
+  <data name="XEventChooseColumnsMergeSourcesName" xml:space="preserve">
+    <value>Campos de origem para mesclar (teste)</value>
+    <comment>Test fixture only.</comment>
+  </data>
+  <data name="XEventGroupingAddName" xml:space="preserve">
+    <value>Adicionar coluna de agrupamento (teste)</value>
+    <comment>Test fixture only.</comment>
+  </data>
+  <data name="XEventGroupingRemoveName" xml:space="preserve">
+    <value>Remover coluna de agrupamento (teste)</value>
+    <comment>Test fixture only.</comment>
+  </data>
+  <data name="XEventGroupingFunctionName" xml:space="preserve">
+    <value>Função de agregação (teste)</value>
+    <comment>Test fixture only.</comment>
+  </data>
+  <data name="XEventGroupingFieldName" xml:space="preserve">
+    <value>Campo de agregação (teste)</value>
+    <comment>Test fixture only.</comment>
+  </data>
 </root>

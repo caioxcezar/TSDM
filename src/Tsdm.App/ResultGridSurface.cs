@@ -166,6 +166,8 @@ internal sealed class ResultGridSurface : Control
 
     /// <summary>Optional row-header glyph state provider for Edit Top Rows (OE-007 §5).</summary>
     public Func<int, EditRowHeaderState>? GetRowHeaderState { get; set; }
+    public Func<int, bool>? InterceptColumnHeaderClick { get; set; }
+    public GridCell? LastRightClickedHit { get; private set; }
 
     /// <summary>Optional hook that intercepts a selection or navigation operation whose resulting active row is
     /// <c>targetRow</c>. Receives <c>targetRow</c> and a continuation receiving the active <see cref="ResultGridSurface"/>
@@ -672,6 +674,11 @@ internal sealed class ResultGridSurface : Control
             else if (target.Row == -1)
             {
                 int targetColumn = target.Column;
+                if (InterceptColumnHeaderClick?.Invoke(targetColumn) == true)
+                {
+                    e.Handled = true;
+                    return;
+                }
                 var anchor = Selection.FocusCell ?? new GridCell(0, targetColumn);
                 int targetRow = shift ? anchor.Row : 0;
                 if (_editRows && InterceptRowChange?.Invoke(targetRow, (surface, rowShift) =>
@@ -729,24 +736,26 @@ internal sealed class ResultGridSurface : Control
                 }
             }
         }
-        else if (_editRows && properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed
-            && hit is { Row: >= 0, Column: -1 } header)
+        else if (properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed)
         {
-            if (!Selection.IsWholeRowSelected(header.Row) &&
-                InterceptRowChange?.Invoke(header.Row, (surface, shift) =>
-                    surface.ApplySelectRow(header.Row + shift, extend: false, add: false)) != true)
-                ApplySelectRow(header.Row, extend: false, add: false);
-        }
-        else if (properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed
-            && hit is { Row: >= 0, Column: >= 0 } rightHit && !Selection.IsSelected(rightHit))
-        {
-            if (_editRows && InterceptRowChange?.Invoke(rightHit.Row, (surface, rowShift) =>
-                    surface.ApplySelectCell(rightHit.Row + rowShift, rightHit.Column, extend: false, add: false)) == true)
+            LastRightClickedHit = hit;
+            if (_editRows && hit is { Row: >= 0, Column: -1 } header)
             {
-                e.Handled = true;
-                return;
+                if (!Selection.IsWholeRowSelected(header.Row) &&
+                    InterceptRowChange?.Invoke(header.Row, (surface, shift) =>
+                        surface.ApplySelectRow(header.Row + shift, extend: false, add: false)) != true)
+                    ApplySelectRow(header.Row, extend: false, add: false);
             }
-            ApplySelectCell(rightHit.Row, rightHit.Column, extend: false, add: false);
+            else if (hit is { Row: >= 0, Column: >= 0 } rightHit && !Selection.IsSelected(rightHit))
+            {
+                if (_editRows && InterceptRowChange?.Invoke(rightHit.Row, (surface, rowShift) =>
+                        surface.ApplySelectCell(rightHit.Row + rowShift, rightHit.Column, extend: false, add: false)) == true)
+                {
+                    e.Handled = true;
+                    return;
+                }
+                ApplySelectCell(rightHit.Row, rightHit.Column, extend: false, add: false);
+            }
         }
         e.Handled = true;
     }
