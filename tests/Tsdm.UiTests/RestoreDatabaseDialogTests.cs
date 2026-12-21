@@ -265,9 +265,11 @@ public partial class RestoreDatabaseDialogTests
             return Assert.Single(Window.OwnedWindows, window => window.Name == "RestoreDatabaseDialog" && window.IsVisible);
         }
 
-        /// <summary>Device [...] → Select backup devices → Add (server file picker) → OK.</summary>
+        /// <summary>Device radio → Device [...] → Select backup devices → Add (server file picker) → OK.</summary>
         public async Task SelectDeviceAsync(Window dialog)
         {
+            Find<RadioButton>(dialog, "RestoreSourceFromDevice").IsChecked = true;
+            await IdleAsync();
             Click(Find<Button>(dialog, "RestoreDeviceBrowse"));
             await IdleAsync();
             var devices = Assert.IsType<RestoreSelectDevicesDialog>(Assert.Single(dialog.OwnedWindows));
@@ -290,6 +292,8 @@ public partial class RestoreDatabaseDialogTests
     {
         public List<string> Listed { get; } = [];
         public List<string> HeadersRead { get; } = [];
+        public List<string> HistoryRead { get; } = [];
+        public Dictionary<string, IReadOnlyList<RestoreBackupSet>> HistorySets { get; } = new(StringComparer.OrdinalIgnoreCase);
         public (string, int)? FileListRead { get; private set; }
         public List<int> Verified { get; } = [];
         public HashSet<int> InvalidPositions { get; } = [];
@@ -318,6 +322,16 @@ public partial class RestoreDatabaseDialogTests
 
         public Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<string>>(["ExistingDb"]);
+
+        public Task<IReadOnlyList<string>> ListBackupHistoryDatabasesAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<string>>(HistorySets.Keys.OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToList());
+
+        public Task<IReadOnlyList<RestoreBackupSet>> ReadBackupHistoryAsync(string databaseName, CancellationToken cancellationToken = default)
+        {
+            HistoryRead.Add(databaseName);
+            return Task.FromResult<IReadOnlyList<RestoreBackupSet>>(
+                HistorySets.TryGetValue(databaseName, out var sets) ? sets : []);
+        }
 
         public Task<IReadOnlyList<RestoreBackupSet>> ReadBackupSetsAsync(string devicePath, CancellationToken cancellationToken = default)
         {

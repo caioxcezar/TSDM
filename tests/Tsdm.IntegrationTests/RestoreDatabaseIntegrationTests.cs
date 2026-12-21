@@ -244,6 +244,107 @@ public class RestoreDatabaseIntegrationTests
         }
     }
 
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task P2012_P32_HistoryPlanAndPointInTimeTimelineRestoreOnTheServer(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var query = await explorer.OpenQuerySessionAsync(token);
+        var source = $"tsdm_rhist_{Guid.NewGuid():N}";
+        var copy = source + "_pit";
+        var taskSession = await SqlRestoreDatabaseSession.OpenAsync(explorer, token);
+        await using var session = taskSession.Connection;
+        var folder = await session.LoadDefaultBackupDirectoryAsync(token);
+        var fullDevice = ServerPath.Parse(folder)!.Append(folder, source + "_full.bak");
+        var logDevice = ServerPath.Parse(folder)!.Append(folder, source + "_log.trn");
+
+        try
+        {
+            await Execute($"""
+                CREATE DATABASE [{source}];
+                ALTER DATABASE [{source}] SET RECOVERY FULL;
+                EXEC (N'CREATE TABLE [{source}].dbo.t (id int); INSERT [{source}].dbo.t VALUES (1);');
+                BACKUP DATABASE [{source}] TO DISK = N'{fullDevice}' WITH FORMAT, INIT, NAME = N'{source}-Full';
+                INSERT [{source}].dbo.t VALUES (2);
+                WAITFOR DELAY '00:00:02';
+                """);
+
+            var targetText = await Scalar("SELECT CONVERT(varchar(19), GETDATE(), 126);");
+            Assert.False(string.IsNullOrWhiteSpace(targetText));
+            var targetTime = DateTime.ParseExact(targetText!, "yyyy-MM-ddTHH:mm:ss",
+                System.Globalization.CultureInfo.InvariantCulture);
+
+            await Execute($"""
+                WAITFOR DELAY '00:00:02';
+                INSERT [{source}].dbo.t VALUES (3);
+                BACKUP LOG [{source}] TO DISK = N'{logDevice}' WITH FORMAT, INIT, NAME = N'{source}-Log';
+                """);
+
+            // P2-012 §5: Source -> Database lists databases with msdb backup history.
+            var historyDatabases = await session.ListBackupHistoryDatabasesAsync(token);
+            Assert.Contains(source, historyDatabases);
+
+            // P2-012 §9: ReadBackupHistoryAsync reads backupset + backupmediafamily for the database.
+            var history = await session.ReadBackupHistoryAsync(source, token);
+            Assert.Equal([RestoreBackupType.Full, RestoreBackupType.TransactionLog], history.Select(set => set.Type));
+            Assert.Equal(fullDevice, history[0].DevicePath);
+            Assert.Equal(logDevice, history[1].DevicePath);
+
+            // Build history-based plan and apply Timeline point-in-time target.
+            var model = new RestoreDatabaseModel(source);
+            model.SetExistingDatabases(await session.ListDatabasesAsync(token));
+            var (data, log) = await session.LoadDefaultFileFoldersAsync(token);
+            model.SetDefaultFolders(data, log);
+            model.SetHistoryDatabases(historyDatabases);
+            model.SetHistoryBackupSets(source, history);
+            model.SetFiles(await session.ReadFileListAsync(history[0], token));
+            model.DestinationDatabase = copy;
+            model.TargetTime = targetTime;
+
+            Assert.Equal(2, model.CheckedSets.Count);
+            Assert.Contains("STOPAT = N'" + targetTime.ToString("yyyy-MM-ddTHH:mm:ss",
+                System.Globalization.CultureInfo.InvariantCulture) + "'", model.BuildScript(), StringComparison.Ordinal);
+
+            await session.RestoreAsync(model.BuildBatches(), new SyncProgress(_ => { }), token);
+
+            // Row 1 and 2 existed before targetTime; row 3 was inserted after targetTime and must not be present.
+            Assert.Equal("2|ONLINE", await Scalar(
+                $"SELECT CONCAT((SELECT COUNT(*) FROM [{copy}].dbo.t), '|', (SELECT state_desc FROM sys.databases WHERE name = N'{copy}'))"));
+        }
+        finally
+        {
+            SqlPools.ClearBeforeRollbackImmediate();
+            foreach (var database in new[] { source, copy })
+                await Execute($"IF DB_ID(N'{database}') IS NOT NULL BEGIN ALTER DATABASE [{database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{database}]; END");
+        }
+
+        async Task Execute(string sql)
+        {
+            Exception? error = null;
+            await query.ExecuteAsync(sql, batch =>
+            {
+                if (batch is BatchEvent.Diagnostic { Severity: > 10 } failed)
+                    error ??= new InvalidOperationException(failed.Text);
+            }, token);
+            if (error is not null)
+                throw error;
+        }
+
+        async Task<string?> Scalar(string sql)
+        {
+            string? value = null;
+            await query.ExecuteAsync(sql, batch =>
+            {
+                if (batch is BatchEvent.Row row)
+                    value = row.Cells[0];
+            }, token);
+            return value;
+        }
+    }
+
     private sealed class SyncProgress(Action<int> report) : IProgress<int>
     {
         public void Report(int value) => report(value);
