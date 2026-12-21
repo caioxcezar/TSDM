@@ -319,7 +319,10 @@ public enum ObjectExplorerFolderKind
 
     /// <summary>Unassigned Proxies under Proxies: proxies active in no subsystem (P2-013 §4). Loaded with Proxies.</summary>
     AgentUnassignedProxies,
-    AgentErrorLogs
+    AgentErrorLogs,
+
+    /// <summary>Query Store folder under a database where the store is not OFF (P2-015 §4).</summary>
+    QueryStore
 }
 
 /// <summary>One node in the Object Explorer tree (OE-001, OE-002).</summary>

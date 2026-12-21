@@ -259,6 +259,7 @@ public static class ObjectExplorerCommands
             case ObjectExplorerNodeKind.Loading:
             case ObjectExplorerNodeKind.ErrorLog:
             case ObjectExplorerNodeKind.AgentErrorLog:
+            case ObjectExplorerNodeKind.QueryStoreReport:
             case ObjectExplorerNodeKind.Agent:
             case ObjectExplorerNodeKind.StoppedAgent:
             case ObjectExplorerNodeKind.AgentJob:

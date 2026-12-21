@@ -60,7 +60,7 @@ public class ObjectExplorerSessionTests
             var tempdb = system.Children.Single(node => node.DatabaseName == "tempdb");
             await model.ExpandNodeAsync(tempdb);
             var databasePath = systemPath + " / tempdb";
-            AssertTrace(databasePath, "SELECT HAS_DBACCESS(@name);");
+            AssertTrace(databasePath, "SELECT HAS_DBACCESS(@name);", QueryStore.StateSql);
 
             var tables = tempdb.Children.Single(node => node.FolderKind == ObjectExplorerFolderKind.Tables);
             const string filterValue = "filter-value-for-o46";
@@ -84,19 +84,24 @@ public class ObjectExplorerSessionTests
             Assert.Empty(log.GetEntries(OutputChannelIds.ObjectExplorer));
             Assert.Empty(log.GetEntries(OutputChannelIds.General));
 
-            string AssertTrace(string nodePath, string expectedSql)
+            // One Begin/End pair per tree query, in order; a database expand also probes Query Store (OE-002 §7.4).
+            string AssertTrace(string nodePath, params string[] expectedSql)
             {
                 var entries = log.GetEntries(OutputChannelIds.ObjectExplorer);
-                Assert.Equal(2, entries.Count);
-                var begin = entries[0].Text;
-                Assert.Matches(@"^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}Z\] Begin ", begin);
-                Assert.Contains($"Begin {nodePath}\n", begin, StringComparison.Ordinal);
-                Assert.Contains(expectedSql, begin, StringComparison.Ordinal);
-                Assert.Contains($"End {nodePath} (", entries[1].Text, StringComparison.Ordinal);
-                Assert.Matches(@"\(\d+(\.\d{1,3})? ms\)$", entries[1].Text);
-                Assert.False(entries[1].IsError);
+                Assert.Equal(2 * expectedSql.Length, entries.Count);
+                for (var i = 0; i < expectedSql.Length; i++)
+                {
+                    var begin = entries[2 * i].Text;
+                    Assert.Matches(@"^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}Z\] Begin ", begin);
+                    Assert.Contains($"Begin {nodePath}\n", begin, StringComparison.Ordinal);
+                    Assert.Contains(expectedSql[i], begin, StringComparison.Ordinal);
+                    Assert.Contains($"End {nodePath} (", entries[2 * i + 1].Text, StringComparison.Ordinal);
+                    Assert.Matches(@"\(\d+(\.\d{1,3})? ms\)$", entries[2 * i + 1].Text);
+                    Assert.False(entries[2 * i + 1].IsError);
+                }
+                var first = entries[0].Text;
                 log.Clear(OutputChannelIds.ObjectExplorer);
-                return begin;
+                return first;
             }
         }
         finally
@@ -290,10 +295,10 @@ public class ObjectExplorerSessionTests
 
         try
         {
-            await ExecuteOkAsync(querySession, $"CREATE DATABASE [{zetaDb}];");
-            await ExecuteOkAsync(querySession, $"CREATE DATABASE [{alphaDb}];");
+            await ExecuteOkAsync(querySession, $"CREATE DATABASE [{zetaDb}]; ALTER DATABASE [{zetaDb}] SET QUERY_STORE = OFF;");
+            await ExecuteOkAsync(querySession, $"CREATE DATABASE [{alphaDb}]; ALTER DATABASE [{alphaDb}] SET QUERY_STORE = OFF;");
             SqlPools.ClearBeforeRollbackImmediate();
-            await ExecuteOkAsync(querySession, $"CREATE DATABASE [{readOnlyDb}]; ALTER DATABASE [{readOnlyDb}] SET READ_ONLY WITH ROLLBACK IMMEDIATE;");
+            await ExecuteOkAsync(querySession, $"CREATE DATABASE [{readOnlyDb}]; ALTER DATABASE [{readOnlyDb}] SET QUERY_STORE = OFF; ALTER DATABASE [{readOnlyDb}] SET READ_ONLY WITH ROLLBACK IMMEDIATE;");
             SqlPools.ClearBeforeRollbackImmediate();
             await ExecuteOkAsync(querySession, $"CREATE DATABASE [{offlineDb}]; ALTER DATABASE [{offlineDb}] SET OFFLINE WITH ROLLBACK IMMEDIATE;");
 

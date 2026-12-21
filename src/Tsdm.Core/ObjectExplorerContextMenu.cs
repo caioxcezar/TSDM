@@ -8,7 +8,8 @@ public enum ObjectExplorerDefaultActionKind
     Modify,
     ViewLog,
     ViewJobActivity,
-    LaunchSession
+    LaunchSession,
+    Open
 }
 
 /// <summary>Resolved default action metadata for one Object Explorer node (OE-004 §5).</summary>
@@ -125,6 +126,13 @@ public static partial class ObjectExplorerContextMenuBuilder
         DefaultLabel: "View Log",
         CommandName: "ViewErrorLog");
 
+    private static readonly ObjectExplorerDefaultAction OpenQueryStoreReportDefaultAction = new(
+        ObjectExplorerDefaultActionKind.Open,
+        Name: "ObjectExplorerOpenQueryStoreReport",
+        LabelKey: "ObjectExplorerOpen",
+        DefaultLabel: "Open",
+        CommandName: QueryStore.OpenReportCommandName);
+
     private static readonly ObjectExplorerDefaultAction LaunchSessionDefaultAction = new(
         ObjectExplorerDefaultActionKind.LaunchSession,
         Name: "XEventLaunchSession",
@@ -230,6 +238,7 @@ public static partial class ObjectExplorerContextMenuBuilder
 
             ObjectExplorerNodeKind.ErrorLog => ViewLogDefaultAction,
             ObjectExplorerNodeKind.AgentErrorLog => ViewAgentLogDefaultAction,
+            ObjectExplorerNodeKind.QueryStoreReport when QueryStore.GetReport(node) != null => OpenQueryStoreReportDefaultAction,
 
             _ when XEventProfiler.IsProfilerSession(node) => LaunchSessionDefaultAction,
             ObjectExplorerNodeKind.Agent when node.FolderKind == ObjectExplorerFolderKind.JobActivityMonitor =>
@@ -314,6 +323,9 @@ public static partial class ObjectExplorerContextMenuBuilder
 
             // XEvent Profiler folder (C-XEVENT): Refresh; Reports is dropped (OE-004 §6.11).
             ObjectExplorerFolderKind.XEventProfiler => BuildRefreshOnlyMenu(),
+
+            // Query Store folder (P2-015 §6): Refresh.
+            ObjectExplorerFolderKind.QueryStore => BuildRefreshOnlyMenu(),
 
             // SQL Server Agent subtree (P2-013 §6)
             _ when IsAgentNode(node) => BuildAgentMenu(node),
@@ -1313,6 +1325,9 @@ public static partial class ObjectExplorerContextMenuBuilder
             or ObjectExplorerNodeKind.ColumnStoreIndex
             or ObjectExplorerNodeKind.DisabledIndex => BuildIndexMenu(node),
         ObjectExplorerNodeKind.Statistics => BuildStatisticMenu(node),
+        // P2-015 §6: a report node offers Open (bold); reports owned by later backlog items render it disabled.
+        ObjectExplorerNodeKind.QueryStoreReport when QueryStore.GetReport(node) != null =>
+            [DefaultActionItem(OpenQueryStoreReportDefaultAction)],
         _ when XEventProfiler.IsProfilerSession(node) => XEventProfiler.BuildProfilerSessionMenu(node),
         _ when XEventProfiler.IsManagementSession(node) => [.. XEventProfiler.BuildManagementSessionItems(node), .. BuildGenericMenu(node)],
         _ => BuildGenericMenu(node)

@@ -252,17 +252,21 @@ public static class ObjectExplorerDatabases
             .ToArray();
     }
 
-    /// <summary>Returns the six child folders of an accessible database in OE-002 #4 order:
-    /// Tables, Views, Synonyms, Programmability, Storage, Security.</summary>
-    public static IReadOnlyList<ObjectExplorerNodeDescriptor> CreateDatabaseChildFolders(string databaseName)
+    /// <summary>Returns the child folders of an accessible database in OE-002 #4 order:
+    /// Tables, Views, Synonyms, Programmability, Query Store (only when <paramref name="includeQueryStore"/>,
+    /// OE-002 §7.4), Storage, Security.</summary>
+    public static IReadOnlyList<ObjectExplorerNodeDescriptor> CreateDatabaseChildFolders(
+        string databaseName,
+        bool includeQueryStore = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
 
-        var folders = new ObjectExplorerNodeDescriptor[DatabaseFolders.Length];
-        for (var i = 0; i < DatabaseFolders.Length; i++)
+        var folders = new List<ObjectExplorerNodeDescriptor>(DatabaseFolders.Length + 1);
+        foreach (var folder in DatabaseFolders)
         {
-            var folder = DatabaseFolders[i];
-            folders[i] = new ObjectExplorerNodeDescriptor(
+            if (folder.Kind == ObjectExplorerFolderKind.Storage && includeQueryStore)
+                folders.Add(QueryStore.CreateFolder(databaseName));
+            folders.Add(new ObjectExplorerNodeDescriptor(
                 Key: folder.Key,
                 Text: folder.DefaultLabel,
                 Kind: ObjectExplorerNodeKind.Folder,
@@ -270,7 +274,7 @@ public static class ObjectExplorerDatabases
                 LabelKey: folder.LabelKey,
                 HasLazyChildren: true,
                 SupportsFiltering: folder.SupportsFiltering,
-                DatabaseName: databaseName);
+                DatabaseName: databaseName));
         }
         return folders;
     }

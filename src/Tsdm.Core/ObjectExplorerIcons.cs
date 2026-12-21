@@ -79,6 +79,9 @@ public enum ObjectExplorerNodeKind
     AgentProxy,
     DisabledAgentProxy,
     AgentErrorLog,
+
+    /// <summary>A report under a database's Query Store folder (P2-015 §4).</summary>
+    QueryStoreReport,
 }
 
 /// <summary>State flags used to resolve OE-003 node icons and overlay badges (OE-003 §5, §7; OQ-012).</summary>
@@ -351,6 +354,7 @@ public static class ObjectExplorerIcons
         ObjectExplorerNodeKind.StoppedEventSession => "xesession.stopped",
         ObjectExplorerNodeKind.ErrorLog => "errorlog",
         ObjectExplorerNodeKind.AgentErrorLog => "errorlog",
+        ObjectExplorerNodeKind.QueryStoreReport => "report",
         ObjectExplorerNodeKind.Agent => "agent",
         ObjectExplorerNodeKind.StoppedAgent => "agent.stopped",
         ObjectExplorerNodeKind.Loading => "loading",
