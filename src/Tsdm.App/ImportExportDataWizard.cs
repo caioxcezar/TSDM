@@ -144,6 +144,7 @@ internal static partial class ImportExportDataWizard
 
         async Task ExecuteAsync(IProgress<WizardProgress> _, CancellationToken token)
         {
+            lastResult = null;
             performingOperation.BeginRun();
             var review = reviewPage.Review;
             var transferItems = new ImportExportTransferItem[resolvedItems.Count];
@@ -213,6 +214,7 @@ internal static partial class ImportExportDataWizard
         executionInstruction: language["ImportExportPerformingOperationInstruction"],
         keepOpenOnCancel: true,
         hasExecutionErrors: () => performingOperation.HasErrors,
+        onExecutionFailed: performingOperation.ShowFailure,
         onExecutionCompleted: cancelled => performingOperation.Complete(lastResult, cancelled));
 
         void Refresh()

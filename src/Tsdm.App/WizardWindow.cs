@@ -25,6 +25,7 @@ public sealed class WizardWindow : Window
     private readonly WizardExecutionView? _execution;
     private readonly bool _keepOpenOnCancel;
     private readonly Func<bool>? _hasCustomErrors;
+    private readonly Action<Exception>? _onExecutionFailed;
     private readonly Action<bool>? _onExecutionCompleted;
     private readonly TextBlock _title = new() { FontWeight = FontWeight.Bold };
     private readonly TextBlock _instruction = new() { FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
@@ -47,12 +48,14 @@ public sealed class WizardWindow : Window
         Func<IProgress<WizardProgress>, CancellationToken, Task>? execute = null, Uri? executionHelp = null,
         int initialStep = 0, bool finishFromSummary = false, Control? executionContent = null,
         string? executionInstruction = null, bool keepOpenOnCancel = false,
-        Func<bool>? hasExecutionErrors = null, Action<bool>? onExecutionCompleted = null)
+        Func<bool>? hasExecutionErrors = null, Action<Exception>? onExecutionFailed = null,
+        Action<bool>? onExecutionCompleted = null)
     {
         Title = title;
         HasFocusOnFinish = () => IsActive;
         _keepOpenOnCancel = keepOpenOnCancel;
         _hasCustomErrors = hasExecutionErrors;
+        _onExecutionFailed = onExecutionFailed;
         _onExecutionCompleted = onExecutionCompleted;
         Width = 740;
         Height = 640;
@@ -279,6 +282,7 @@ public sealed class WizardWindow : Window
 
         using var run = new CancellationTokenSource();
         _run = run;
+        Exception? failure = null;
         ShowPage();
         try
         {
@@ -293,12 +297,17 @@ public sealed class WizardWindow : Window
         }
         catch (Exception exception)
         {
-            _execution?.ShowFailure(exception);
+            failure = exception;
         }
         finally
         {
             // Process reports already posted by the completed operation before finalizing the view.
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            if (failure is not null)
+            {
+                _execution?.ShowFailure(failure);
+                _onExecutionFailed?.Invoke(failure);
+            }
             _navigation.Complete();
             _run = null;
             _execution?.Complete(run.IsCancellationRequested);

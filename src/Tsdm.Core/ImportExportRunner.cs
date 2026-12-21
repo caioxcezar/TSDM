@@ -143,31 +143,36 @@ public static class ImportExportRunner
         CancellationToken cancellationToken)
     {
         var item = plan.Items[0];
-        var dest = plan.FlatFileDestination ?? throw new InvalidOperationException("Flat file destination options missing.");
-        var settings = plan.FlatFileDestinationSettings ?? throw new InvalidOperationException("Flat file destination settings missing.");
-        var sourceCatalog = plan.SourceCatalog ?? throw new InvalidOperationException("Source catalog missing.");
-        var sqlSource = item.SqlSource ?? throw new InvalidOperationException("SQL source missing.");
-
         var copyId = "copy-0";
-        var copyAction = $"Copying to {dest.Path}";
+        var copyAction = plan.FlatFileDestination is { } destInfo
+            ? $"Copying to {destInfo.Path}"
+            : "Copying to flat file";
         report(10, copyId, copyAction, ImportExportStepStatus.InProgress, "Starting export...");
-
-        var encoding = FlatFileSourceReader.ResolveEncoding(dest.Unicode, dest.CodePage);
-        var culture = ResolveCulture(dest.Locale);
-        var rowDelimiter = FlatFileDelimiters.Value(settings.RowDelimiter);
-        var colDelimiter = FlatFileDelimiters.Value(settings.ColumnDelimiter);
-        var qualifier = dest.TextQualifier ?? string.Empty;
-        var copied = item.Mappings.Copied;
-        var fixedWidths = dest.Format == FlatFileLayout.Delimited
-            ? null
-            : ComputeFixedWidths(copied);
 
         long transferred = 0;
         long skipped = 0;
         var fileCreated = false;
+        string? outputPath = null;
 
         try
         {
+            var dest = plan.FlatFileDestination ?? throw new InvalidOperationException("Flat file destination options missing.");
+            var settings = plan.FlatFileDestinationSettings ?? throw new InvalidOperationException("Flat file destination settings missing.");
+            var sourceCatalog = plan.SourceCatalog ?? throw new InvalidOperationException("Source catalog missing.");
+            var sqlSource = item.SqlSource ?? throw new InvalidOperationException("SQL source missing.");
+            outputPath = dest.Path;
+
+            var encoding = FlatFileSourceReader.ResolveEncoding(dest.Unicode, dest.CodePage);
+            var culture = ResolveCulture(dest.Locale);
+            var rowDelimiter = FlatFileDelimiters.Value(settings.RowDelimiter);
+            var colDelimiter = FlatFileDelimiters.Value(settings.ColumnDelimiter);
+            var qualifier = dest.TextQualifier ?? string.Empty;
+            var copied = item.Mappings.Copied;
+            var fixedWidths = dest.Format == FlatFileLayout.Delimited
+                ? null
+                : ComputeFixedWidths(copied);
+
+            cancellationToken.ThrowIfCancellationRequested();
             await using var stream = new FileStream(dest.Path, FileMode.Create, FileAccess.Write, FileShare.None);
             fileCreated = true;
             await using var writer = new StreamWriter(stream, encoding);
@@ -244,22 +249,25 @@ public static class ImportExportRunner
             report(100, copyId, copyAction, ImportExportStepStatus.Success, FormatRowCountMessage(transferred, skipped));
             return buildResult(succeeded: true, cancelled: false);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception) when (cancellationToken.IsCancellationRequested)
         {
-            TryDeleteFile(fileCreated ? dest.Path : null);
-            report(100, copyId, copyAction, ImportExportStepStatus.Stopped, "Stopped by user. Partial output file deleted.", null);
+            TryDeleteFile(fileCreated ? outputPath : null);
+            var stopMessage = fileCreated
+                ? "Stopped by user. Partial output file deleted."
+                : "Stopped by user.";
+            report(100, copyId, copyAction, ImportExportStepStatus.Stopped, stopMessage, null);
             return buildResult(succeeded: false, cancelled: true);
         }
         catch (RowConversionException error)
         {
-            TryDeleteFile(fileCreated ? dest.Path : null);
+            TryDeleteFile(fileCreated ? outputPath : null);
             var msg = FormattableString.Invariant($"Row {error.RowNumber}, column '{error.ColumnName}': {error.Message}");
             report(100, copyId, copyAction, ImportExportStepStatus.Error, msg, [new OperationError(msg)]);
             return buildResult(succeeded: false, cancelled: false);
         }
         catch (Exception error)
         {
-            TryDeleteFile(fileCreated ? dest.Path : null);
+            TryDeleteFile(fileCreated ? outputPath : null);
             report(100, copyId, copyAction, ImportExportStepStatus.Error, error.Message, [new OperationError(error.Message)]);
             return buildResult(succeeded: false, cancelled: false);
         }
@@ -273,18 +281,22 @@ public static class ImportExportRunner
         BuildRunResult buildResult,
         CancellationToken cancellationToken)
     {
-        var destCatalog = plan.DestinationCatalog ?? throw new InvalidOperationException("Destination catalog missing.");
-        var culture = plan.SourceProvider == ImportExportProvider.FlatFile && plan.FlatFileSource is { } flatSource
-            ? ResolveCulture(flatSource.Locale)
-            : CultureInfo.InvariantCulture;
-        var fromFlatFile = plan.SourceProvider == ImportExportProvider.FlatFile;
-
-        await using var session = await destCatalog.OpenDestinationAsync(cancellationToken).ConfigureAwait(false);
-        string activeId = "validate";
-        string activeAction = "Preparing destination";
+        IImportExportDestinationSession? session = null;
+        string activeId = "connect";
+        string activeAction = "Connecting to destination";
 
         try
         {
+            var destCatalog = plan.DestinationCatalog ?? throw new InvalidOperationException("Destination catalog missing.");
+            var culture = plan.SourceProvider == ImportExportProvider.FlatFile && plan.FlatFileSource is { } flatSource
+                ? ResolveCulture(flatSource.Locale)
+                : CultureInfo.InvariantCulture;
+            var fromFlatFile = plan.SourceProvider == ImportExportProvider.FlatFile;
+
+            report(8, activeId, activeAction, ImportExportStepStatus.InProgress, "Opening destination connection...");
+            cancellationToken.ThrowIfCancellationRequested();
+            session = await destCatalog.OpenDestinationAsync(cancellationToken).ConfigureAwait(false);
+            report(10, activeId, activeAction, ImportExportStepStatus.Success, "Connected to destination.");
             var totalItems = plan.Items.Count;
 
             // Preparation phase: CREATE TABLE or DELETE FROM inside the single transaction (P2-010 §7 rule 5, §9).
@@ -444,24 +456,35 @@ public static class ImportExportRunner
             report(100, activeId, activeAction, ImportExportStepStatus.Success, "Transaction committed.");
             return buildResult(succeeded: true, cancelled: false);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception) when (cancellationToken.IsCancellationRequested)
         {
-            await SafeRollbackAsync(session).ConfigureAwait(false);
-            report(100, activeId, activeAction, ImportExportStepStatus.Stopped, "Stopped by user. Changes rolled back.", null);
+            if (session is not null)
+                await SafeRollbackAsync(session).ConfigureAwait(false);
+            var stopMessage = session is not null
+                ? "Stopped by user. Changes rolled back."
+                : "Stopped by user.";
+            report(100, activeId, activeAction, ImportExportStepStatus.Stopped, stopMessage, null);
             return buildResult(succeeded: false, cancelled: true);
         }
         catch (RowConversionException error)
         {
-            await SafeRollbackAsync(session).ConfigureAwait(false);
+            if (session is not null)
+                await SafeRollbackAsync(session).ConfigureAwait(false);
             var msg = FormattableString.Invariant($"Row {error.RowNumber}, column '{error.ColumnName}': {error.Message}");
             report(100, activeId, activeAction, ImportExportStepStatus.Error, msg, [new OperationError(msg)]);
             return buildResult(succeeded: false, cancelled: false);
         }
         catch (Exception error)
         {
-            await SafeRollbackAsync(session).ConfigureAwait(false);
+            if (session is not null)
+                await SafeRollbackAsync(session).ConfigureAwait(false);
             report(100, activeId, activeAction, ImportExportStepStatus.Error, error.Message, [new OperationError(error.Message)]);
             return buildResult(succeeded: false, cancelled: false);
+        }
+        finally
+        {
+            if (session is not null)
+                await session.DisposeAsync().ConfigureAwait(false);
         }
     }
 

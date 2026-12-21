@@ -271,4 +271,106 @@ public partial class ObjectExplorerDatabaseAvailabilityTests
             dir.Delete(recursive: true);
         }
     }
+
+    [AvaloniaFact]
+    public async Task P2010_8_PerformingOperationShowsErrorStepWhenOpenDestinationOrExecuteFails()
+    {
+        using var settings = new ImportExportSettingsScope();
+        var dir = Directory.CreateTempSubdirectory("tsdm-p53-ui-open-err-");
+        var csvPath = Path.Combine(dir.FullName, "items.csv");
+        await File.WriteAllTextAsync(csvPath, "Id,Name\n1,Ada\n", TestContext.Current.CancellationToken);
+
+        var openError = "Destination server unreachable.";
+        var catalogs = new Dictionary<string, FakeImportExportCatalog>
+        {
+            ["Sales"] = new([])
+            {
+                OnOpenDestination = _ => Task.FromException<IImportExportDestinationSession>(
+                    new InvalidOperationException(openError))
+            }
+        };
+        var window = new MainWindow
+        {
+            ListImportExportDatabases = (_, _, _) => Task.FromResult<IReadOnlyList<string>>(["Sales"]),
+            OpenImportExportCatalog = (options, _) => catalogs[options.Database]
+        };
+        window.Show();
+        try
+        {
+            var (view, databases) = await ConnectAndExpandDatabasesAsync(window, new AvailabilityFakeSession());
+            var sales = Assert.Single(databases.Children, node => node.DatabaseName == "Sales");
+            window.Explorer.SelectedNode = sales;
+            Assert.Single(GetTasksMenuItems(view, sales), item => item.Name == "ObjectExplorerImportData").Command!.Execute(null);
+            var wizard = Assert.Single(window.OwnedWindows.OfType<WizardWindow>());
+            var next = Find<Button>(wizard, "WizardNext");
+            var finish = Find<Button>(wizard, "WizardFinish");
+
+            Click(next);
+            Find<TextBox>(wizard, "ImportExportSourceFileName").Text = csvPath;
+            Update(wizard);
+            Click(next);
+            await WaitUntilAsync(wizard, () => Find<ComboBox>(wizard, "ImportExportDestinationDatabase").SelectedItem is "Sales");
+            Click(next);
+            await WaitUntilAsync(wizard, () => Rows(wizard).Count == 1);
+            Click(next); // Select Source Tables -> Save and Run Package
+            await WaitUntilAsync(wizard, () => CurrentStep(wizard) == "Save and Run Package");
+            Click(next); // Save and Run Package -> Complete the Wizard
+            await WaitUntilAsync(wizard, () => CurrentStep(wizard) == "Complete the Wizard");
+            Click(finish); // Complete the Wizard -> Performing Operation
+
+            await WaitUntilAsync(wizard, () => Find<Button>(wizard, "ImportExportReport").IsEnabled);
+            var messages = wizard.GetLogicalDescendants().OfType<TextBlock>()
+                .Where(tb => tb.Name == "ImportExportStepMessage")
+                .Select(tb => tb.Text ?? string.Empty)
+                .ToArray();
+            Assert.Contains(openError, messages);
+            Assert.Contains(wizard.GetLogicalDescendants().OfType<HyperlinkButton>(),
+                link => link.Name == "ImportExportStepStatus");
+            Assert.Contains("failed", Find<TextBlock>(wizard, "ImportExportOperationSummary").Text,
+                StringComparison.OrdinalIgnoreCase);
+            wizard.Close();
+
+            // Also verify an unexpected exception thrown out of ExecuteAsync before ImportExportRunner runs
+            // is surfaced by WizardWindow rather than swallowed.
+            var openCalls = 0;
+            window.OpenImportExportCatalog = (options, _) =>
+            {
+                if (++openCalls >= 2)
+                    throw new InvalidOperationException("Catalog factory failed.");
+                return catalogs[options.Database];
+            };
+            Assert.Single(GetTasksMenuItems(view, sales), item => item.Name == "ObjectExplorerImportData").Command!.Execute(null);
+            var secondWizard = Assert.Single(window.OwnedWindows.OfType<WizardWindow>());
+            var secondNext = Find<Button>(secondWizard, "WizardNext");
+            var secondFinish = Find<Button>(secondWizard, "WizardFinish");
+
+            Click(secondNext);
+            Find<TextBox>(secondWizard, "ImportExportSourceFileName").Text = csvPath;
+            Update(secondWizard);
+            Click(secondNext);
+            await WaitUntilAsync(secondWizard, () => Find<ComboBox>(secondWizard, "ImportExportDestinationDatabase").SelectedItem is "Sales");
+            Click(secondNext);
+            await WaitUntilAsync(secondWizard, () => Rows(secondWizard).Count == 1);
+            Click(secondNext);
+            await WaitUntilAsync(secondWizard, () => CurrentStep(secondWizard) == "Save and Run Package");
+            Click(secondNext);
+            await WaitUntilAsync(secondWizard, () => CurrentStep(secondWizard) == "Complete the Wizard");
+            Click(secondFinish);
+
+            await WaitUntilAsync(secondWizard, () => Find<Button>(secondWizard, "ImportExportReport").IsEnabled);
+            var secondMessages = secondWizard.GetLogicalDescendants().OfType<TextBlock>()
+                .Where(tb => tb.Name == "ImportExportStepMessage")
+                .Select(tb => tb.Text ?? string.Empty)
+                .ToArray();
+            Assert.Contains("Catalog factory failed.", secondMessages);
+            Assert.Contains(secondWizard.GetLogicalDescendants().OfType<HyperlinkButton>(),
+                link => link.Name == "ImportExportStepStatus");
+            secondWizard.Close();
+        }
+        finally
+        {
+            window.Close();
+            dir.Delete(recursive: true);
+        }
+    }
 }

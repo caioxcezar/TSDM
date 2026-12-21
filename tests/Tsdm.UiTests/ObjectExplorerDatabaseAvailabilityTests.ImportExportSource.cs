@@ -229,10 +229,13 @@ public partial class ObjectExplorerDatabaseAvailabilityTests
 
         public List<FakeImportExportDestinationSession> Sessions { get; } = [];
         public Func<CancellationToken, Task>? OnBeforeWriteBatch { get; set; }
+        public Func<CancellationToken, Task<IImportExportDestinationSession>>? OnOpenDestination { get; set; }
         public Func<ImportExportSource, int?, Action<IReadOnlyList<ImportExportColumn>>, Action<object?[]>, CancellationToken, Task<long>>? ReadOverride { get; set; }
 
         public Task<IImportExportDestinationSession> OpenDestinationAsync(CancellationToken cancellationToken)
         {
+            if (OnOpenDestination is not null)
+                return OnOpenDestination(cancellationToken);
             var session = new FakeImportExportDestinationSession(OnBeforeWriteBatch);
             Sessions.Add(session);
             return Task.FromResult<IImportExportDestinationSession>(session);

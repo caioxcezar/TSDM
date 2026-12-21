@@ -250,6 +250,62 @@ public class ImportExportRunnerTests
         }
     }
 
+    [Fact]
+    public async Task P2010_8_OpenDestinationFailureAndCancellation_ReportStepAndReturnResult()
+    {
+        var dir = Directory.CreateTempSubdirectory("tsdm-p53-open-fail-");
+        var csvPath = Path.Combine(dir.FullName, "people.csv");
+        await File.WriteAllTextAsync(csvPath, "Id,Name\n1,Ada\n", TestContext.Current.CancellationToken);
+        try
+        {
+            var flatOptions = new FlatFileSourceOptions(csvPath, RowDelimiter: FlatFileDelimiter.Lf,
+                HeaderRowDelimiter: FlatFileDelimiter.Lf, ColumnDelimiter: FlatFileDelimiter.Comma,
+                ColumnNamesInFirstRow: true);
+            var cols = FlatFileSourceReader.DescribeColumns(flatOptions, TestContext.Current.CancellationToken);
+            var mappings = ImportExportColumnMappings.Create(csvPath, cols, new("dbo", "People"), null);
+            var review = ImportExportTypeMappingReview.Assess([mappings]);
+
+            var failingCatalog = new StubCatalog([], [],
+                onOpenDestination: _ => Task.FromException<IImportExportDestinationSession>(
+                    new InvalidOperationException("Login failed for user 'sa'.")));
+            var failPlan = new ImportExportRunPlan(
+                ImportExportProvider.FlatFile, ImportExportProvider.SqlServer,
+                null, failingCatalog, flatOptions, null, null,
+                [new ImportExportTransferItem(null, mappings, review.Tables[0])]);
+
+            var failResult = await ImportExportRunner.RunAsync(failPlan, null, TestContext.Current.CancellationToken);
+            Assert.False(failResult.Succeeded);
+            Assert.False(failResult.Cancelled);
+            Assert.Contains(failResult.Steps, s => s.Action == "Validating" && s.Status == ImportExportStepStatus.Success);
+            var errorStep = Assert.Single(failResult.Steps, s => s.Status == ImportExportStepStatus.Error);
+            Assert.Equal("Connecting to destination", errorStep.Action);
+            Assert.Contains("Login failed for user 'sa'.", errorStep.Message, StringComparison.Ordinal);
+            Assert.Single(errorStep.Errors);
+
+            using var cts = new CancellationTokenSource();
+            var cancelledCatalog = new StubCatalog([], [],
+                onOpenDestination: token =>
+                {
+                    cts.Cancel();
+                    token.ThrowIfCancellationRequested();
+                    throw new InvalidOperationException("Unreachable");
+                });
+            var cancelPlan = failPlan with { DestinationCatalog = cancelledCatalog };
+
+            var cancelResult = await ImportExportRunner.RunAsync(cancelPlan, null, cts.Token);
+            Assert.False(cancelResult.Succeeded);
+            Assert.True(cancelResult.Cancelled);
+            Assert.Contains(cancelResult.Steps, s => s.Action == "Validating" && s.Status == ImportExportStepStatus.Success);
+            var stoppedStep = Assert.Single(cancelResult.Steps, s => s.Status == ImportExportStepStatus.Stopped);
+            Assert.Equal("Connecting to destination", stoppedStep.Action);
+            Assert.Equal("Stopped by user.", stoppedStep.Message);
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
     private sealed class SyncProgress(List<ImportExportStepProgress> list) : IProgress<ImportExportStepProgress>
     {
         public void Report(ImportExportStepProgress value) => list.Add(value);
@@ -258,7 +314,8 @@ public class ImportExportRunnerTests
     private sealed class StubCatalog(
         IReadOnlyList<ImportExportColumn> columns,
         IReadOnlyList<object?[]> rows,
-        Action<int>? onRow = null) : IImportExportCatalog
+        Action<int>? onRow = null,
+        Func<CancellationToken, Task<IImportExportDestinationSession>>? onOpenDestination = null) : IImportExportCatalog
     {
         public List<StubSession> Sessions { get; } = [];
 
@@ -291,6 +348,8 @@ public class ImportExportRunnerTests
 
         public Task<IImportExportDestinationSession> OpenDestinationAsync(CancellationToken cancellationToken)
         {
+            if (onOpenDestination is not null)
+                return onOpenDestination(cancellationToken);
             var session = new StubSession();
             Sessions.Add(session);
             return Task.FromResult<IImportExportDestinationSession>(session);

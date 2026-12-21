@@ -627,12 +627,20 @@ internal static partial class ImportExportDataWizard
             _rows[update.ActionId] = (rowIndex, actionText, statusControl, messageText, update);
         }
 
+        public void ShowFailure(Exception exception) =>
+            Update(new ImportExportStepProgress(100, Guid.NewGuid().ToString(),
+                _language["WizardExecution"], ImportExportStepStatus.Error,
+                exception.Message, [new(exception.Message)]));
+
         public void Complete(ImportExportRunResult? result, bool cancelled)
         {
             _stop.IsEnabled = false;
-            _report.IsEnabled = _order.Count > 0;
             if (result is { Cancelled: true } || cancelled)
             {
+                if (!_rows.Values.Any(row => row.Value.Status == ImportExportStepStatus.Stopped))
+                    Update(new ImportExportStepProgress(100, Guid.NewGuid().ToString(),
+                        _language["WizardExecution"], ImportExportStepStatus.Stopped,
+                        _language["ImportExportExecutionStopped"]));
                 _summary.Text = _language["ImportExportExecutionStopped"];
             }
             else if (result is { Succeeded: true })
@@ -646,6 +654,7 @@ internal static partial class ImportExportDataWizard
                 _hasErrors = true;
                 _summary.Text = _language["ImportExportExecutionFailed"];
             }
+            _report.IsEnabled = _order.Count > 0;
         }
 
         public string BuildPlainTextReport()
