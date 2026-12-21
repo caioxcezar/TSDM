@@ -134,6 +134,21 @@ public sealed class SqlImportExportCatalog(string database, Func<CancellationTok
         return rows;
     }
 
+    public async Task<IImportExportDestinationSession> OpenDestinationAsync(CancellationToken cancellationToken)
+    {
+        var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var transaction = (SqlTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            return new SqlImportExportDestinationSession(connection, transaction);
+        }
+        catch
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
     private async Task<SqlConnection> OpenAsync(CancellationToken cancellationToken)
     {
         var connection = await openConnection(cancellationToken).ConfigureAwait(false);
@@ -147,6 +162,99 @@ public sealed class SqlImportExportCatalog(string database, Func<CancellationTok
         {
             await connection.DisposeAsync().ConfigureAwait(false);
             throw;
+        }
+    }
+
+    private sealed class SqlImportExportDestinationSession(SqlConnection connection, SqlTransaction transaction)
+        : IImportExportDestinationSession
+    {
+        private bool _completed;
+
+        public async Task ExecuteNonQueryAsync(string sql, CancellationToken cancellationToken)
+        {
+            await using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = sql;
+            command.CommandTimeout = 0;
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        public async Task WriteBatchAsync(ImportExportTable destination, IReadOnlyList<ImportExportColumnMapping> columns,
+            IReadOnlyList<object?[]> rows, bool enableIdentityInsert, CancellationToken cancellationToken)
+        {
+            if (rows.Count == 0)
+                return;
+
+            using var buffer = new DataTable { Locale = System.Globalization.CultureInfo.InvariantCulture };
+            for (var i = 0; i < columns.Count; i++)
+                buffer.Columns.Add(FormattableString.Invariant($"c{i}"), ResolveClrType(columns[i].Type));
+
+            foreach (var row in rows)
+            {
+                var dataRow = buffer.NewRow();
+                for (var i = 0; i < columns.Count; i++)
+                    dataRow[i] = row[i] ?? DBNull.Value;
+                buffer.Rows.Add(dataRow);
+            }
+
+            var options = enableIdentityInsert ? SqlBulkCopyOptions.KeepIdentity : SqlBulkCopyOptions.Default;
+            using var bulk = new SqlBulkCopy(connection, options, transaction)
+            {
+                DestinationTableName = destination.DisplayName,
+                BatchSize = rows.Count,
+                BulkCopyTimeout = 0
+            };
+            for (var i = 0; i < columns.Count; i++)
+                bulk.ColumnMappings.Add(i, columns[i].Destination!);
+
+            await bulk.WriteToServerAsync(buffer, cancellationToken).ConfigureAwait(false);
+        }
+
+        public async Task CommitAsync(CancellationToken cancellationToken)
+        {
+            if (_completed)
+                return;
+            _completed = true;
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        public async Task RollbackAsync(CancellationToken cancellationToken)
+        {
+            if (_completed)
+                return;
+            _completed = true;
+            await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await transaction.DisposeAsync().ConfigureAwait(false);
+            await connection.DisposeAsync().ConfigureAwait(false);
+        }
+
+        private static Type ResolveClrType(string sqlType)
+        {
+            if (!TableDesignerDataTypeCatalog.TryParse(sqlType, out var spec))
+                return typeof(object);
+
+            return spec.BaseType switch
+            {
+                "tinyint" => typeof(byte),
+                "smallint" => typeof(short),
+                "int" => typeof(int),
+                "bigint" => typeof(long),
+                "bit" => typeof(bool),
+                "decimal" or "numeric" or "money" or "smallmoney" => typeof(decimal),
+                "float" => typeof(double),
+                "real" => typeof(float),
+                "date" or "datetime" or "datetime2" or "smalldatetime" => typeof(DateTime),
+                "datetimeoffset" => typeof(DateTimeOffset),
+                "time" => typeof(TimeSpan),
+                "uniqueidentifier" => typeof(Guid),
+                "binary" or "varbinary" or "image" => typeof(byte[]),
+                "char" or "varchar" or "text" or "nchar" or "nvarchar" or "ntext" or "sysname" or "xml" => typeof(string),
+                _ => typeof(object)
+            };
         }
     }
 }

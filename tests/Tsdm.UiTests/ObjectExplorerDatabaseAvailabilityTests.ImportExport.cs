@@ -47,7 +47,8 @@ public partial class ObjectExplorerDatabaseAvailabilityTests
             var wizard = Assert.Single(window.OwnedWindows.OfType<WizardWindow>());
             Assert.Equal("Import and Export Wizard", wizard.Title);
             Assert.Equal(["Welcome to the Import and Export Wizard", "Choose a Data Source", "Choose a Destination",
-                "Specify Table Copy or Query", "Configure Flat File Destination"], StepTitles(wizard));
+                "Specify Table Copy or Query", "Configure Flat File Destination", "Save and Run Package",
+                "Complete the Wizard", "Performing Operation"], StepTitles(wizard));
             Capture(wizard, theme, "welcome");
             var next = Find<Button>(wizard, "WizardNext");
             Click(next);
@@ -161,7 +162,8 @@ public partial class ObjectExplorerDatabaseAvailabilityTests
             var second = Assert.Single(window.OwnedWindows.OfType<WizardWindow>());
             Assert.Equal("Choose a Data Source", CurrentStep(second));
             Assert.Equal(["Welcome to the Import and Export Wizard", "Choose a Data Source", "Choose a Destination",
-                "Select Source Tables and Views"], StepTitles(second));
+                "Select Source Tables and Views", "Save and Run Package", "Complete the Wizard",
+                "Performing Operation"], StepTitles(second));
             second.Close();
         }
         finally

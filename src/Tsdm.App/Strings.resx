@@ -17218,4 +17218,224 @@ Last executed: {3}</value>
     <value>Source table or view:</value>
     <comment>Configure Flat File Destination label (P2-010 §4).</comment>
   </data>
+  <data name="ImportExportReviewMapping" xml:space="preserve">
+    <value>Review Data Type Mapping</value>
+    <comment>Wizard page title (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportReviewMappingInstruction" xml:space="preserve">
+    <value>Review the data type conversions between the source and destination and choose how errors and truncation are handled.</value>
+    <comment>Wizard page instruction on Review Data Type Mapping (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportReviewTableLabel" xml:space="preserve">
+    <value>Table:</value>
+    <comment>Upper list heading on Review Data Type Mapping (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportReviewColumnsLabel" xml:space="preserve">
+    <value>Data type mapping:</value>
+    <comment>Middle list heading on Review Data Type Mapping (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportReviewSourceColumn" xml:space="preserve">
+    <value>Source Column</value>
+    <comment>Column header on Review Data Type Mapping (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportReviewSourceType" xml:space="preserve">
+    <value>Source Type</value>
+    <comment>Column header on Review Data Type Mapping (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportReviewDestinationColumn" xml:space="preserve">
+    <value>Destination Column</value>
+    <comment>Column header on Review Data Type Mapping (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportReviewDestinationType" xml:space="preserve">
+    <value>Destination Type</value>
+    <comment>Column header on Review Data Type Mapping (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportReviewConvert" xml:space="preserve">
+    <value>Convert</value>
+    <comment>Column header on Review Data Type Mapping (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportReviewOnError" xml:space="preserve">
+    <value>On Error</value>
+    <comment>Column header on Review Data Type Mapping (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportReviewOnTruncation" xml:space="preserve">
+    <value>On Truncation</value>
+    <comment>Column header on Review Data Type Mapping (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportGlobalOnError" xml:space="preserve">
+    <value>On Error (global):</value>
+    <comment>Global error handling drop-down label on Review Data Type Mapping (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportGlobalOnTruncation" xml:space="preserve">
+    <value>On Truncation (global):</value>
+    <comment>Global truncation handling drop-down label on Review Data Type Mapping (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportActionUseGlobal" xml:space="preserve">
+    <value>Use Global</value>
+    <comment>Per-column error/truncation choice on Review Data Type Mapping (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportActionFail" xml:space="preserve">
+    <value>Fail</value>
+    <comment>Error/truncation choice on Review Data Type Mapping (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportActionIgnore" xml:space="preserve">
+    <value>Ignore</value>
+    <comment>Error/truncation choice on Review Data Type Mapping (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportSeveritySuccess" xml:space="preserve">
+    <value>Expected to succeed</value>
+    <comment>Conversion status tooltip/accessible label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportSeverityWarning" xml:space="preserve">
+    <value>May fail</value>
+    <comment>Conversion status tooltip/accessible label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportSeverityError" xml:space="preserve">
+    <value>Will fail</value>
+    <comment>Conversion status tooltip/accessible label (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportColumnDetailsTitle" xml:space="preserve">
+    <value>Column Conversion Details</value>
+    <comment>Dialog title opened by double-clicking a row on Review Data Type Mapping (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportReasonNone" xml:space="preserve">
+    <value>Conversion is expected to succeed without data loss.</value>
+    <comment>Column Conversion Details message.</comment>
+  </data>
+  <data name="ImportExportReasonStringToTyped" xml:space="preserve">
+    <value>Converting from a string type to a typed destination column may fail if a value cannot be parsed.</value>
+    <comment>Column Conversion Details message.</comment>
+  </data>
+  <data name="ImportExportReasonNarrowingNumeric" xml:space="preserve">
+    <value>Converting to a narrower numeric type may fail or overflow on out-of-range values.</value>
+    <comment>Column Conversion Details message.</comment>
+  </data>
+  <data name="ImportExportReasonPossibleTruncation" xml:space="preserve">
+    <value>The destination length is shorter than the source and values may be truncated.</value>
+    <comment>Column Conversion Details message.</comment>
+  </data>
+  <data name="ImportExportReasonPrecisionOrScaleLoss" xml:space="preserve">
+    <value>The destination precision or scale is smaller than the source and values may lose precision.</value>
+    <comment>Column Conversion Details message.</comment>
+  </data>
+  <data name="ImportExportReasonUnicodeToNonUnicode" xml:space="preserve">
+    <value>Converting from Unicode to a non-Unicode string type may lose characters not representable in the target code page.</value>
+    <comment>Column Conversion Details message.</comment>
+  </data>
+  <data name="ImportExportReasonNullableToNonNullable" xml:space="preserve">
+    <value>The source column allows NULL values but the destination column does not.</value>
+    <comment>Column Conversion Details message.</comment>
+  </data>
+  <data name="ImportExportReasonDateTimeNarrowing" xml:space="preserve">
+    <value>Converting to a narrower date/time type may fail on out-of-range values or lose precision.</value>
+    <comment>Column Conversion Details message.</comment>
+  </data>
+  <data name="ImportExportReasonIncompatibleTypes" xml:space="preserve">
+    <value>These data types are not directly compatible and conversion will fail.</value>
+    <comment>Column Conversion Details message.</comment>
+  </data>
+  <data name="ImportExportSaveAndRun" xml:space="preserve">
+    <value>Save and Run Package</value>
+    <comment>Wizard page title (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportSaveAndRunInstruction" xml:space="preserve">
+    <value>Review how the transfer will be executed.</value>
+    <comment>Wizard page instruction on Save and Run Package (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportRunImmediately" xml:space="preserve">
+    <value>Run immediately</value>
+    <comment>CheckBox on Save and Run Package (P2-010 §4, §7 rule 5).</comment>
+  </data>
+  <data name="ImportExportSavePackageNote" xml:space="preserve">
+    <value>TSDM executes the transfer directly without a package runtime. Saving a package to a server or file is not available.</value>
+    <comment>Explanatory note on Save and Run Package (P2-010 §7 rule 5).</comment>
+  </data>
+  <data name="ImportExportCompleteWizard" xml:space="preserve">
+    <value>Complete the Wizard</value>
+    <comment>Wizard page title (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportCompleteWizardInstruction" xml:space="preserve">
+    <value>Verify the choices made in this wizard and click Finish to start the transfer.</value>
+    <comment>Wizard page instruction on Complete the Wizard (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportPerformingOperation" xml:space="preserve">
+    <value>Performing Operation</value>
+    <comment>Wizard execution page title (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportPerformingOperationInstruction" xml:space="preserve">
+    <value>The wizard is performing the configured transfer operations.</value>
+    <comment>Wizard execution page instruction (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportColumnAction" xml:space="preserve">
+    <value>Action</value>
+    <comment>Performing Operation progress grid header (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportColumnStatus" xml:space="preserve">
+    <value>Status</value>
+    <comment>Performing Operation progress grid header (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportColumnMessage" xml:space="preserve">
+    <value>Message</value>
+    <comment>Performing Operation progress grid header (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportStop" xml:space="preserve">
+    <value>Stop</value>
+    <comment>Stop button on Performing Operation (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportReportMenu" xml:space="preserve">
+    <value>Report ▾</value>
+    <comment>Report menu button on Performing Operation (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportViewReport" xml:space="preserve">
+    <value>View Report</value>
+    <comment>Report menu item on Performing Operation (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportSaveReport" xml:space="preserve">
+    <value>Save Report to File</value>
+    <comment>Report menu item on Performing Operation (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportCopyReport" xml:space="preserve">
+    <value>Copy Report to Clipboard</value>
+    <comment>Report menu item on Performing Operation (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportReportTitle" xml:space="preserve">
+    <value>Execution Report</value>
+    <comment>View Report dialog title (P2-010 §4).</comment>
+  </data>
+  <data name="ImportExportStatusInProgress" xml:space="preserve">
+    <value>In Progress</value>
+    <comment>Step status on Performing Operation.</comment>
+  </data>
+  <data name="ImportExportStatusSuccess" xml:space="preserve">
+    <value>Success</value>
+    <comment>Step status on Performing Operation (P2-010 §7 rule 8).</comment>
+  </data>
+  <data name="ImportExportStatusWarning" xml:space="preserve">
+    <value>Warning</value>
+    <comment>Step status on Performing Operation.</comment>
+  </data>
+  <data name="ImportExportStatusError" xml:space="preserve">
+    <value>Error</value>
+    <comment>Step status on Performing Operation (P2-010 §7 rule 6).</comment>
+  </data>
+  <data name="ImportExportStatusStopped" xml:space="preserve">
+    <value>Stopped</value>
+    <comment>Step status on Performing Operation when Stop interrupts the run (P2-010 §7 rule 7).</comment>
+  </data>
+  <data name="ImportExportExecutionSucceeded" xml:space="preserve">
+    <value>The execution was successful. {0} rows transferred.</value>
+    <comment>Summary line on Performing Operation after a successful run.</comment>
+  </data>
+  <data name="ImportExportExecutionFailed" xml:space="preserve">
+    <value>The execution failed. Review the Error steps below for details.</value>
+    <comment>Summary line on Performing Operation after a failed run.</comment>
+  </data>
+  <data name="ImportExportExecutionStopped" xml:space="preserve">
+    <value>The execution was stopped.</value>
+    <comment>Summary line on Performing Operation after Stop.</comment>
+  </data>
+  <data name="ImportExportExecutionRunning" xml:space="preserve">
+    <value>Transferring data...</value>
+    <comment>Summary line on Performing Operation while running.</comment>
+  </data>
 </root>

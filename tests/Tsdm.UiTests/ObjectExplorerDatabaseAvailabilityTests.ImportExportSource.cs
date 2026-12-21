@@ -46,7 +46,8 @@ public partial class ObjectExplorerDatabaseAvailabilityTests
             destinationDatabase.SelectedItem = "Archive";
             Update(wizard);
             Assert.Equal(["Welcome to the Import and Export Wizard", "Choose a Data Source", "Choose a Destination",
-                "Specify Table Copy or Query", "Select Source Tables and Views"], StepTitles(wizard));
+                "Specify Table Copy or Query", "Select Source Tables and Views", "Save and Run Package",
+                "Complete the Wizard", "Performing Operation"], StepTitles(wizard));
             Click(next);
 
             Assert.Equal("Specify Table Copy or Query", CurrentStep(wizard));
@@ -54,7 +55,8 @@ public partial class ObjectExplorerDatabaseAvailabilityTests
             Find<RadioButton>(wizard, "ImportExportWriteQuery").IsChecked = true;
             Update(wizard);
             Assert.Equal(["Welcome to the Import and Export Wizard", "Choose a Data Source", "Choose a Destination",
-                "Specify Table Copy or Query", "Provide a Source Query", "Select Source Tables and Views"], StepTitles(wizard));
+                "Specify Table Copy or Query", "Provide a Source Query", "Select Source Tables and Views",
+                "Save and Run Package", "Complete the Wizard", "Performing Operation"], StepTitles(wizard));
             Capture(wizard, theme, "transfer", "P-50");
             Click(next);
 
@@ -154,8 +156,8 @@ public partial class ObjectExplorerDatabaseAvailabilityTests
             // in the destination is not a target table.
             Assert.Equal(["[Sales].[Customer]", "[dbo].[orders]", "[Sales].[vCustomer]"], rows.Select(row => row.Destination.Text));
             Assert.Equal(["[dbo].[orders]"], Assert.IsType<string[]>(rows[0].Destination.ItemsSource));
-            // Nothing is checked yet, and this is the last page until Configure Flat File Destination and the run land.
-            Assert.False(next.IsVisible);
+            // Nothing is checked yet, so Next is disabled until at least one source table is selected.
+            Assert.False(next.IsEnabled);
 
             rows[1].Selected.IsChecked = true;
             Update(wizard);
@@ -225,15 +227,71 @@ public partial class ObjectExplorerDatabaseAvailabilityTests
                 : new ImportExportParseResult([new("Name", "nvarchar(50)"), new("Total", "int")]);
         }
 
+        public List<FakeImportExportDestinationSession> Sessions { get; } = [];
+        public Func<CancellationToken, Task>? OnBeforeWriteBatch { get; set; }
+        public Func<CancellationToken, Task<IImportExportDestinationSession>>? OnOpenDestination { get; set; }
+        public Func<ImportExportSource, int?, Action<IReadOnlyList<ImportExportColumn>>, Action<object?[]>, CancellationToken, Task<long>>? ReadOverride { get; set; }
+
+        public Task<IImportExportDestinationSession> OpenDestinationAsync(CancellationToken cancellationToken)
+        {
+            if (OnOpenDestination is not null)
+                return OnOpenDestination(cancellationToken);
+            var session = new FakeImportExportDestinationSession(OnBeforeWriteBatch);
+            Sessions.Add(session);
+            return Task.FromResult<IImportExportDestinationSession>(session);
+        }
+
         public async Task<long> ReadAsync(ImportExportSource source, int? maxRows,
             Action<IReadOnlyList<ImportExportColumn>> onColumns, Action<object?[]> onRow, CancellationToken cancellationToken)
         {
             Reads.Add((source, maxRows));
+            if (ReadOverride is not null)
+                return await ReadOverride(source, maxRows, onColumns, onRow, cancellationToken);
             await Task.Yield();
             onColumns([new("Name", "nvarchar"), new("Total", "int")]);
             onRow(["Ada", 12]);
             onRow(["Grace", null]);
             return 2;
         }
+    }
+
+    private sealed class FakeImportExportDestinationSession(Func<CancellationToken, Task>? onBeforeWriteBatch = null)
+        : IImportExportDestinationSession
+    {
+        public List<string> ExecutedSql { get; } = [];
+        public List<(ImportExportTable Destination, IReadOnlyList<ImportExportColumnMapping> Columns, IReadOnlyList<object?[]> Rows, bool IdentityInsert)> WrittenBatches { get; } = [];
+        public bool Committed { get; private set; }
+        public bool RolledBack { get; private set; }
+
+        public Task ExecuteNonQueryAsync(string sql, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ExecutedSql.Add(sql);
+            return Task.CompletedTask;
+        }
+
+        public async Task WriteBatchAsync(ImportExportTable destination, IReadOnlyList<ImportExportColumnMapping> columns,
+            IReadOnlyList<object?[]> rows, bool enableIdentityInsert, CancellationToken cancellationToken)
+        {
+            if (onBeforeWriteBatch is not null)
+                await onBeforeWriteBatch(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            WrittenBatches.Add((destination, columns.ToArray(), rows.ToArray(), enableIdentityInsert));
+        }
+
+        public Task CommitAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Committed = true;
+            return Task.CompletedTask;
+        }
+
+        public Task RollbackAsync(CancellationToken cancellationToken)
+        {
+            RolledBack = true;
+            return Task.CompletedTask;
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

@@ -76,7 +76,24 @@ public sealed record ImportExportSource
 public sealed record ImportExportMapping(string Source, string Destination, bool Selected,
     ImportExportColumnMappings? Columns = null);
 
-/// <summary>Reads the database side of the Import and Export Wizard for one server and database.</summary>
+/// <summary>Transactional destination session for writing one or more tables to SQL Server (P2-010 §7 rule 5, §9).</summary>
+public interface IImportExportDestinationSession : IAsyncDisposable
+{
+    /// <summary>Executes DDL or DML preparation (<c>CREATE TABLE</c> or <c>DELETE FROM</c>) inside the transaction.</summary>
+    Task ExecuteNonQueryAsync(string sql, CancellationToken cancellationToken);
+
+    /// <summary>Bulk-copies one batch of converted rows into <paramref name="destination"/>.</summary>
+    Task WriteBatchAsync(ImportExportTable destination, IReadOnlyList<ImportExportColumnMapping> columns,
+        IReadOnlyList<object?[]> rows, bool enableIdentityInsert, CancellationToken cancellationToken);
+
+    /// <summary>Commits the transaction when every transfer step succeeds.</summary>
+    Task CommitAsync(CancellationToken cancellationToken);
+
+    /// <summary>Rolls back the transaction on failure or Stop (P2-010 §7 rules 6–7).</summary>
+    Task RollbackAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>Reads and writes the database side of the Import and Export Wizard for one server and database.</summary>
 public interface IImportExportCatalog
 {
     /// <summary>User tables and views with their schemas (P2-010 §9 Table lists).</summary>
@@ -94,6 +111,9 @@ public interface IImportExportCatalog
     /// order, stopping after <paramref name="maxRows"/> rows when given. Returns the number of rows read.</summary>
     Task<long> ReadAsync(ImportExportSource source, int? maxRows, Action<IReadOnlyList<ImportExportColumn>> onColumns,
         Action<object?[]> onRow, CancellationToken cancellationToken);
+
+    /// <summary>Opens a transactional destination session for writing rows into this database.</summary>
+    Task<IImportExportDestinationSession> OpenDestinationAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>Rules of Specify Table Copy or Query, Provide a Source Query and Select Source Tables and Views.</summary>

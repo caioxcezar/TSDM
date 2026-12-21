@@ -146,6 +146,114 @@ public class ImportExportCatalogTests
         }
     }
 
+    [Theory]
+    [InlineData("127.0.0.1,15417")]
+    [InlineData("127.0.0.1,15422")]
+    [InlineData("127.0.0.1,15425")]
+    public async Task P2010_3_5_7_Runner_ExportCsv_ImportNewTable_AndRollbackOnInvalidInt(string server)
+    {
+        var password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
+        Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL Server fixtures and export MSSQL_SA_PASSWORD.");
+        var token = TestContext.Current.CancellationToken;
+        var profile = new ConnectionProfile(server, "sa") { TrustServerCertificate = true };
+        var database = $"TsdmP53_{Guid.NewGuid():N}";
+        var dir = Directory.CreateTempSubdirectory("tsdm-p53-int-");
+        await using var admin = await SqlConnections.OpenAsync(profile, password!, token, pooled: false);
+        await ExecuteAsync(admin, $"CREATE DATABASE [{database}];", token);
+        try
+        {
+            await using var target = await SqlConnections.OpenAsync(profile with { Database = database }, password!, token, pooled: false);
+            await ExecuteAsync(target, "CREATE SCHEMA Sales;", token);
+            await ExecuteAsync(target, """
+                CREATE TABLE Sales.Customer (Id int NOT NULL PRIMARY KEY, Name nvarchar(50) NOT NULL, Total decimal(9,2) NULL);
+                INSERT Sales.Customer VALUES (1, N'Ada', 12.50), (2, N'Grace', NULL), (3, N'Linus', 4.00);
+                """, token);
+            var catalog = new SqlImportExportCatalog(database, ct => SqlConnections.OpenAsync(profile, password!, ct, pooled: false));
+
+            // P2-010 #3: Exporting a table writes a file with a header row and one line per row using chosen delimiters.
+            var exportPath = Path.Combine(dir.FullName, "export.csv");
+            var source = ImportExportSource.FromTable(new("Sales", "Customer"));
+            var sourceCols = await catalog.DescribeAsync(source, token);
+            var exportMappings = ImportExportColumnMappings.CreateForFlatFile(source.DisplayName, sourceCols, exportPath);
+            var exportReview = ImportExportTypeMappingReview.Assess([exportMappings]);
+            var exportPlan = new ImportExportRunPlan(
+                ImportExportProvider.SqlServer, ImportExportProvider.FlatFile,
+                catalog, null, null,
+                new FlatFileDestinationOptions(exportPath, "en-US", Unicode: false, 65001,
+                    FlatFileLayout.Delimited, TextQualifier: "", ColumnNamesInFirstRow: true),
+                new FlatFileDestinationSettings(source, FlatFileDelimiter.Lf, FlatFileDelimiter.Semicolon, exportMappings),
+                [new ImportExportTransferItem(source, exportMappings, exportReview.Tables[0])]);
+            var exportResult = await ImportExportRunner.RunAsync(exportPlan, null, token);
+            Assert.True(exportResult.Succeeded);
+            Assert.Equal(3, exportResult.TotalRowsTransferred);
+            Assert.Equal("Id;Name;Total\n1;Ada;12.50\n2;Grace;\n3;Linus;4.00\n",
+                await File.ReadAllTextAsync(exportPath, token));
+
+            // P2-010 #5: Importing from CSV into a new table creates the table with mapped types and loads all rows.
+            var importPath = Path.Combine(dir.FullName, "import.csv");
+            await File.WriteAllTextAsync(importPath, "Id,Name,Amount\n10,Ada,12.50\n20,Grace,99.95\n", token);
+            var flatOptions = new FlatFileSourceOptions(importPath, RowDelimiter: FlatFileDelimiter.Lf,
+                HeaderRowDelimiter: FlatFileDelimiter.Lf, ColumnDelimiter: FlatFileDelimiter.Comma,
+                ColumnNamesInFirstRow: true);
+            var flatCols = FlatFileSourceReader.DescribeColumns(flatOptions, token);
+            var importMappings = ImportExportColumnMappings.Create(importPath, flatCols, new("dbo", "Imported"), null)
+                .WithType(0, "int")
+                .WithType(1, "nvarchar(50)")
+                .WithType(2, "decimal(9,2)");
+            var importReview = ImportExportTypeMappingReview.Assess([importMappings]);
+            Assert.True(importReview.NeedsReview);
+            var importPlan = new ImportExportRunPlan(
+                ImportExportProvider.FlatFile, ImportExportProvider.SqlServer,
+                null, catalog, flatOptions, null, null,
+                [new ImportExportTransferItem(null, importMappings, importReview.Tables[0])]);
+            var importResult = await ImportExportRunner.RunAsync(importPlan, null, token);
+            Assert.True(importResult.Succeeded);
+            Assert.Equal(2, importResult.TotalRowsTransferred);
+
+            var createdCols = await catalog.DescribeAsync(ImportExportSource.FromTable(new("dbo", "Imported")), token);
+            Assert.Equal(["int", "nvarchar(50)", "decimal(9,2)"], createdCols.Select(c => c.TypeName));
+            await using (var countCmd = target.CreateCommand())
+            {
+                countCmd.CommandText = "SELECT COUNT(*) FROM [dbo].[Imported];";
+                Assert.Equal(2, (int)(await countCmd.ExecuteScalarAsync(token))!);
+            }
+
+            // P2-010 #7: String -> int with invalid value under On Error = Fail stops and leaves no rows in destination.
+            await ExecuteAsync(target, "CREATE TABLE [dbo].[TargetStrict] (Id int NOT NULL, Name nvarchar(50) NULL);", token);
+            var badPath = Path.Combine(dir.FullName, "bad.csv");
+            await File.WriteAllTextAsync(badPath, "Id,Name\n1,Ada\nnot_an_int,Bad\n3,Grace\n", token);
+            var badOptions = new FlatFileSourceOptions(badPath, RowDelimiter: FlatFileDelimiter.Lf,
+                HeaderRowDelimiter: FlatFileDelimiter.Lf, ColumnDelimiter: FlatFileDelimiter.Comma,
+                ColumnNamesInFirstRow: true);
+            var badFlatCols = FlatFileSourceReader.DescribeColumns(badOptions, token);
+            var existingDestCols = await catalog.DescribeAsync(ImportExportSource.FromTable(new("dbo", "TargetStrict")), token);
+            var badMappings = ImportExportColumnMappings.Create(badPath, badFlatCols, new("dbo", "TargetStrict"), existingDestCols);
+            var badReview = ImportExportTypeMappingReview.Assess([badMappings]);
+            Assert.Equal(ImportExportConversionSeverity.Warning, badReview.Tables[0].Columns[0].Severity);
+            var badPlan = new ImportExportRunPlan(
+                ImportExportProvider.FlatFile, ImportExportProvider.SqlServer,
+                null, catalog, badOptions, null, null,
+                [new ImportExportTransferItem(null, badMappings, badReview.Tables[0])],
+                GlobalOnError: ImportExportErrorAction.Fail);
+            var badResult = await ImportExportRunner.RunAsync(badPlan, null, token);
+            Assert.False(badResult.Succeeded);
+            Assert.Contains(badResult.Steps, s => s.Status == ImportExportStepStatus.Error &&
+                s.Message.Contains("Row 2", StringComparison.Ordinal));
+            await using (var strictCount = target.CreateCommand())
+            {
+                strictCount.CommandText = "SELECT COUNT(*) FROM [dbo].[TargetStrict];";
+                Assert.Equal(0, (int)(await strictCount.ExecuteScalarAsync(token))!);
+            }
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+            SqlPools.ClearBeforeRollbackImmediate();
+            await ExecuteAsync(admin, $"ALTER DATABASE [{database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{database}];",
+                CancellationToken.None);
+        }
+    }
+
     private static async Task ExecuteAsync(SqlConnection connection, string sql, CancellationToken cancellationToken)
     {
         await using var command = connection.CreateCommand();
