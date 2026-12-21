@@ -101,8 +101,8 @@ public class ExecutionPlanViewTests
         try
         {
             var items = view.ContextMenu!.Items.OfType<MenuItem>().ToDictionary(item => item.Name!);
-            Assert.Equal(["ExecutionPlanZoomIn", "ExecutionPlanZoomOut", "ExecutionPlanZoomToFit", "ExecutionPlanProperties"], items.Keys);
-            Assert.Equal(["Zoom In", "Zoom Out", "Zoom to Fit", "Properties"], items.Values.Select(item => (string)item.Header!));
+            Assert.Equal(["ExecutionPlanSaveAs", "ExecutionPlanShowXml", "ExecutionPlanZoomIn", "ExecutionPlanZoomOut", "ExecutionPlanZoomToFit", "ExecutionPlanProperties"], items.Keys);
+            Assert.Equal(["Save Execution Plan As...", "Show Execution Plan XML...", "Zoom In", "Zoom Out", "Zoom to Fit", "Properties"], items.Values.Select(item => (string)item.Header!));
 
             var size = ((Control)view.Content!).DesiredSize;
             items["ExecutionPlanZoomIn"].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
