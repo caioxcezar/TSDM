@@ -14,7 +14,8 @@ public enum ShellStatusKind
     FindNotFound,
     FindWrapped,
     FindReplaced,
-    FindInvalidPattern
+    FindInvalidPattern,
+    FindInFilesStatus
 }
 
 /// <summary>Structured application state text (SH-005 §7). Formatting into localized text
@@ -99,11 +100,15 @@ public sealed class ShellStatus : IDisposable
     public void ShowFindInvalidPattern(string error) =>
         ShowTransient(new ShellStatusMessage(ShellStatusKind.FindInvalidPattern, error ?? string.Empty));
 
+    /// <summary>Shows a Find in Files or Replace in Files summary/status message (P2-006 §7.6).</summary>
+    public void ShowFindInFilesStatus(string text) =>
+        ShowTransient(new ShellStatusMessage(ShellStatusKind.FindInFilesStatus, text ?? string.Empty));
+
     /// <summary>Clears a Quick Find message, for example when the next search succeeds without wrapping.</summary>
     public void EndFind()
     {
         if (Message.Kind is ShellStatusKind.FindNotFound or ShellStatusKind.FindWrapped or ShellStatusKind.FindReplaced
-            or ShellStatusKind.FindInvalidPattern)
+            or ShellStatusKind.FindInvalidPattern or ShellStatusKind.FindInFilesStatus)
             Set(ShellStatusMessage.Ready);
     }
 

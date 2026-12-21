@@ -35,6 +35,27 @@ public sealed class SearchSessionState
 
     /// <summary>Replace with history, most recent first (P2-006 §5, 20 entries).</summary>
     public List<string> ReplaceHistory { get; } = [];
+
+    /// <summary>Custom folder paths used in Find in Files Look in, most recent first (P2-006 §5).</summary>
+    public List<string> LookInHistory { get; } = [];
+
+    /// <summary>Look at these file types history for Find in Files, most recent first (P2-006 §4).</summary>
+    public List<string> FileTypesHistory { get; } = [];
+
+    /// <summary>Last Find in Files match mode (Plain, RegularExpressions, or Wildcards).</summary>
+    public QuickFindMode FindInFilesMode { get; set; } = QuickFindMode.Plain;
+
+    /// <summary>Last Include sub-folders setting for Find in Files.</summary>
+    public bool IncludeSubfolders { get; set; } = FindInFilesDefaults.DefaultIncludeSubfolders;
+
+    /// <summary>Last Display file names only setting for Find in Files.</summary>
+    public bool DisplayFileNamesOnly { get; set; } = FindInFilesDefaults.DefaultDisplayFileNamesOnly;
+
+    /// <summary>Last Keep modified files open after Replace All setting (P2-006 §7.6).</summary>
+    public bool KeepModifiedFilesOpen { get; set; } = FindInFilesDefaults.DefaultKeepModifiedFilesOpen;
+
+    /// <summary>Last Find Results target window (1 or 2).</summary>
+    public FindResultsTarget ResultsTarget { get; set; } = FindResultsTarget.FindResults1;
 }
 
 /// <summary>Immutable view of the current incremental search state.</summary>

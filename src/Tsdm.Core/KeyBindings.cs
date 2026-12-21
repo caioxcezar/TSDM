@@ -883,6 +883,8 @@ public static class DefaultKeyBindings
         // SH-007 §7.8 Search (S)
         Bind("QuickFind", "Ctrl+F", KeyBindingScopes.TextEditor);
         Bind("QuickReplace", "Ctrl+H", KeyBindingScopes.TextEditor);
+        Bind("ReplaceInFiles", "Ctrl+Shift+H", KeyBindingScopes.Global);
+        Bind("StopFindInFiles", "Alt+F3, S", KeyBindingScopes.Global);
         Bind("FindNext", "F3", KeyBindingScopes.TextEditor);
         Bind("FindPrevious", "Shift+F3", KeyBindingScopes.TextEditor);
         Bind("FindNextSelected", "Ctrl+F3", KeyBindingScopes.TextEditor);
