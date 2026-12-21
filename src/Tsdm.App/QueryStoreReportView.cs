@@ -809,7 +809,7 @@ internal sealed class QueryStorePlanSummaryChart : Control
     public static readonly StyledProperty<IBrush?> ForegroundProperty =
         TextElement.ForegroundProperty.AddOwner<QueryStorePlanSummaryChart>();
 
-    private const double ChartMargin = 8;
+    private const double ChartMargin = 14;
     private const double PointRadius = 4;
     private IReadOnlyList<QueryStorePlanPoint> _points = [];
     private IReadOnlyList<long> _planOrder = [];
