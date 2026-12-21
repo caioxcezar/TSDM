@@ -15539,13 +15539,101 @@ Run !! commands in this editor?</value>
     <value>Notifications</value>
     <comment>Job dialog page (P2-013 §4).</comment>
   </data>
-  <data name="AgentJobAlertsPlaceholder" xml:space="preserve">
-    <value>Alerts are not edited here yet. Alerts that run this job are kept.</value>
-    <comment>Placeholder for the Alerts page †.</comment>
+  <data name="AgentJobAlertListLabel" xml:space="preserve">
+    <value>Alert list:</value>
+    <comment>Job Alerts page (P2-013 §4).</comment>
   </data>
-  <data name="AgentJobNotificationsPlaceholder" xml:space="preserve">
-    <value>Notifications are not edited here yet. New jobs write to the event log when the job fails; existing settings are kept.</value>
-    <comment>Placeholder for the Notifications page †.</comment>
+  <data name="AgentJobAlertColumnName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Job Alerts page column (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobAlertColumnType" xml:space="preserve">
+    <value>Type</value>
+    <comment>Job Alerts page column (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobAlertColumnEnabled" xml:space="preserve">
+    <value>Enabled</value>
+    <comment>Job Alerts page column (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobAlertAdd" xml:space="preserve">
+    <value>Add...</value>
+    <comment>Job Alerts page button (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobAlertEdit" xml:space="preserve">
+    <value>Edit...</value>
+    <comment>Job Alerts page button (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobAlertRemove" xml:space="preserve">
+    <value>Remove</value>
+    <comment>Job Alerts page button (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobAlertNameTaken" xml:space="preserve">
+    <value>An alert named '{0}' is already in the list.</value>
+    <comment>Job Alerts modal validation.</comment>
+  </data>
+  <data name="AgentJobNotificationsHeader" xml:space="preserve">
+    <value>Actions to perform when the job completes:</value>
+    <comment>Job Notifications page (P2-013 §4, D-JOBPROPS).</comment>
+  </data>
+  <data name="AgentJobNotifyEmail" xml:space="preserve">
+    <value>E-mail:</value>
+    <comment>Job Notifications page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobNotifyEmailOperator" xml:space="preserve">
+    <value>E-mail operator</value>
+    <comment>Accessible name for E-mail operator list (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobNotifyEmailCondition" xml:space="preserve">
+    <value>E-mail notification condition</value>
+    <comment>Accessible name for E-mail condition list (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobNotifyPage" xml:space="preserve">
+    <value>Page:</value>
+    <comment>Job Notifications page (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobNotifyPageOperator" xml:space="preserve">
+    <value>Page operator</value>
+    <comment>Accessible name for Page operator list (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobNotifyPageCondition" xml:space="preserve">
+    <value>Page notification condition</value>
+    <comment>Accessible name for Page condition list (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobNotifyEventLog" xml:space="preserve">
+    <value>Write to the Windows Application event log:</value>
+    <comment>Job Notifications page (P2-013 §4, D-JOBPROPS).</comment>
+  </data>
+  <data name="AgentJobNotifyEventLogCondition" xml:space="preserve">
+    <value>Event log notification condition</value>
+    <comment>Accessible name for Event log condition list (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobNotifyDelete" xml:space="preserve">
+    <value>Automatically delete job:</value>
+    <comment>Job Notifications page (P2-013 §4, D-JOBPROPS).</comment>
+  </data>
+  <data name="AgentJobNotifyDeleteCondition" xml:space="preserve">
+    <value>Automatic delete condition</value>
+    <comment>Accessible name for Automatically delete job condition list (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobNotifyWhenSucceeds" xml:space="preserve">
+    <value>When the job succeeds</value>
+    <comment>Job Notifications condition (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobNotifyWhenFails" xml:space="preserve">
+    <value>When the job fails</value>
+    <comment>Job Notifications condition (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobNotifyWhenCompletes" xml:space="preserve">
+    <value>When the job completes</value>
+    <comment>Job Notifications condition (P2-013 §4).</comment>
+  </data>
+  <data name="AgentJobEmailOperatorRequired" xml:space="preserve">
+    <value>Select an operator for e-mail notification.</value>
+    <comment>Job Notifications validation.</comment>
+  </data>
+  <data name="AgentJobPageOperatorRequired" xml:space="preserve">
+    <value>Select an operator for page notification.</value>
+    <comment>Job Notifications validation.</comment>
   </data>
   <data name="AgentJobNameLabel" xml:space="preserve">
     <value>Name:</value>

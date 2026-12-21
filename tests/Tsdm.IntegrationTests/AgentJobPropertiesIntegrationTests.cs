@@ -363,4 +363,132 @@ public class AgentJobPropertiesIntegrationTests
             await DeleteJobsAndSchedulesAsync(session, prefix, token);
         }
     }
+
+    [Fact]
+    public async Task P2013_P54_AlertsAndNotificationsRoundTripOnSqlServer()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await OpenAsync();
+        var task = await explorer.OpenAgentJobSessionAsync(token);
+        await using var session = task.Connection;
+        var prefix = $"tsdm_p54_{Guid.NewGuid():N}"[..18];
+        var op1 = prefix + "_op1";
+        var op2 = prefix + "_op2";
+        var jobName = prefix + "_job";
+        var renamedJob = prefix + "_job2";
+        var alert1 = prefix + "_al1";
+        var alert2 = prefix + "_al2";
+        try
+        {
+            await session.ExecuteAsync($"""
+                EXEC msdb.dbo.sp_add_operator @name = N'{op1}', @enabled = 1, @email_address = N'op1@example.test';
+                EXEC msdb.dbo.sp_add_operator @name = N'{op2}', @enabled = 1, @pager_address = N'op2@example.test';
+                """, token);
+
+            var defaults = await session.LoadDefaultsAsync(token);
+            Assert.True(defaults.CanAlterAlerts);
+            Assert.Contains(op1, defaults.Operators ?? []);
+            Assert.Contains(op2, defaults.Operators ?? []);
+
+            var catalog = await session.LoadAlertCatalogAsync(token);
+            Assert.Contains(op1, catalog.Operators);
+
+            // Create job with notifications and one attached alert with operator notification.
+            var model = new AgentJobModel();
+            model.Load(defaults, null);
+            model.Name = jobName;
+            model.AddStep(Step("One", "SELECT 1;"), null);
+            model.NotifyLevelEventLog = 1;
+            model.NotifyLevelEmail = 2;
+            model.EmailOperator = op1;
+            model.NotifyLevelPage = 3;
+            model.PageOperator = op2;
+            model.DeleteLevel = 2;
+            model.AddAlert(new AgentAlertDefinition
+            {
+                Name = alert1,
+                Enabled = true,
+                Type = AgentAlertType.Event,
+                UseErrorNumber = false,
+                Severity = 17,
+                Notifications = [new AgentAlertNotification(op1, Email: true, Pager: false)]
+            });
+            await session.ExecuteAsync(model.BuildScript(), token);
+
+            var created = Assert.IsType<AgentJobRecord>(await session.LoadJobAsync(jobName, token));
+            Assert.Equal((1, 2, op1, 3, op2, 2),
+                (created.NotifyLevelEventLog, created.NotifyLevelEmail, created.EmailOperator,
+                    created.NotifyLevelPage, created.PageOperator, created.DeleteLevel));
+            var createdAlert = Assert.Single(created.Alerts ?? []);
+            Assert.Equal(alert1, createdAlert.Name);
+            Assert.Equal(17, createdAlert.Severity);
+            var createdNotification = Assert.Single(createdAlert.ActiveNotifications);
+            Assert.Equal((op1, true, false), (createdNotification.OperatorName, createdNotification.Email, createdNotification.Pager));
+
+            // Edit: rename job, clear page notification, change email operator, edit alert1, add alert2.
+            model = new AgentJobModel();
+            model.Load(defaults, created);
+            Assert.False(model.HasChanges);
+            model.Name = renamedJob;
+            model.NotifyLevelEventLog = 0;
+            model.EmailOperator = op2;
+            model.NotifyLevelPage = 0;
+            model.PageOperator = "";
+            model.DeleteLevel = 0;
+            model.EditAlert(model.Alerts[0], model.Alerts[0].Alert with
+            {
+                Enabled = false,
+                Severity = 18,
+                Notifications = [new AgentAlertNotification(op2, Email: false, Pager: true)]
+            });
+            model.AddAlert(new AgentAlertDefinition
+            {
+                Name = alert2,
+                Enabled = true,
+                Type = AgentAlertType.Event,
+                UseErrorNumber = false,
+                Severity = 19
+            });
+            await session.ExecuteAsync(model.BuildScript(), token);
+
+            var edited = Assert.IsType<AgentJobRecord>(await session.LoadJobAsync(renamedJob, token));
+            Assert.Equal((0, 2, op2, 0, "", 0),
+                (edited.NotifyLevelEventLog, edited.NotifyLevelEmail, edited.EmailOperator,
+                    edited.NotifyLevelPage, edited.PageOperator, edited.DeleteLevel));
+            Assert.Equal(2, (edited.Alerts ?? []).Count);
+            var editedAlert1 = Assert.Single(edited.Alerts!, alert => alert.Name == alert1);
+            Assert.False(editedAlert1.Enabled);
+            Assert.Equal(18, editedAlert1.Severity);
+            var editedNotification = Assert.Single(editedAlert1.ActiveNotifications);
+            Assert.Equal((op2, false, true), (editedNotification.OperatorName, editedNotification.Email, editedNotification.Pager));
+
+            // Remove alert1: dissociates from job without deleting the alert from msdb.dbo.sysalerts.
+            model = new AgentJobModel();
+            model.Load(defaults, edited);
+            model.RemoveAlert(model.Alerts.Single(entry => entry.Alert.Name == alert1));
+            await session.ExecuteAsync(model.BuildScript(), token);
+
+            var detached = Assert.IsType<AgentJobRecord>(await session.LoadJobAsync(renamedJob, token));
+            Assert.Equal([alert2], (detached.Alerts ?? []).Select(alert => alert.Name));
+
+            // Verify alert1 still exists in sysalerts with empty job_id.
+            var profile = new ConnectionProfile(FormattableString.Invariant($"127.0.0.1,{AgentPort}"), "sa") { TrustServerCertificate = true };
+            await using var verifyConn = await SqlConnections.OpenAsync(profile, Password(), token, pooled: false);
+            await using var checkCmd = verifyConn.CreateCommand();
+            checkCmd.CommandText = "SELECT job_id FROM msdb.dbo.sysalerts WHERE name = @name;";
+            checkCmd.Parameters.AddWithValue("@name", alert1);
+            Assert.Equal(Guid.Empty, (Guid?)await checkCmd.ExecuteScalarAsync(token));
+        }
+        finally
+        {
+            await session.ExecuteAsync($"""
+                IF EXISTS (SELECT 1 FROM msdb.dbo.sysalerts WHERE name = N'{alert1}') EXEC msdb.dbo.sp_delete_alert @name = N'{alert1}';
+                IF EXISTS (SELECT 1 FROM msdb.dbo.sysalerts WHERE name = N'{alert2}') EXEC msdb.dbo.sp_delete_alert @name = N'{alert2}';
+                IF EXISTS (SELECT 1 FROM msdb.dbo.sysjobs WHERE name = N'{jobName}') EXEC msdb.dbo.sp_delete_job @job_name = N'{jobName}';
+                IF EXISTS (SELECT 1 FROM msdb.dbo.sysjobs WHERE name = N'{renamedJob}') EXEC msdb.dbo.sp_delete_job @job_name = N'{renamedJob}';
+                IF EXISTS (SELECT 1 FROM msdb.dbo.sysoperators WHERE name = N'{op1}') EXEC msdb.dbo.sp_delete_operator @name = N'{op1}';
+                IF EXISTS (SELECT 1 FROM msdb.dbo.sysoperators WHERE name = N'{op2}') EXEC msdb.dbo.sp_delete_operator @name = N'{op2}';
+                """, token);
+        }
+    }
 }

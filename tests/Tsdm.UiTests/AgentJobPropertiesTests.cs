@@ -259,14 +259,26 @@ public partial class AgentJobTests
         public List<AgentJobScheduleRecord> OwnerSchedules { get; } = [];
         public List<string> OwnerQueries { get; } = [];
 
+        public List<string> Operators { get; } = ["DBA On-Call", "Night Ops"];
+        public bool CanAlterAlerts { get; set; } = true;
+        public AgentAlertCatalog AlertCatalog { get; set; } = new(
+            ["master", "Sales"],
+            ["Nightly"],
+            ["DBA On-Call", "Night Ops"],
+            [new("SQLServer:General Statistics", "User Connections", "")]);
+
         public Task<IReadOnlyList<AgentJobScheduleRecord>> LoadOwnerSchedulesAsync(string owner, CancellationToken cancellationToken = default)
         {
             OwnerQueries.Add(owner);
             return Task.FromResult<IReadOnlyList<AgentJobScheduleRecord>>(OwnerSchedules.ToList());
         }
 
+        public Task<AgentAlertCatalog> LoadAlertCatalogAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(AlertCatalog);
+
         public Task<AgentJobDefaults> LoadDefaultsAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(new AgentJobDefaults("sa", ["[Uncategorized (Local)]", "Database Maintenance"], ["master", "Sales"], ["shell_proxy"]));
+            Task.FromResult(new AgentJobDefaults("sa", ["[Uncategorized (Local)]", "Database Maintenance"],
+                ["master", "Sales"], ["shell_proxy"], Operators.ToList(), CanAlterAlerts));
 
         public Task<AgentJobRecord?> LoadJobAsync(string jobName, CancellationToken cancellationToken = default) =>
             Task.FromResult(jobName == record.Name ? record : null);

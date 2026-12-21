@@ -60,6 +60,24 @@ public sealed record AgentJobScheduleRecord(
     int ActiveEndTime,
     int JobCount = 0);
 
+/// <summary>When a job completion notification or automatic deletion runs (<c>notify_level_*</c>,
+/// <c>delete_level</c>; P2-013 §4 Notifications).</summary>
+public enum AgentJobNotifyLevel
+{
+    Never = 0,
+    OnSuccess = 1,
+    OnFailure = 2,
+    OnCompletion = 3
+}
+
+/// <summary>One row of the Job Properties ▸ Alerts list (P2-013 §4).</summary>
+public sealed class AgentJobAlertEntry(AgentAlertDefinition alert, AgentAlertDefinition? original)
+{
+    public AgentAlertDefinition Alert { get; set; } = alert ?? throw new ArgumentNullException(nameof(alert));
+    public AgentAlertDefinition? Original { get; } = original;
+    public bool IsNew => Original is null;
+}
+
 /// <summary>A job as read from msdb for Job Properties and Script Job as (P2-013 §4, §9).</summary>
 public sealed record AgentJobRecord(
     Guid JobId,
@@ -79,15 +97,18 @@ public sealed record AgentJobRecord(
     DateTime? Modified,
     DateTime? LastExecuted,
     IReadOnlyList<AgentJobStepRecord> Steps,
-    IReadOnlyList<AgentJobScheduleRecord> Schedules);
+    IReadOnlyList<AgentJobScheduleRecord> Schedules,
+    IReadOnlyList<AgentAlertDefinition>? Alerts = null);
 
 /// <summary>Lists the New Job dialog offers: the login that becomes the default owner, job categories,
-/// databases and the proxies that may run CmdExec steps.</summary>
+/// databases, CmdExec proxies, operators and whether the login can alter alerts.</summary>
 public sealed record AgentJobDefaults(
     string Owner,
     IReadOnlyList<string> Categories,
     IReadOnlyList<string> Databases,
-    IReadOnlyList<string> CmdExecProxies);
+    IReadOnlyList<string> CmdExecProxies,
+    IReadOnlyList<string>? Operators = null,
+    bool CanAlterAlerts = true);
 
 /// <summary>Job step subsystems. New steps offer T-SQL and CmdExec; other existing types stay read-only
 /// (P2-013 §10).</summary>
@@ -169,6 +190,7 @@ public sealed class AgentJobModel
 
     private readonly Dictionary<AgentJobStepDefinition, (int Id, AgentJobStepDefinition Snapshot)> _original = [];
     private readonly List<AgentJobScheduleEntry> _removedSchedules = [];
+    private readonly List<AgentJobAlertEntry> _removedAlerts = [];
     private AgentJobRecord? _record;
 
     public bool IsNew => _record is null;
@@ -185,9 +207,20 @@ public sealed class AgentJobModel
     public AgentJobStepDefinition? StartStep { get; set; }
     /// <summary>The Schedules page list: attached, picked and new schedules (P2-013 §7.4).</summary>
     public List<AgentJobScheduleEntry> Schedules { get; } = [];
+    /// <summary>The Alerts page list: alerts that execute this job (P2-013 §4).</summary>
+    public List<AgentJobAlertEntry> Alerts { get; } = [];
+    /// <summary>Notifications page: event log level (default 2 = When the job fails; P2-013 §4).</summary>
+    public int NotifyLevelEventLog { get; set; } = (int)AgentJobNotifyLevel.OnFailure;
+    public int NotifyLevelEmail { get; set; }
+    public string EmailOperator { get; set; } = "";
+    public int NotifyLevelPage { get; set; }
+    public string PageOperator { get; set; } = "";
+    public int DeleteLevel { get; set; }
     public IReadOnlyList<string> Categories { get; private set; } = [DefaultCategory];
     public IReadOnlyList<string> Databases { get; private set; } = ["master"];
     public IReadOnlyList<string> CmdExecProxies { get; private set; } = [];
+    public IReadOnlyList<string> Operators { get; private set; } = [];
+    public bool CanAlterAlerts { get; private set; } = true;
 
     /// <summary>Fills the model for New Job (<paramref name="record"/> null) or Job Properties.</summary>
     public void Load(AgentJobDefaults defaults, AgentJobRecord? record)
@@ -197,10 +230,14 @@ public sealed class AgentJobModel
         Categories = defaults.Categories.Count > 0 ? defaults.Categories : [DefaultCategory];
         Databases = defaults.Databases.Count > 0 ? defaults.Databases : ["master"];
         CmdExecProxies = defaults.CmdExecProxies;
+        Operators = defaults.Operators ?? [];
+        CanAlterAlerts = defaults.CanAlterAlerts;
         Steps.Clear();
         _original.Clear();
         Schedules.Clear();
         _removedSchedules.Clear();
+        Alerts.Clear();
+        _removedAlerts.Clear();
         if (record is null)
         {
             Name = "";
@@ -209,6 +246,12 @@ public sealed class AgentJobModel
             Description = "";
             Enabled = true;
             StartStep = null;
+            NotifyLevelEventLog = (int)AgentJobNotifyLevel.OnFailure;
+            NotifyLevelEmail = (int)AgentJobNotifyLevel.Never;
+            EmailOperator = "";
+            NotifyLevelPage = (int)AgentJobNotifyLevel.Never;
+            PageOperator = "";
+            DeleteLevel = (int)AgentJobNotifyLevel.Never;
             return;
         }
 
@@ -217,7 +260,15 @@ public sealed class AgentJobModel
         Category = string.IsNullOrEmpty(record.Category) ? DefaultCategory : record.Category;
         Description = record.Description;
         Enabled = record.Enabled;
+        NotifyLevelEventLog = record.NotifyLevelEventLog;
+        NotifyLevelEmail = record.NotifyLevelEmail;
+        EmailOperator = record.EmailOperator;
+        NotifyLevelPage = record.NotifyLevelPage;
+        PageOperator = record.PageOperator;
+        DeleteLevel = record.DeleteLevel;
         Schedules.AddRange(record.Schedules.Select(schedule => new AgentJobScheduleEntry(schedule, schedule, attached: true)));
+        if (record.Alerts is { Count: > 0 } alerts)
+            Alerts.AddRange(alerts.Select(alert => new AgentJobAlertEntry(alert, alert)));
         var ordered = record.Steps.OrderBy(step => step.Id).ToList();
         var byId = new Dictionary<int, AgentJobStepDefinition>();
         foreach (var step in ordered)
@@ -353,12 +404,43 @@ public sealed class AgentJobModel
             _removedSchedules.Add(entry);
     }
 
+    /// <summary>Add... on the Alerts page: creates the alert bound to this job on OK.</summary>
+    public AgentJobAlertEntry AddAlert(AgentAlertDefinition alert)
+    {
+        ArgumentNullException.ThrowIfNull(alert);
+        var entry = new AgentJobAlertEntry(alert, original: null);
+        Alerts.Add(entry);
+        return entry;
+    }
+
+    /// <summary>Edit... on the Alerts page: updates the staged alert; OK emits <c>sp_update_alert</c> and
+    /// notification changes.</summary>
+    public void EditAlert(AgentJobAlertEntry entry, AgentAlertDefinition alert)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(alert);
+        entry.Alert = alert;
+    }
+
+    /// <summary>Remove on the Alerts page: dissociates an existing alert from the job on OK, or drops a
+    /// newly added one.</summary>
+    public void RemoveAlert(AgentJobAlertEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (Alerts.Remove(entry) && !entry.IsNew)
+            _removedAlerts.Add(entry);
+    }
+
+    /// <summary>True when <paramref name="name"/> is not already used by another alert in this job's list.</summary>
+    public bool IsAlertNameAvailable(string name, AgentJobAlertEntry? except) =>
+        !Alerts.Any(entry => entry != except && string.Equals(entry.Alert.Name.Trim(), name.Trim(), StringComparison.OrdinalIgnoreCase));
+
     /// <summary>True when <paramref name="name"/> is free among the other steps (case-insensitive, as msdb compares).</summary>
     public bool IsStepNameAvailable(string name, AgentJobStepDefinition? except) =>
         !Steps.Any(step => step != except && string.Equals(step.Name.Trim(), name.Trim(), StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Null when OK may run; otherwise the App resource key of the problem.</summary>
-    public string? Validate()
+    /// <summary>Null when General fields are valid; otherwise the App resource key of the problem.</summary>
+    public string? ValidateGeneral()
     {
         if (string.IsNullOrWhiteSpace(Name))
             return "AgentJobNameRequired";
@@ -368,6 +450,19 @@ public sealed class AgentJobModel
             return "AgentJobOwnerRequired";
         return null;
     }
+
+    /// <summary>Null when Notifications fields are valid; otherwise the App resource key of the problem.</summary>
+    public string? ValidateNotifications()
+    {
+        if (NotifyLevelEmail != 0 && string.IsNullOrWhiteSpace(EmailOperator))
+            return "AgentJobEmailOperatorRequired";
+        if (NotifyLevelPage != 0 && string.IsNullOrWhiteSpace(PageOperator))
+            return "AgentJobPageOperatorRequired";
+        return null;
+    }
+
+    /// <summary>Null when OK may run; otherwise the App resource key of the problem.</summary>
+    public string? Validate() => ValidateGeneral() ?? ValidateNotifications();
 
     /// <summary>True when OK has something to do.</summary>
     public bool HasChanges => IsNew || !string.IsNullOrEmpty(BuildAlterBody());
@@ -381,21 +476,20 @@ public sealed class AgentJobModel
     /// attaches picked schedules by id instead.</summary>
     public string BuildCreateScript(bool copySchedules = true)
     {
-        var record = _record;
         var body = new StringBuilder();
         body.AppendLine("DECLARE @jobId uniqueidentifier;");
         Exec(body, "sp_add_job",
             ("job_name", Text(Name.Trim())),
             ("enabled", Bit(Enabled)),
-            ("notify_level_eventlog", Number(record?.NotifyLevelEventLog ?? 2)),
-            ("notify_level_email", Number(record?.NotifyLevelEmail ?? 0)),
-            ("notify_level_page", Number(record?.NotifyLevelPage ?? 0)),
-            ("delete_level", Number(record?.DeleteLevel ?? 0)),
+            ("notify_level_eventlog", Number(NotifyLevelEventLog)),
+            ("notify_level_email", Number(NotifyLevelEmail)),
+            ("notify_level_page", Number(NotifyLevelPage)),
+            ("delete_level", Number(DeleteLevel)),
             ("description", Text(Description)),
             ("category_name", Text(Category)),
             ("owner_login_name", Text(Owner.Trim())),
-            ("notify_email_operator_name", string.IsNullOrEmpty(record?.EmailOperator) ? null : Text(record.EmailOperator)),
-            ("notify_page_operator_name", string.IsNullOrEmpty(record?.PageOperator) ? null : Text(record.PageOperator)),
+            ("notify_email_operator_name", NotifyLevelEmail != 0 && !string.IsNullOrWhiteSpace(EmailOperator) ? Text(EmailOperator.Trim()) : null),
+            ("notify_page_operator_name", NotifyLevelPage != 0 && !string.IsNullOrWhiteSpace(PageOperator) ? Text(PageOperator.Trim()) : null),
             ("job_id", "@jobId OUTPUT"));
         foreach (var step in Steps)
             AddStepStatement(body, step, StepId(step), withTargets: true);
@@ -403,7 +497,21 @@ public sealed class AgentJobModel
             Exec(body, "sp_update_job", ("job_id", "@jobId"), ("start_step_id", Number(StepId(start))));
         AddScheduleStatements(body, "@jobId", copySchedules);
         Exec(body, "sp_add_jobserver", ("job_id", "@jobId"), ("server_name", "N'(local)'"));
+        if (!copySchedules)
+            AddAlertStatements(body, "@jobId");
         return Wrap(body.ToString());
+    }
+
+    private void AddAlertStatements(StringBuilder body, string jobReference)
+    {
+        foreach (var removed in _removedAlerts)
+            body.Append(AgentAlerts.BuildDetachJobScript(removed.Original!.Name));
+        foreach (var entry in Alerts)
+        {
+            var script = AgentAlerts.BuildScript(entry.Original, entry.Alert, jobIdExpression: jobReference);
+            if (!string.IsNullOrEmpty(script))
+                body.Append(script);
+        }
     }
 
     /// <summary>The Schedules page's changes (P2-013 §7.4): removed schedules are detached with
@@ -510,6 +618,30 @@ public sealed class AgentJobModel
             general.Add(("category_name", Text(Category)));
         if (!string.Equals(Owner.Trim(), record.Owner, StringComparison.Ordinal))
             general.Add(("owner_login_name", Text(Owner.Trim())));
+        if (NotifyLevelEventLog != record.NotifyLevelEventLog)
+            general.Add(("notify_level_eventlog", Number(NotifyLevelEventLog)));
+        if (NotifyLevelEmail != record.NotifyLevelEmail)
+        {
+            general.Add(("notify_level_email", Number(NotifyLevelEmail)));
+            if (NotifyLevelEmail != 0)
+                general.Add(("notify_email_operator_name", Text(EmailOperator.Trim())));
+        }
+        else if (NotifyLevelEmail != 0 && !string.Equals(EmailOperator.Trim(), record.EmailOperator, StringComparison.Ordinal))
+        {
+            general.Add(("notify_email_operator_name", Text(EmailOperator.Trim())));
+        }
+        if (NotifyLevelPage != record.NotifyLevelPage)
+        {
+            general.Add(("notify_level_page", Number(NotifyLevelPage)));
+            if (NotifyLevelPage != 0)
+                general.Add(("notify_page_operator_name", Text(PageOperator.Trim())));
+        }
+        else if (NotifyLevelPage != 0 && !string.Equals(PageOperator.Trim(), record.PageOperator, StringComparison.Ordinal))
+        {
+            general.Add(("notify_page_operator_name", Text(PageOperator.Trim())));
+        }
+        if (DeleteLevel != record.DeleteLevel)
+            general.Add(("delete_level", Number(DeleteLevel)));
         if (general.Count > 0)
             Exec(body, "sp_update_job", [("job_id", job), .. general]);
 
@@ -553,6 +685,7 @@ public sealed class AgentJobModel
         if (Steps.Count > 0 && (structureChanged || startId != record.StartStepId))
             Exec(body, "sp_update_job", ("job_id", job), ("start_step_id", Number(startId)));
         AddScheduleStatements(body, job, copy: false);
+        AddAlertStatements(body, job);
         return body.ToString();
 
         bool NeedsTarget(AgentJobStepAction action, AgentJobStepDefinition? target, AgentJobStepAction? oldAction,
@@ -691,6 +824,9 @@ public interface IAgentJobSession : IAsyncDisposable
     /// <summary>Pick Schedule for Job: the schedules owned by <paramref name="owner"/>, with how many jobs use
     /// each (P2-013 §4).</summary>
     Task<IReadOnlyList<AgentJobScheduleRecord>> LoadOwnerSchedulesAsync(string owner, CancellationToken cancellationToken = default);
+
+    /// <summary>Alert dialog choices (databases, jobs, operators and performance counters) for Alerts ▸ Add.../Edit....</summary>
+    Task<AgentAlertCatalog> LoadAlertCatalogAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Runs the script OK built.</summary>
     Task ExecuteAsync(string script, CancellationToken cancellationToken = default);

@@ -46,9 +46,12 @@ public sealed class SqlAgentAlertSession(SqlConnection connection) : IAgentAlert
             CultureInfo.InvariantCulture) == 1;
     }
 
-    public async Task<AgentAlertCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default)
+    public Task<AgentAlertCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default) =>
+        LoadCatalogAsync(_connection, cancellationToken);
+
+    internal static async Task<AgentAlertCatalog> LoadCatalogAsync(SqlConnection connection, CancellationToken cancellationToken)
     {
-        await using var command = _connection.CreateCommand();
+        await using var command = connection.CreateCommand();
         command.CommandText = CatalogSql;
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         var databases = await ReadNamesAsync(reader, cancellationToken).ConfigureAwait(false);
@@ -73,12 +76,26 @@ public sealed class SqlAgentAlertSession(SqlConnection connection) : IAgentAlert
         if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             return null;
 
+        var alert = ReadAlert(reader);
+
+        await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
+        var notifications = new List<AgentAlertNotification>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var method = Number(reader, 1);
+            notifications.Add(new(Text(reader, 0), (method & 1) != 0, (method & 2) != 0));
+        }
+        return alert with { Notifications = notifications };
+    }
+
+    internal static AgentAlertDefinition ReadAlert(SqlDataReader reader)
+    {
         var messageId = Number(reader, 2);
         var severity = Number(reader, 3);
         var condition = AgentAlerts.ParsePerformanceCondition(reader.IsDBNull(6) ? null : reader.GetString(6));
         var include = Number(reader, 8);
         var delay = Number(reader, 10);
-        var alert = new AgentAlertDefinition
+        return new AgentAlertDefinition
         {
             Name = Text(reader, 0),
             Enabled = Number(reader, 1) == 1,
@@ -100,15 +117,6 @@ public sealed class SqlAgentAlertSession(SqlConnection connection) : IAgentAlert
             DelayMinutes = delay / 60,
             DelaySeconds = delay % 60
         };
-
-        await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
-        var notifications = new List<AgentAlertNotification>();
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-        {
-            var method = Number(reader, 1);
-            notifications.Add(new(Text(reader, 0), (method & 1) != 0, (method & 2) != 0));
-        }
-        return alert with { Notifications = notifications };
     }
 
     public async Task ExecuteAsync(string script, CancellationToken cancellationToken = default)

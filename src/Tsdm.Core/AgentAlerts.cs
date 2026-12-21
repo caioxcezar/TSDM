@@ -223,23 +223,26 @@ public static class AgentAlerts
     }
 
     /// <summary>Builds the T-SQL that creates (<paramref name="original"/> null) or updates the alert and
-    /// brings its notifications in line with the Response page. Returns an empty string when nothing changed.</summary>
-    public static string BuildScript(AgentAlertDefinition? original, AgentAlertDefinition alert)
+    /// brings its notifications in line with the Response page. Returns an empty string when nothing changed.
+    /// When <paramref name="jobIdExpression"/> is provided (e.g. <c>@jobId</c> or a GUID literal from Job
+    /// Properties), the alert is bound with <c>@job_id</c> instead of <c>@job_name</c>.</summary>
+    public static string BuildScript(AgentAlertDefinition? original, AgentAlertDefinition alert,
+        string? jobIdExpression = null)
     {
         ArgumentNullException.ThrowIfNull(alert);
         var script = new StringBuilder();
         if (original is null)
         {
             script.Append("EXEC msdb.dbo.sp_add_alert @name = ").Append(Literal(alert.Name));
-            AppendSettings(script, alert, clearing: false);
+            AppendSettings(script, alert, clearing: false, jobIdExpression);
             script.AppendLine(";");
         }
-        else if (!SameSettings(original, alert))
+        else if (!SameSettings(original, alert, ignoreJob: jobIdExpression is not null))
         {
             script.Append("EXEC msdb.dbo.sp_update_alert @name = ").Append(Literal(original.Name));
             if (!string.Equals(original.Name, alert.Name, StringComparison.Ordinal))
                 script.Append(",\n    @new_name = ").Append(Literal(alert.Name));
-            AppendSettings(script, alert, clearing: true);
+            AppendSettings(script, alert, clearing: true, jobIdExpression);
             script.AppendLine(";");
         }
 
@@ -269,10 +272,20 @@ public static class AgentAlerts
         return script.ToString();
     }
 
-    private static bool SameSettings(AgentAlertDefinition original, AgentAlertDefinition alert) =>
-        (original with { Notifications = [] }).Equals(alert with { Notifications = [] });
+    /// <summary>Dissociates an alert from its job (Job Properties ▸ Alerts ▸ Remove).</summary>
+    public static string BuildDetachJobScript(string alertName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(alertName);
+        return $"EXEC msdb.dbo.sp_update_alert @name = {Literal(alertName)},\n    @job_id = '00000000-0000-0000-0000-000000000000';\n";
+    }
 
-    private static void AppendSettings(StringBuilder script, AgentAlertDefinition alert, bool clearing)
+    private static bool SameSettings(AgentAlertDefinition original, AgentAlertDefinition alert, bool ignoreJob) =>
+        ignoreJob
+            ? (original with { Notifications = [], JobName = null }).Equals(alert with { Notifications = [], JobName = null })
+            : (original with { Notifications = [] }).Equals(alert with { Notifications = [] });
+
+    private static void AppendSettings(StringBuilder script, AgentAlertDefinition alert, bool clearing,
+        string? jobIdExpression)
     {
         var isEvent = alert.Type == AgentAlertType.Event;
         Parameter("enabled", alert.Enabled ? "1" : "0");
@@ -297,7 +310,9 @@ public static class AgentAlerts
         else if (clearing)
             Parameter("performance_condition", "N''");
 
-        if (alert.JobName is { Length: > 0 } job)
+        if (jobIdExpression is not null)
+            Parameter("job_id", jobIdExpression);
+        else if (alert.JobName is { Length: > 0 } job)
             Parameter("job_name", Literal(job));
         else if (clearing)
             Parameter("job_id", "'00000000-0000-0000-0000-000000000000'");
