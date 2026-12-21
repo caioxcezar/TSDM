@@ -47,6 +47,9 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
     internal const string PropertiesId = "Properties";
     internal const string TemplateBrowserId = "TemplateBrowser";
     internal const string RegisteredServersId = "Registered Servers";
+    internal const string FindInFilesId = "FindInFiles";
+    internal const string FindResults1Id = "FindResults1";
+    internal const string FindResults2Id = "FindResults2";
     private readonly Localizer _language;
     private readonly CommandRegistry _commands;
     private readonly ObjectExplorerModel _explorer;
@@ -60,6 +63,22 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
     private OutputWindowView? _outputView;
     internal ErrorListView? ErrorListView { get; private set; }
     internal event Action<ErrorListEntry>? DiagnosticNavigateRequested;
+    internal SearchSessionState SearchState { get; init; } = new();
+    internal FindInFilesView? FindInFilesView { get; private set; }
+    internal FindResultsView? FindResults1View { get; private set; }
+    internal FindResultsView? FindResults2View { get; private set; }
+    internal event Action<FindInFilesMatch>? FindResultNavigateRequested;
+    private IFindInFilesHost? _findInFilesHost;
+    internal IFindInFilesHost? FindInFilesHost
+    {
+        get => _findInFilesHost;
+        set
+        {
+            _findInFilesHost = value;
+            if (FindInFilesView != null)
+                FindInFilesView.Host = value;
+        }
+    }
     private PropertyGrid? _propertiesGrid;
     private IReadOnlyList<PropertyGridEntry> _properties = [];
 
@@ -1680,6 +1699,99 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         return ErrorListView;
     }
 
+    /// <summary>Shows the Find in Files / Replace in Files tool window, docked right on first use (P2-006 §4).</summary>
+    internal FindInFilesView? ShowFindInFiles(IRootDock root, bool replaceMode, bool populateFromEditor = true)
+    {
+        var tool = FindTool(root, FindInFilesId);
+        if (tool == null)
+        {
+            if (FindDockable(root, d => d.Id == "documents") is not IDocumentDock documents)
+                return null;
+            var pane = CreateToolDock();
+            pane.Id = "find-in-files-dock";
+            pane.Alignment = Alignment.Right;
+            SplitToDock(documents, pane, DockOperation.Right);
+            pane.Proportion = 0.28;
+            documents.Proportion = 0.72;
+            tool = new Tool { Id = FindInFilesId };
+            BindFindInFiles(tool);
+            AddDockable(pane, tool);
+        }
+        else if (tool.Content is not global::Tsdm.App.FindInFilesView)
+        {
+            BindFindInFiles(tool);
+        }
+        if (tool.DockingState.HasFlag(DockingWindowState.Hidden))
+        {
+            RestoreDockable(tool);
+            if (_hiddenAutoHide.Remove(tool))
+                PinDockable(tool);
+        }
+        if (IsDockablePinned(tool))
+            PreviewPinnedDockable(tool);
+        SetActiveDockable(tool);
+        if (FindRoot(tool)?.Window is { Host: null } window)
+            window.Present(window.IsModal);
+        ActivateWindow(tool);
+        if (FindInFilesView is { } view)
+        {
+            view.SetMode(replaceMode, populateFromEditor);
+            FocusToolContent(view.FindBox, view.FocusFindBox);
+        }
+        return FindInFilesView;
+    }
+
+    /// <summary>Shows Find Results 1 or Find Results 2, docked bottom on first use (P2-006 §4, §7.6).</summary>
+    internal FindResultsView? ShowFindResults(IRootDock root, FindResultsTarget target, bool focus = false)
+    {
+        var id = target == FindResultsTarget.FindResults1 ? FindResults1Id : FindResults2Id;
+        var dockId = target == FindResultsTarget.FindResults1 ? "find-results-1-dock" : "find-results-2-dock";
+        Action<Tool> bind = target == FindResultsTarget.FindResults1 ? BindFindResults1 : BindFindResults2;
+
+        var tool = FindTool(root, id);
+        if (tool == null)
+        {
+            // Tab Find Results 2 alongside Find Results 1 if the sibling pane already exists.
+            var siblingId = target == FindResultsTarget.FindResults1 ? FindResults2Id : FindResults1Id;
+            if (FindTool(root, siblingId) is { Owner: IToolDock siblingPane } && FindRoot(siblingPane) == root)
+            {
+                tool = new Tool { Id = id };
+                bind(tool);
+                AddDockable(siblingPane, tool);
+            }
+            else if (ShowBottomTool(root, id, dockId, bind) is null)
+            {
+                return null;
+            }
+        }
+        else
+        {
+            if (tool.Content is null)
+                bind(tool);
+        }
+
+        if (tool != null)
+        {
+            if (tool.DockingState.HasFlag(DockingWindowState.Hidden))
+            {
+                RestoreDockable(tool);
+                if (_hiddenAutoHide.Remove(tool))
+                    PinDockable(tool);
+            }
+            if (IsDockablePinned(tool))
+                PreviewPinnedDockable(tool);
+            SetActiveDockable(tool);
+            if (FindRoot(tool)?.Window is { Host: null } window)
+                window.Present(window.IsModal);
+            ActivateWindow(tool);
+        }
+
+        var view = target == FindResultsTarget.FindResults1 ? FindResults1View : FindResults2View;
+        if (focus && view != null)
+            FocusToolContent(view.List, view.FocusList);
+        return view;
+    }
+
     private static void FocusToolContent(Control content, Action focus)
     {
         if (content.IsAttachedToVisualTree())
@@ -1909,6 +2021,12 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
             oldTemplates.Content = null;
         if (FindTool(current, RegisteredServersId) is { } oldRegisteredServers)
             oldRegisteredServers.Content = null;
+        if (FindTool(current, FindInFilesId) is { } oldFindInFiles)
+            oldFindInFiles.Content = null;
+        if (FindTool(current, FindResults1Id) is { } oldFindResults1)
+            oldFindResults1.Content = null;
+        if (FindTool(current, FindResults2Id) is { } oldFindResults2)
+            oldFindResults2.Content = null;
         foreach (var document in openDocuments)
         {
             if (document.Owner is IDock owner)
@@ -2067,6 +2185,12 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
             BindTemplateBrowser(templates);
         if (FindTool(root, RegisteredServersId) is Tool registeredServers)
             BindRegisteredServers(registeredServers);
+        if (FindTool(root, FindInFilesId) is Tool findInFiles)
+            BindFindInFiles(findInFiles);
+        if (FindTool(root, FindResults1Id) is Tool findResults1)
+            BindFindResults1(findResults1);
+        if (FindTool(root, FindResults2Id) is Tool findResults2)
+            BindFindResults2(findResults2);
         if (FindDockable(root, d => d.Id == "documents") is DocumentDock documents)
             documents.EmptyContent = string.Empty;
         InitLayout(root);
@@ -2123,6 +2247,35 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         }
         BindTitle(tool, "ErrorList");
         tool.Content = ErrorListView;
+    }
+
+    private void BindFindInFiles(Tool tool)
+    {
+        FindInFilesView ??= new FindInFilesView(_language, SearchState) { Host = _findInFilesHost };
+        BindTitle(tool, "FindInFilesToolTitle");
+        tool.Content = FindInFilesView;
+    }
+
+    private void BindFindResults1(Tool tool)
+    {
+        if (FindResults1View is null)
+        {
+            FindResults1View = new FindResultsView(_language, FindResultsTarget.FindResults1);
+            FindResults1View.NavigateRequested += match => FindResultNavigateRequested?.Invoke(match);
+        }
+        BindTitle(tool, "FindResults1");
+        tool.Content = FindResults1View;
+    }
+
+    private void BindFindResults2(Tool tool)
+    {
+        if (FindResults2View is null)
+        {
+            FindResults2View = new FindResultsView(_language, FindResultsTarget.FindResults2);
+            FindResults2View.NavigateRequested += match => FindResultNavigateRequested?.Invoke(match);
+        }
+        BindTitle(tool, "FindResults2");
+        tool.Content = FindResults2View;
     }
 
     private void BindTemplateBrowser(Tool tool)
