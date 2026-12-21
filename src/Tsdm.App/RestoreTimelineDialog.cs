@@ -18,11 +18,12 @@ internal sealed record RestoreTimelineSelection(DateTime? TargetTime);
 /// inputs to choose a point in time, or restore to the last backup taken.</summary>
 internal sealed class RestoreTimelineDialog : Window
 {
-    private static readonly IBrush FullBrush = new SolidColorBrush(Color.Parse("#2B7CD3"));
-    private static readonly IBrush DifferentialBrush = new SolidColorBrush(Color.Parse("#2E8B57"));
-    private static readonly IBrush LogBrush = new SolidColorBrush(Color.Parse("#D97706"));
-    private static readonly IBrush OtherBrush = new SolidColorBrush(Color.Parse("#6B7280"));
-    private static readonly IBrush MarkerBrush = new SolidColorBrush(Color.Parse("#DC2626"));
+    private const string FullBrushKey = "RestoreTimelineFullBrush";
+    private const string DifferentialBrushKey = "RestoreTimelineDifferentialBrush";
+    private const string LogBrushKey = "RestoreTimelineLogBrush";
+    private const string OtherBrushKey = "RestoreTimelineOtherBrush";
+    private const string MarkerBrushKey = "RestoreTimelineMarkerBrush";
+    private const string CaptionFontSizeKey = "RestoreTimelineCaptionFontSize";
 
     private readonly Localizer _language;
     private readonly IReadOnlyList<RestoreBackupSet> _sets;
@@ -34,7 +35,7 @@ internal sealed class RestoreTimelineDialog : Window
     private readonly TextBlock _error = new() { Name = "RestoreTimelineError", TextWrapping = TextWrapping.Wrap, IsVisible = false };
     private readonly Slider _slider = new() { Name = "RestoreTimelineSlider" };
     private readonly Canvas _track = new() { Name = "RestoreTimelineTrack", Height = 26, ClipToBounds = true };
-    private readonly Border _marker = new() { Name = "RestoreTimelineMarker", Width = 2, Height = 26, Background = MarkerBrush };
+    private readonly Border _marker = new() { Name = "RestoreTimelineMarker", Width = 2, Height = 26 };
     private readonly TextBlock _summary = new() { Name = "RestoreTimelineSummary", TextWrapping = TextWrapping.Wrap };
     private readonly Button _ok;
     private DateTime _selectedTime;
@@ -92,6 +93,7 @@ internal sealed class RestoreTimelineDialog : Window
 
         _error.Bind(TextBlock.ForegroundProperty, new DynamicResourceExtension("ErrorForegroundBrush"));
         AutomationProperties.SetLiveSetting(_error, AutomationLiveSetting.Assertive);
+        _marker.Bind(Border.BackgroundProperty, new DynamicResourceExtension(MarkerBrushKey));
 
         _slider.Minimum = 0;
         _slider.Maximum = Math.Max(0, range.TotalSeconds);
@@ -120,16 +122,16 @@ internal sealed class RestoreTimelineDialog : Window
         var startLabel = new TextBlock
         {
             Name = "RestoreTimelineStart",
-            Text = RestoreDatabaseDialog.FormatDate(range.Start),
-            FontSize = 11
+            Text = RestoreDatabaseDialog.FormatDate(range.Start)
         };
+        startLabel.Bind(TextBlock.FontSizeProperty, new DynamicResourceExtension(CaptionFontSizeKey));
         var endLabel = new TextBlock
         {
             Name = "RestoreTimelineEnd",
             Text = RestoreDatabaseDialog.FormatDate(range.End),
-            FontSize = 11,
             HorizontalAlignment = HorizontalAlignment.Right
         };
+        endLabel.Bind(TextBlock.FontSizeProperty, new DynamicResourceExtension(CaptionFontSizeKey));
         var rangeRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*") };
         rangeRow.Children.Add(startLabel);
         Grid.SetColumn(endLabel, 1);
@@ -141,9 +143,9 @@ internal sealed class RestoreTimelineDialog : Window
             Spacing = 14,
             Children =
             {
-                LegendItem(FullBrush, language["RestoreTypeFull"]),
-                LegendItem(DifferentialBrush, language["RestoreTypeDifferential"]),
-                LegendItem(LogBrush, language["RestoreTypeLog"])
+                LegendItem(FullBrushKey, language["RestoreTypeFull"]),
+                LegendItem(DifferentialBrushKey, language["RestoreTypeDifferential"]),
+                LegendItem(LogBrushKey, language["RestoreTypeLog"])
             }
         };
 
@@ -362,15 +364,15 @@ internal sealed class RestoreTimelineDialog : Window
             {
                 Width = segWidth,
                 Height = 16,
-                CornerRadius = new CornerRadius(2),
-                Background = segment.Set.Type switch
-                {
-                    RestoreBackupType.Full => FullBrush,
-                    RestoreBackupType.Differential => DifferentialBrush,
-                    RestoreBackupType.TransactionLog => LogBrush,
-                    _ => OtherBrush
-                }
+                CornerRadius = new CornerRadius(2)
             };
+            bar.Bind(Border.BackgroundProperty, new DynamicResourceExtension(segment.Set.Type switch
+            {
+                RestoreBackupType.Full => FullBrushKey,
+                RestoreBackupType.Differential => DifferentialBrushKey,
+                RestoreBackupType.TransactionLog => LogBrushKey,
+                _ => OtherBrushKey
+            }));
             ToolTip.SetTip(bar, $"{RestoreDatabaseDialog.SetLabel(_language, segment.Set)} ({RestoreDatabaseDialog.FormatDate(segment.Set.FinishDate)})");
             Canvas.SetLeft(bar, left);
             Canvas.SetTop(bar, 5);
@@ -386,15 +388,24 @@ internal sealed class RestoreTimelineDialog : Window
     private static DateTime TruncateSeconds(DateTime value) =>
         new(value.Year, value.Month, value.Day, value.Hour, value.Minute, value.Second, value.Kind);
 
-    private static StackPanel LegendItem(IBrush brush, string text) => new()
+    private static StackPanel LegendItem(string brushKey, string text)
     {
-        Orientation = Orientation.Horizontal,
-        Spacing = 4,
-        VerticalAlignment = VerticalAlignment.Center,
-        Children =
+        var swatch = new Border
         {
-            new Border { Width = 10, Height = 10, CornerRadius = new CornerRadius(2), Background = brush, VerticalAlignment = VerticalAlignment.Center },
-            new TextBlock { Text = text, FontSize = 11, VerticalAlignment = VerticalAlignment.Center }
-        }
-    };
+            Width = 10,
+            Height = 10,
+            CornerRadius = new CornerRadius(2),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        swatch.Bind(Border.BackgroundProperty, new DynamicResourceExtension(brushKey));
+        var label = new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center };
+        label.Bind(TextBlock.FontSizeProperty, new DynamicResourceExtension(CaptionFontSizeKey));
+        return new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 4,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children = { swatch, label }
+        };
+    }
 }
