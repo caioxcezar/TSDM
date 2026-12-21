@@ -36,6 +36,9 @@ internal static class DatabasePropertiesDialog
     private static readonly Uri ExtendedPropertiesHelpUri =
         new("https://learn.microsoft.com/sql/relational-databases/databases/database-properties-general-page");
 
+    private static readonly Uri QueryStoreHelpUri =
+        new("https://learn.microsoft.com/sql/relational-databases/databases/database-properties-query-store-page");
+
     public static TaskDialogWindow<IDatabasePropertiesSession> Create(
         Localizer language,
         string server,
@@ -63,6 +66,8 @@ internal static class DatabasePropertiesDialog
         var optionsPage = new DatabasePropertiesOptionsPage(language, optionsModel, settings);
         var extendedPropertiesModel = new DatabasePropertiesExtendedPropertiesModel();
         var extendedPropertiesPage = new DatabasePropertiesExtendedPropertiesPage(language, extendedPropertiesModel);
+        var queryStoreModel = new DatabasePropertiesQueryStoreModel(key => language[key]);
+        var queryStorePage = new DatabasePropertiesQueryStorePage(language, queryStoreModel, settings);
 
         filegroupsModel.FilegroupNamesChanged += (_, _) =>
         {
@@ -87,7 +92,7 @@ internal static class DatabasePropertiesDialog
                 filesModel.HasChanges ||
                 filegroupsModel.HasChanges ||
                 optionsModel.HasChanges ||
-                extendedPropertiesModel.HasChanges || permissions.HasChanges,
+                extendedPropertiesModel.HasChanges || queryStoreModel.HasChanges || permissions.HasChanges,
             refresh: onApplied,
             script: (_, cancellationToken) =>
             {
@@ -97,9 +102,10 @@ internal static class DatabasePropertiesDialog
             });
 
         // DLG-004 §7.2: owner → filegroup adds → file adds/modifications → filegroup modifications →
-        // file removes → filegroup removes → options/collation/scoped configurations → extended properties.
+        // file removes → filegroup removes → options/collation/scoped configurations → extended properties →
+        // Query Store options.
         IReadOnlyList<string> BuildBatches() =>
-            DatabasePropertiesModel.BuildAllBatches(filesModel, filegroupsModel, optionsModel, extendedPropertiesModel);
+            DatabasePropertiesModel.BuildAllBatches(filesModel, filegroupsModel, optionsModel, extendedPropertiesModel, queryStoreModel);
 
         var pages = new TaskDialogPage<IDatabasePropertiesSession>[]
         {
@@ -118,6 +124,8 @@ internal static class DatabasePropertiesDialog
                     optionsPage.SetOffline(general.IsOffline);
                     extendedPropertiesModel.IsOffline = general.IsOffline;
                     extendedPropertiesPage.SetOffline(general.IsOffline);
+                    queryStoreModel.IsOffline = general.IsOffline;
+                    queryStorePage.SetOffline(general.IsOffline);
                     if (general.IsOffline)
                         changeTrackingPlaceholder.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "DatabasePropertiesOfflineMessage"));
                 },
@@ -208,7 +216,23 @@ internal static class DatabasePropertiesDialog
                 },
                 Validate: () => extendedPropertiesPage.Validate(),
                 FocusInvalid: () => extendedPropertiesPage.FocusInvalidControl(),
-                HelpUri: ExtendedPropertiesHelpUri)
+                HelpUri: ExtendedPropertiesHelpUri),
+            new(
+                Title: language["DatabasePropertiesPageQueryStore"],
+                Content: queryStorePage,
+                Load: async (session, cancellationToken) =>
+                {
+                    if (queryStoreModel.IsOffline)
+                    {
+                        queryStorePage.SetOffline(true);
+                        return;
+                    }
+
+                    queryStoreModel.Load(await session.LoadQueryStoreAsync(cancellationToken));
+                    queryStorePage.SetOffline(false);
+                },
+                Validate: () => queryStorePage.Validate(),
+                HelpUri: QueryStoreHelpUri)
         };
 
         var window = new TaskDialogWindow<IDatabasePropertiesSession>(
@@ -219,6 +243,18 @@ internal static class DatabasePropertiesDialog
             workflow: workflow,
             helpUri: GeneralHelpUri);
         permissionsPage.RunPageAction = window.RunPageActionAsync;
+        // P2-015 §6, §9: Purge Query Data asks first, then clears the store at once; the page keeps its other edits.
+        queryStorePage.PurgeAsync = async () =>
+        {
+            if (!queryStoreModel.CanPurge || !await ConfirmPurgeAsync(window, language, databaseName))
+                return;
+            var purge = queryStoreModel.BuildPurgeBatch();
+            await window.RunPageActionAsync(async (session, cancellationToken) =>
+            {
+                await session.ApplyBatchesAsync([purge], cancellationToken);
+                queryStoreModel.UpdateUsage(await session.LoadQueryStoreAsync(cancellationToken));
+            });
+        };
         window.ConfirmApplyAsync = () => permissionsPage.ConfirmApplyAsync(window);
         window.AfterIncompleteApplyAsync = () =>
         {
@@ -227,6 +263,22 @@ internal static class DatabasePropertiesDialog
         };
         return window;
     }
+
+    /// <summary>Asks before Purge Query Data; replaceable in tests.</summary>
+    internal static Func<Window, Localizer, string, Task<bool>> ConfirmPurgeAsync { get; set; } = (owner, language, databaseName) =>
+    {
+        var message = new TextBlock
+        {
+            Name = "DatabaseQueryStorePurgeMessage",
+            Text = language.Format("DatabaseQueryStorePurgeConfirm", databaseName),
+            TextWrapping = TextWrapping.Wrap
+        };
+        var dialog = LoginDialog.CreatePicker(language, "DatabaseQueryStorePurge", message, "ConnectionTrustYes",
+            "ConnectionTrustNo", "DatabaseQueryStorePurgeYes", out var accept);
+        AutomationProperties.SetName(dialog, language["DatabaseQueryStorePurge"]);
+        accept.Click += (_, _) => dialog.Close(true);
+        return dialog.ShowDialog<bool>(owner);
+    };
 
     private static TextBlock CreatePlaceholderPage(Localizer language, string resourceKey)
     {

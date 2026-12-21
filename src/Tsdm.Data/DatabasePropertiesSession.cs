@@ -217,6 +217,18 @@ public sealed class SqlDatabasePropertiesSession(SqlConnection connection, strin
         EXEC (@sql);
         """;
 
+    /// <summary>DLG-004 Query Store page: the store options and the database's allocated size in MB.</summary>
+    internal const string QueryStoreDatabaseSql = """
+        DECLARE @sql nvarchar(max) =
+            N'USE ' + QUOTENAME(@dbName) + N';
+              SELECT o.actual_state_desc, o.desired_state_desc, o.flush_interval_seconds, o.interval_length_minutes,
+                     o.max_storage_size_mb, o.current_storage_size_mb, o.max_plans_per_query, o.query_capture_mode_desc,
+                     o.size_based_cleanup_mode_desc, o.stale_query_threshold_days, o.wait_stats_capture_mode_desc,
+                     (SELECT SUM(CAST(f.size AS float)) * 8 / 1024 FROM sys.database_files AS f)
+              FROM sys.database_query_store_options AS o;';
+        EXEC (@sql);
+        """;
+
     private readonly SqlConnection _connection = connection ?? throw new ArgumentNullException(nameof(connection));
     private readonly string _databaseName = !string.IsNullOrWhiteSpace(databaseName)
         ? databaseName
@@ -530,6 +542,38 @@ public sealed class SqlDatabasePropertiesSession(SqlConnection connection, strin
         }
 
         return new DatabaseExtendedPropertiesSnapshot(_databaseName, collation, properties);
+    }
+
+    public async Task<DatabaseQueryStoreSnapshot> LoadQueryStoreAsync(CancellationToken cancellationToken = default)
+    {
+        // Query Store cannot be enabled for master and tempdb.
+        var canEdit = !string.Equals(_databaseName, "master", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(_databaseName, "tempdb", StringComparison.OrdinalIgnoreCase);
+        await using var command = _connection.CreateCommand();
+        command.CommandText = QueryStoreDatabaseSql;
+        command.Parameters.Add(new SqlParameter("@dbName", SqlDbType.NVarChar, 128) { Value = _databaseName });
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            return new DatabaseQueryStoreSnapshot(_databaseName, "OFF", "OFF", 900, 60, 1000, 0, 200, "AUTO", "AUTO", 30,
+                null, 0, false);
+        return new DatabaseQueryStoreSnapshot(
+            _databaseName,
+            ActualState: ReadString(reader, 0),
+            DesiredState: ReadString(reader, 1),
+            FlushIntervalSeconds: ReadInt64(reader, 2),
+            IntervalLengthMinutes: ReadInt64(reader, 3),
+            MaxStorageSizeMb: ReadInt64(reader, 4),
+            CurrentStorageSizeMb: ReadInt64(reader, 5),
+            MaxPlansPerQuery: ReadInt64(reader, 6),
+            QueryCaptureMode: ReadString(reader, 7),
+            SizeBasedCleanupMode: ReadString(reader, 8),
+            StaleQueryThresholdDays: ReadInt64(reader, 9),
+            WaitStatsCaptureMode: reader.IsDBNull(10) ? null : ReadString(reader, 10),
+            DatabaseSizeMb: reader.IsDBNull(11) ? 0 : Convert.ToDouble(reader.GetValue(11), CultureInfo.InvariantCulture),
+            CanEdit: canEdit);
+
+        static long ReadInt64(SqlDataReader reader, int ordinal) =>
+            reader.IsDBNull(ordinal) ? 0 : Convert.ToInt64(reader.GetValue(ordinal), CultureInfo.InvariantCulture);
     }
 
     private async Task<(bool IsOffline, string Collation)> ReadDatabaseAccessAndCollationAsync(CancellationToken cancellationToken)
