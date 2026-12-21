@@ -205,4 +205,59 @@ public class ExecutionPlanTests
             ],
             child.Warnings);
     }
+
+    [Fact]
+    public void P2001_5_SingleDocumentPlanRoundTripsThroughToXml()
+    {
+        var original = ExecutionPlan.Parse(JoinPlan);
+        var xml = original.ToXml();
+
+        Assert.Equal(JoinPlan, xml);
+        var reopened = ExecutionPlan.Parse(xml);
+        Assert.False(reopened.IsActual);
+        var statement = Assert.Single(reopened.Statements);
+        Assert.Equal(original.Statements[0].Text, statement.Text);
+        Assert.Equal(1.0, statement.RelativeCost);
+        Assert.Equal("Hash Match", statement.Root!.PhysicalOperation);
+        Assert.Equal(2, statement.Root.Children.Count);
+    }
+
+    [Fact]
+    public void P2001_5_MultiBatchActualPlanMergesIntoSingleShowPlanXmlAndPreservesBatches()
+    {
+        var original = ExecutionPlan.Parse([
+            [ActualScan("SELECT 1", 0.25, 3), ActualScan("SELECT 2", 0.75, 5)],
+            [ActualScan("SELECT 3", 2.0, 9)]
+        ]);
+
+        var mergedXml = original.ToXml();
+        var reopened = ExecutionPlan.Parse(mergedXml);
+
+        Assert.True(reopened.IsActual);
+        Assert.Equal([0, 0, 1], reopened.Statements.Select(s => s.Batch));
+        Assert.Equal(["SELECT 1", "SELECT 2", "SELECT 3"], reopened.Statements.Select(s => s.Text));
+        Assert.Equal([0.25, 0.75, 1.0], reopened.Statements.Select(s => s.RelativeCost));
+        Assert.Equal([3L, 5L, 9L], reopened.Statements.Select(s => s.Root!.ActualRows));
+    }
+
+    [Fact]
+    public void P2001_5_TryParseAndLooksLikeShowplanXml()
+    {
+        var withDeclaration = "<?xml version=\"1.0\" encoding=\"utf-16\"?>\n" + JoinPlan;
+
+        Assert.True(ExecutionPlan.LooksLikeShowplanXml(JoinPlan));
+        Assert.True(ExecutionPlan.LooksLikeShowplanXml(withDeclaration));
+        Assert.False(ExecutionPlan.LooksLikeShowplanXml("<root />"));
+        Assert.False(ExecutionPlan.LooksLikeShowplanXml("SELECT 1"));
+        Assert.False(ExecutionPlan.LooksLikeShowplanXml(null));
+
+        Assert.True(ExecutionPlan.TryParse(withDeclaration, out var plan));
+        Assert.NotNull(plan);
+        Assert.Single(plan!.Statements);
+
+        Assert.False(ExecutionPlan.TryParse("<root />", out var invalid));
+        Assert.Null(invalid);
+        Assert.False(ExecutionPlan.TryParse("not xml", out var broken));
+        Assert.Null(broken);
+    }
 }

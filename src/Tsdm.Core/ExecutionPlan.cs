@@ -84,12 +84,14 @@ public sealed class ExecutionPlan
 {
     public const string ShowplanNamespace = "http://schemas.microsoft.com/sqlserver/2004/07/showplan";
     private static readonly XNamespace Ns = ShowplanNamespace;
+    private readonly IReadOnlyList<IReadOnlyList<string>> _documentBatches;
 
     private ExecutionPlan(IReadOnlyList<ExecutionPlanStatement> statements, IReadOnlyList<string> documents,
-        bool isActual)
+        IReadOnlyList<IReadOnlyList<string>> documentBatches, bool isActual)
     {
         Statements = statements;
         Documents = documents;
+        _documentBatches = documentBatches;
         IsActual = isActual;
     }
 
@@ -102,6 +104,83 @@ public sealed class ExecutionPlan
     /// <summary>True when any operator carries run-time counters.</summary>
     public bool IsActual { get; }
 
+    /// <summary>Cheap check that rules out non-showplan strings before full XML parsing.</summary>
+    public static bool LooksLikeShowplanXml(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return false;
+        var trimmed = value.AsSpan().TrimStart();
+        if (!trimmed.StartsWith("<ShowPlanXML", StringComparison.Ordinal) &&
+            !trimmed.StartsWith("<?xml", StringComparison.OrdinalIgnoreCase))
+            return false;
+        return value.Contains("ShowPlanXML", StringComparison.Ordinal)
+            && value.Contains(ShowplanNamespace, StringComparison.Ordinal);
+    }
+
+    /// <summary>Parses a single showplan XML document, returning false when it is not valid showplan XML.</summary>
+    public static bool TryParse(string? xml, out ExecutionPlan? plan)
+    {
+        if (string.IsNullOrWhiteSpace(xml))
+        {
+            plan = null;
+            return false;
+        }
+        try
+        {
+            plan = Parse(xml);
+            return true;
+        }
+        catch (FormatException)
+        {
+            plan = null;
+            return false;
+        }
+    }
+
+    /// <summary>Serializes the plan as a single valid <c>ShowPlanXML</c> document suitable for saving as a
+    /// <c>.sqlplan</c> file or showing in an XML viewer (P2-001 §7.5–§7.6).</summary>
+    public string ToXml()
+    {
+        if (Documents.Count == 0)
+            return $"<ShowPlanXML xmlns=\"{ShowplanNamespace}\"><BatchSequence /></ShowPlanXML>";
+        if (Documents.Count == 1)
+            return Documents[0];
+
+        var firstDoc = XDocument.Parse(Documents[0]);
+        var root = new XElement(Ns + "ShowPlanXML", firstDoc.Root!.Attributes());
+        var batchSequence = new XElement(Ns + "BatchSequence");
+        root.Add(batchSequence);
+
+        foreach (var batch in _documentBatches)
+        {
+            if (batch.Count == 0)
+                continue;
+            if (batch.Count == 1)
+            {
+                var doc = XDocument.Parse(batch[0]);
+                var xmlBatches = doc.Root?.Element(Ns + "BatchSequence")?.Elements(Ns + "Batch").ToList();
+                if (xmlBatches is { Count: > 0 })
+                {
+                    foreach (var xmlBatch in xmlBatches)
+                        batchSequence.Add(new XElement(xmlBatch));
+                    continue;
+                }
+            }
+
+            var statements = new XElement(Ns + "Statements");
+            foreach (var xml in batch)
+            {
+                var doc = XDocument.Parse(xml);
+                foreach (var statement in doc.Descendants().Where(IsStatement))
+                    statements.Add(new XElement(statement));
+            }
+            if (statements.HasElements)
+                batchSequence.Add(new XElement(Ns + "Batch", statements));
+        }
+
+        return new XDocument(root).ToString(SaveOptions.None);
+    }
+
     /// <summary>Parses each batch's showplan documents. Statements without a query plan (for example
     /// <c>SET</c> or <c>DECLARE</c>) are skipped. Relative cost is the statement's estimated subtree
     /// cost divided by the sum over the statements of its batch.</summary>
@@ -111,13 +190,16 @@ public sealed class ExecutionPlan
         ArgumentNullException.ThrowIfNull(batches);
         List<ExecutionPlanStatement> statements = [];
         List<string> documents = [];
+        List<IReadOnlyList<string>> documentBatches = [];
         bool isActual = false;
         int batchNumber = 0;
         foreach (var batch in batches)
         {
-            List<(string Text, double Cost, ExecutionPlanOperator Root)> parsed = [];
+            List<string> batchDocs = [];
+            List<XDocument> parsedDocs = [];
             foreach (var xml in batch)
             {
+                batchDocs.Add(xml);
                 documents.Add(xml);
                 XDocument document;
                 try
@@ -130,24 +212,47 @@ public sealed class ExecutionPlan
                 }
                 if (document.Root?.Name != Ns + "ShowPlanXML")
                     throw new FormatException("The document is not showplan XML.");
-                foreach (var statement in document.Descendants().Where(IsStatement))
-                {
-                    if (statement.Element(Ns + "QueryPlan")?.Element(Ns + "RelOp") is not { } relOp)
-                        continue;
-                    var cost = Number(statement, "StatementSubTreeCost") ?? Number(relOp, "EstimatedTotalSubtreeCost") ?? 0;
-                    var root = ReadOperator(relOp, cost, ref isActual);
-                    parsed.Add(((string?)statement.Attribute("StatementText") ?? string.Empty, cost, root));
-                }
+                parsedDocs.Add(document);
             }
-            var total = parsed.Sum(item => Math.Max(0, item.Cost));
-            foreach (var (text, cost, root) in parsed)
+            documentBatches.Add(batchDocs);
+
+            // A single .sqlplan document may contain multiple <Batch> elements under <BatchSequence>
+            // (for example, after saving a multi-batch run). Preserve per-batch relative cost.
+            if (parsedDocs.Count == 1 &&
+                parsedDocs[0].Root?.Element(Ns + "BatchSequence")?.Elements(Ns + "Batch").ToList() is { Count: > 1 } xmlBatches)
             {
-                var relative = total > 0 ? Math.Max(0, cost) / total : 1.0 / parsed.Count;
-                statements.Add(new ExecutionPlanStatement(batchNumber, text.Trim(), cost, relative, root));
+                foreach (var xmlBatch in xmlBatches)
+                {
+                    AddBatchStatements(xmlBatch.Descendants().Where(IsStatement), batchNumber, statements, ref isActual);
+                    batchNumber++;
+                }
+                continue;
             }
+
+            AddBatchStatements(parsedDocs.SelectMany(doc => doc.Descendants().Where(IsStatement)), batchNumber, statements, ref isActual);
             batchNumber++;
         }
-        return new ExecutionPlan(statements, documents, isActual);
+        return new ExecutionPlan(statements, documents, documentBatches, isActual);
+    }
+
+    private static void AddBatchStatements(IEnumerable<XElement> statementElements, int batchNumber,
+        List<ExecutionPlanStatement> statements, ref bool isActual)
+    {
+        List<(string Text, double Cost, ExecutionPlanOperator Root)> parsed = [];
+        foreach (var statement in statementElements)
+        {
+            if (statement.Element(Ns + "QueryPlan")?.Element(Ns + "RelOp") is not { } relOp)
+                continue;
+            var cost = Number(statement, "StatementSubTreeCost") ?? Number(relOp, "EstimatedTotalSubtreeCost") ?? 0;
+            var root = ReadOperator(relOp, cost, ref isActual);
+            parsed.Add(((string?)statement.Attribute("StatementText") ?? string.Empty, cost, root));
+        }
+        var total = parsed.Sum(item => Math.Max(0, item.Cost));
+        foreach (var (text, cost, root) in parsed)
+        {
+            var relative = total > 0 ? Math.Max(0, cost) / total : 1.0 / parsed.Count;
+            statements.Add(new ExecutionPlanStatement(batchNumber, text.Trim(), cost, relative, root));
+        }
     }
 
     /// <summary>Parses documents that all belong to one batch.</summary>

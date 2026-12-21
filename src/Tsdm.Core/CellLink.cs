@@ -10,7 +10,8 @@ public enum CellLinkKind
 {
     None,
     Xml,
-    Json
+    Json,
+    ExecutionPlan
 }
 
 /// <summary>A range of the viewer text that can be folded, as character offsets.</summary>
@@ -26,6 +27,9 @@ public static class CellLink
     /// <inheritdoc cref="UnnamedXmlStem"/>
     public const string UnnamedJsonStem = "JSON";
 
+    /// <inheritdoc cref="UnnamedXmlStem"/>
+    public const string UnnamedExecutionPlanStem = "ExecutionPlan";
+
     private static readonly JsonWriterOptions JsonIndented = new()
     {
         Indented = true,
@@ -38,20 +42,26 @@ public static class CellLink
         "char", "varchar", "nchar", "nvarchar", "text", "ntext"
     };
 
-    /// <summary>Link kind of a value: <c>xml</c> and the native <c>json</c> type always link;
-    /// with "Display JSON in text columns as Hyperlink" on, a character value that is a JSON
+    /// <summary>Link kind of a value: showplan XML in an <c>xml</c> or text column links to a
+    /// graphical execution plan (P2-001 §7.7); <c>xml</c> and the native <c>json</c> type always
+    /// link; with "Display JSON in text columns as Hyperlink" on, a character value that is a JSON
     /// object or array links too. NULL never links.</summary>
     public static CellLinkKind Kind(string sqlType, string? value, bool jsonInTextAsLink)
     {
         if (value is null)
             return CellLinkKind.None;
         if (string.Equals(sqlType, "xml", StringComparison.OrdinalIgnoreCase))
-            return CellLinkKind.Xml;
+            return ExecutionPlan.LooksLikeShowplanXml(value) ? CellLinkKind.ExecutionPlan : CellLinkKind.Xml;
         if (string.Equals(sqlType, "json", StringComparison.OrdinalIgnoreCase))
             return CellLinkKind.Json;
-        return jsonInTextAsLink && TextTypes.Contains(sqlType) && IsJsonContainer(value)
-            ? CellLinkKind.Json
-            : CellLinkKind.None;
+        if (TextTypes.Contains(sqlType))
+        {
+            if (ExecutionPlan.LooksLikeShowplanXml(value))
+                return CellLinkKind.ExecutionPlan;
+            if (jsonInTextAsLink && IsJsonContainer(value))
+                return CellLinkKind.Json;
+        }
+        return CellLinkKind.None;
     }
 
     /// <summary>A cheap test that rules out most values before <see cref="IsJsonContainer"/>
@@ -102,12 +112,23 @@ public static class CellLink
     public static string Title(CellLinkKind kind, string columnName, int number)
     {
         var stem = string.IsNullOrWhiteSpace(columnName)
-            ? kind == CellLinkKind.Json ? UnnamedJsonStem : UnnamedXmlStem
+            ? kind switch
+            {
+                CellLinkKind.Json => UnnamedJsonStem,
+                CellLinkKind.ExecutionPlan => UnnamedExecutionPlanStem,
+                _ => UnnamedXmlStem
+            }
             : columnName;
+        var extension = kind switch
+        {
+            CellLinkKind.Json => "json",
+            CellLinkKind.ExecutionPlan => "sqlplan",
+            _ => "xml"
+        };
         var safe = new StringBuilder(stem.Length);
         foreach (var character in stem)
             safe.Append(character is '/' or '\\' or '\0' || char.IsControl(character) ? '_' : character);
-        return FormattableString.Invariant($"{safe}{number}.{(kind == CellLinkKind.Json ? "json" : "xml")}");
+        return FormattableString.Invariant($"{safe}{number}.{extension}");
     }
 
     private static string? FormatXml(string value)
