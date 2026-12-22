@@ -33,7 +33,8 @@ internal static class GenerateScriptsWizard
         ServerFacts? serverFacts = null,
         IGenerateScriptsGenerator? generator = null,
         Func<string, CancellationToken, Task>? openInQueryWindow = null,
-        Func<string, Task>? copyToClipboard = null)
+        Func<string, Task>? copyToClipboard = null,
+        long maxInMemoryScriptBytes = GenerateScriptsScriptSizeLimitException.DefaultLimitBytes)
     {
         ArgumentNullException.ThrowIfNull(language);
         ArgumentNullException.ThrowIfNull(settings);
@@ -92,7 +93,8 @@ internal static class GenerateScriptsWizard
                 openInQueryWindow,
                 copyToClipboard ?? (Func<string, Task>)(text => wizard!.Clipboard?.SetTextAsync(text) ?? Task.CompletedTask),
                 progress,
-                token),
+                token,
+                maxInMemoryScriptBytes),
             executionHelp: HelpUri,
             initialStep: skipIntroduction ? 1 : 0)
         {
@@ -128,7 +130,8 @@ internal static class GenerateScriptsExecution
         Func<string, CancellationToken, Task>? openInQueryWindow,
         Func<string, Task> copyToClipboard,
         IProgress<WizardProgress> progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        long maxInMemoryScriptBytes = GenerateScriptsScriptSizeLimitException.DefaultLimitBytes)
     {
         ArgumentNullException.ThrowIfNull(generator);
 
@@ -138,53 +141,81 @@ internal static class GenerateScriptsExecution
             selection.DatabaseName);
         progress.Report(new WizardProgress(0, ListActionId, new WizardAction(listName, WizardActionStatus.InProgress)));
 
+        string targetKey = options.Target switch
+        {
+            GenerateScriptsTargetKind.NewQueryWindow => "GenerateScriptsActionSaveToNewQueryWindow",
+            GenerateScriptsTargetKind.Clipboard => "GenerateScriptsActionSaveToClipboard",
+            _ => "GenerateScriptsActionSaveToFile"
+        };
+        string targetName = language[targetKey];
+
         var reporter = new GenerationReporter(language, progress, listName);
-        GenerateScriptsGenerationResult result;
+        using IGenerateScriptsSink sink = options.Target == GenerateScriptsTargetKind.ScriptFile
+            ? new GenerateScriptsFileSink(options)
+            : new GenerateScriptsInMemorySink(maxInMemoryScriptBytes);
+
         try
         {
-            result = await generator.GenerateAsync(selection, options, reporter, cancellationToken);
+            await generator.GenerateToSinkAsync(selection, options, sink, reporter, cancellationToken);
         }
         catch (GenerateScriptsException exception)
         {
-            // DLG-009 §7 rule 8: the run stops at the first failing object, which shows Error.
+            // DLG-009 §7 rule 8: the run stops at the first failing object, which shows Error,
+            // and nothing is delivered to the target.
+            sink.Abort();
             reporter.Fail(exception);
+            return;
+        }
+        catch (OperationCanceledException)
+        {
+            // DLG-009 §7 rule 9: partial files remain on cancel.
+            await sink.CommitPartialAsync();
+            throw;
+        }
+        catch (Exception exception) when (exception is GenerateScriptsScriptSizeLimitException or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            // DLG-009 §7 rules 7, 10: target failures (such as the 50 MB in-memory limit or
+            // existing file with Overwrite off) abort delivery and report Error on the target row.
+            sink.Abort();
+            reporter.FinishList();
+            reporter.FailInProgressObject(exception.Message);
+            progress.Report(new WizardProgress(100, TargetActionId, new WizardAction(
+                targetName,
+                WizardActionStatus.Error,
+                [new OperationError(exception.Message)])));
             return;
         }
 
         reporter.FinishList();
 
-        // DLG-009 §7 rule 8: with Continue scripting on Error, failed objects keep their Error
-        // rows and every other object is still delivered to the target.
-        var (targetKey, deliver) = options.Target switch
-        {
-            GenerateScriptsTargetKind.NewQueryWindow => (
-                "GenerateScriptsActionSaveToNewQueryWindow",
-                openInQueryWindow is null
-                    ? null
-                    : (Func<Task>)(() => openInQueryWindow(result.ToScript(), cancellationToken))),
-            GenerateScriptsTargetKind.Clipboard => (
-                "GenerateScriptsActionSaveToClipboard",
-                (Func<Task>)(() => copyToClipboard(result.ToScript()))),
-            _ => (
-                "GenerateScriptsActionSaveToFile",
-                (Func<Task>)(() => GenerateScriptsFileTarget.WriteAsync(
-                    GenerateScriptsFileTarget.BuildFiles(result, options),
-                    options,
-                    cancellationToken: cancellationToken)))
-        };
-
-        string targetName = language[targetKey];
         progress.Report(new WizardProgress(ObjectsPercent, TargetActionId,
             new WizardAction(targetName, WizardActionStatus.InProgress)));
-        cancellationToken.ThrowIfCancellationRequested();
         try
         {
-            ArgumentNullException.ThrowIfNull(deliver);
-            await deliver();
+            cancellationToken.ThrowIfCancellationRequested();
+            switch (options.Target)
+            {
+                case GenerateScriptsTargetKind.NewQueryWindow:
+                    ArgumentNullException.ThrowIfNull(openInQueryWindow);
+                    await openInQueryWindow(((GenerateScriptsInMemorySink)sink).GetText(), cancellationToken);
+                    break;
+                case GenerateScriptsTargetKind.Clipboard:
+                    await copyToClipboard(((GenerateScriptsInMemorySink)sink).GetText());
+                    break;
+                default:
+                    await sink.CompleteAsync(cancellationToken);
+                    break;
+            }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        catch (OperationCanceledException)
+        {
+            await sink.CommitPartialAsync();
+            throw;
+        }
+        catch (Exception exception) when (exception is GenerateScriptsScriptSizeLimitException or IOException or UnauthorizedAccessException or ArgumentException)
         {
             // DLG-009 §4 Save Scripts: a failed delivery shows Error on its row.
+            sink.Abort();
             progress.Report(new WizardProgress(100, TargetActionId, new WizardAction(
                 targetName,
                 WizardActionStatus.Error,
@@ -202,6 +233,7 @@ internal static class GenerateScriptsExecution
         private int _currentIndex = -1;
         private int _total;
         private string? _currentName;
+        private bool _objectInProgress;
         private bool _listDone;
 
         public void Report(GenerateScriptsGenerationProgress value)
@@ -214,6 +246,7 @@ internal static class GenerateScriptsExecution
             _total = value.Total;
             _currentName = value.DisplayName;
             var unit = value.Unit;
+            _objectInProgress = unit is null;
             var status = unit is null
                 ? WizardActionStatus.InProgress
                 : unit.Failed ? WizardActionStatus.Error : WizardActionStatus.Success;
@@ -236,6 +269,7 @@ internal static class GenerateScriptsExecution
         public void Fail(GenerateScriptsException exception)
         {
             var errors = new[] { new OperationError(exception.Message) };
+            _objectInProgress = false;
             if (_currentIndex < 0)
             {
                 progress.Report(new WizardProgress(100, ListActionId,
@@ -246,6 +280,17 @@ internal static class GenerateScriptsExecution
                 Percent(_currentIndex + 1),
                 ObjectActionId(_currentIndex),
                 new WizardAction(PreparingName(_currentName ?? exception.ObjectName), WizardActionStatus.Error, errors)));
+        }
+
+        public void FailInProgressObject(string message)
+        {
+            if (!_objectInProgress || _currentIndex < 0)
+                return;
+            _objectInProgress = false;
+            progress.Report(new WizardProgress(
+                Percent(_currentIndex + 1),
+                ObjectActionId(_currentIndex),
+                new WizardAction(PreparingName(_currentName), WizardActionStatus.Error, [new OperationError(message)])));
         }
 
         private int Percent(int done) =>
