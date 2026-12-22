@@ -2710,6 +2710,22 @@
     <value>Copy Info</value>
     <comment>Button that copies TSDM component names and versions.</comment>
   </data>
+  <data name="AboutLicense" xml:space="preserve">
+    <value>TSDM is licensed under the Apache License, Version 2.0.</value>
+    <comment>About dialog license statement (S-40). Keep the license name unchanged.</comment>
+  </data>
+  <data name="AboutViewLicense" xml:space="preserve">
+    <value>View License</value>
+    <comment>About dialog button that opens the full license text (S-40).</comment>
+  </data>
+  <data name="LicenseTitle" xml:space="preserve">
+    <value>TSDM License</value>
+    <comment>Title of the window showing the full license text (S-40); also its text box's accessible name.</comment>
+  </data>
+  <data name="LicenseClose" xml:space="preserve">
+    <value>Close</value>
+    <comment>Button that closes the license window (S-40).</comment>
+  </data>
   <data name="SaveDocumentNamed" xml:space="preserve">
     <value>Save {0}</value>
     <comment>Main menu label. {0} is the active document name.</comment>

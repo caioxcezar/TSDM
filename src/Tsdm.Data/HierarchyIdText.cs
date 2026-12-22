@@ -58,7 +58,7 @@ internal static class HierarchyIdText
             {
                 var bit = reader.Read();
                 if (expected == 'x')
-                    offset = (offset << 1) | (uint)bit;
+                    offset = (offset << 1) + bit;
                 else if (bit != expected - '0')
                     throw Malformed();
             }
