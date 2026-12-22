@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.Json;
 using Microsoft.Data.SqlClient;
 using Microsoft.Data.SqlTypes;
-using Microsoft.SqlServer.Types;
 
 namespace Tsdm.Data;
 
@@ -59,11 +58,6 @@ internal static class SqlDisplayValue
         };
     }
 
-    private static string ReadHierarchy(SqlDataReader reader, int ordinal)
-    {
-        using var binary = new BinaryReader(reader.GetSqlBytes(ordinal).Stream);
-        var hierarchy = new SqlHierarchyId();
-        hierarchy.Read(binary);
-        return hierarchy.ToString();
-    }
+    private static string ReadHierarchy(SqlDataReader reader, int ordinal) =>
+        HierarchyIdText.Decode(reader.GetSqlBytes(ordinal).Value);
 }

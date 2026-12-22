@@ -3,7 +3,6 @@ using System.Data.SqlTypes;
 using System.Globalization;
 using System.Text;
 using Microsoft.Data.SqlClient;
-using Microsoft.SqlServer.Types;
 using Tsdm.Core;
 
 namespace Tsdm.Data;
@@ -1042,10 +1041,7 @@ public sealed class SqlEditRowsSession(SqlConnection connection, string schemaNa
 
             if (column.SqlType is "hierarchyid")
             {
-                using var binary = new BinaryReader(reader.GetSqlBytes(ordinal).Stream);
-                var hierarchy = new SqlHierarchyId();
-                hierarchy.Read(binary);
-                var text = hierarchy.ToString();
+                var text = HierarchyIdText.Decode(reader.GetSqlBytes(ordinal).Value);
                 original[i] = text;
                 display[i] = text;
                 continue;
