@@ -71,6 +71,13 @@ internal sealed class AboutDialog : Window
             }
         };
 
+        // S-40: the product license, with the full text from the copy embedded in the app.
+        var license = new TextBlock { Name = "AboutLicense", TextWrapping = TextWrapping.Wrap };
+        license.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "AboutLicense"));
+        var viewLicense = new Button { Name = "ViewLicense" };
+        viewLicense.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "AboutViewLicense"));
+        viewLicense.Click += async (_, _) => await new LicenseWindow(language).ShowDialog(this);
+
         var ok = new Button { Name = "AboutOk", IsDefault = true, IsCancel = true };
         ok.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "ErrorOk"));
         ok.Click += (_, _) => Close();
@@ -84,12 +91,13 @@ internal sealed class AboutDialog : Window
                 new TextBlock { Text = components[0].Version },
                 grid,
                 caption,
+                license,
                 new StackPanel
                 {
                     Orientation = Orientation.Horizontal,
                     HorizontalAlignment = HorizontalAlignment.Right,
                     Spacing = 8,
-                    Children = { copy, ok }
+                    Children = { viewLicense, copy, ok }
                 }
             }
         };
