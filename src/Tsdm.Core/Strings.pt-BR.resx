@@ -1,0 +1,1782 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <data name="UnknownLanguage" xml:space="preserve">
+    <value>Idioma de interface do TSDM desconhecido: '{0}'. Usando inglês.</value>
+    <comment>Activity log. {0} is the requested language code.</comment>
+  </data>
+  <data name="LogArgument" xml:space="preserve">
+    <value>Use -log [nome-do-arquivo] como a última opção.</value>
+    <comment>Command-line usage error. Keep -log unchanged.</comment>
+  </data>
+  <data name="SettingsObject" xml:space="preserve">
+    <value>Era esperado um objeto de configurações.</value>
+    <comment>Diagnostic for an invalid settings JSON root.</comment>
+  </data>
+  <data name="SettingsRecovery" xml:space="preserve">
+    <value>O TSDM recuperou suas configurações padrão. O arquivo de configurações ilegível foi salvo em {0}.</value>
+    <comment>Settings recovery notice. {0} is the backup path.</comment>
+  </data>
+  <data name="LayoutObject" xml:space="preserve">
+    <value>Era esperado um objeto de layout.</value>
+    <comment>Diagnostic for an invalid window layout JSON root.</comment>
+  </data>
+  <data name="LayoutVersionInvalid" xml:space="preserve">
+    <value>Versão de layout inválida.</value>
+    <comment>Diagnostic for a malformed window layout version.</comment>
+  </data>
+  <data name="LayoutVersionUnsupported" xml:space="preserve">
+    <value>O TSDM abriu seu layout padrão. A versão de layout {0} não tem suporte.</value>
+    <comment>Layout recovery notice. {0} is the stored version number.</comment>
+  </data>
+  <data name="LayoutDockMissing" xml:space="preserve">
+    <value>Árvore de encaixe ausente.</value>
+    <comment>Diagnostic when the saved layout has no dock tree.</comment>
+  </data>
+  <data name="LayoutRecovery" xml:space="preserve">
+    <value>O TSDM recuperou seu layout padrão. {0}.bad foi salvo. {1}</value>
+    <comment>Layout recovery notice. {0}.bad is the backup path and {1} is the exception message.</comment>
+  </data>
+  <data name="GridExportExcelSheetName" xml:space="preserve">
+    <value>Resultados</value>
+    <comment>Name of the worksheet in a results workbook. Use at most 31 characters and avoid brackets, colon, asterisk, question mark, and slashes.</comment>
+  </data>
+  <data name="GridExportExcelSheetLimit" xml:space="preserve">
+    <value>Uma planilha do Excel pode conter até {0:N0} linhas (incluindo o cabeçalho) e {1:N0} colunas.</value>
+    <comment>Error when the focused result set is too large for a single worksheet. {0} is the row limit, {1} the column limit.</comment>
+  </data>
+  <data name="GridExportExcelCellLimit" xml:space="preserve">
+    <value>Uma célula do Excel pode conter até {0:N0} caracteres e {1:N0} quebras de linha.</value>
+    <comment>Error when a value is too large to save as an Excel cell. {0} is the character limit, {1} the line feed limit.</comment>
+  </data>
+  <data name="GridExportRegularFileRequired" xml:space="preserve">
+    <value>Escolha um arquivo comum. '{0}' não pode ser usado como arquivo de resultados.</value>
+    <comment>Grid export error for an existing special file. {0} is the destination path.</comment>
+  </data>
+  <data name="GridExportDestinationAccessFailed" xml:space="preserve">
+    <value>Não foi possível acessar '{0}'. {1}</value>
+    <comment>Grid export error. {0} is the destination path and {1} is the operating system error.</comment>
+  </data>
+  <data name="GridExportPreservePermissionsFailed" xml:space="preserve">
+    <value>Não foi possível preservar as permissões de '{0}'.</value>
+    <comment>Grid export overwrite error. {0} is the destination path.</comment>
+  </data>
+  <data name="EntraReturnToTsdm" xml:space="preserve">
+    <value>Volte ao TSDM para concluir a conexão.</value>
+    <comment>Browser message after receiving the Microsoft Entra sign-in response.</comment>
+  </data>
+  <data name="ConnectionHistoryStorageError" xml:space="preserve">
+    <value>Não foi possível acessar o histórico de conexões: {0}</value>
+    <comment>Diagnostic when reading or writing saved connections fails. {0} is the system error.</comment>
+  </data>
+  <data name="ObjectExplorerDatabaseNotAccessible" xml:space="preserve">
+    <value>O banco de dados {0} não está acessível.</value>
+    <comment>Error shown when expanding an Object Explorer database the current login cannot access (OE-002). {0} is the database name.</comment>
+  </data>
+  <data name="ConnectionAdditionalParametersPassword" xml:space="preserve">
+    <value>Insira a senha na guia Logon.</value>
+    <comment>Inline error when the Additional Connection Parameters contain a Password or PWD key (DLG-001).</comment>
+  </data>
+  <data name="ConnectionAdditionalParametersInvalid" xml:space="preserve">
+    <value>Os parâmetros adicionais de conexão não são válidos: {0}</value>
+    <comment>Inline error when the Additional Connection Parameters cannot be parsed or name an unsupported keyword (DLG-001). {0} is the provider's message.</comment>
+  </data>
+  <data name="ConnectionUnsupportedProtocol" xml:space="preserve">
+    <value>Pipes nomeados e memória compartilhada não estão disponíveis nesta plataforma.</value>
+    <comment>Connection error when a server name specifies an np: or lpc: protocol prefix on Linux (DLG-001).</comment>
+  </data>
+  <data name="ConnectionChangePasswordSqlOnly" xml:space="preserve">
+    <value>Somente logons com Autenticação do SQL Server podem alterar a senha aqui.</value>
+    <comment>Error when a password change is requested for another authentication method (DLG-001 §7).</comment>
+  </data>
+  <data name="ConnectionKerberosNoTicket" xml:space="preserve">
+    <value>Nenhum tíquete Kerberos encontrado. Execute kinit user@REALM em um terminal e tente novamente.</value>
+    <comment>Connection error when Kerberos Authentication is used without a valid ticket in the credential cache (DLG-001). Keep kinit user@REALM recognizable as a terminal command.</comment>
+  </data>
+  <data name="ConnectionKerberosSpnLookupFailed" xml:space="preserve">
+    <value>Falha na pesquisa do nome da entidade de serviço (SPN) do Kerberos. Use o nome de host do servidor que corresponde ao SPN registrado {0}.</value>
+    <comment>Connection error when Kerberos SPN lookup fails during integrated authentication (DLG-001). {0} is the expected MSSQLSvc/&lt;fqdn&gt;:&lt;port&gt; SPN.</comment>
+  </data>
+  <data name="ConnectionStrictRefused" xml:space="preserve">
+    <value>O servidor fechou a conexão quando a sessão criptografada Estrita (TDS 8.0) foi iniciada. O servidor pode não ter suporte para a criptografia Estrita: o SQL Server 2022 no Linux e as versões anteriores ao SQL Server 2022 não têm, e o servidor precisa ter um certificado configurado para TDS 8.0. Escolha a criptografia Obrigatória ou peça ao administrador do servidor que habilite as conexões Estritas.</value>
+    <comment>Connection error explanation when Encryption is Strict and the server closes the connection during the TDS 8.0 TLS handshake before certificate validation (DLG-001 §7, OQ-048).</comment>
+  </data>
+  <data name="ScriptFailedHeader" xml:space="preserve">
+    <value>Falha ao gerar script de {0} '{1}'.</value>
+    <comment>Scripting error header (OE-006). {0} is the object type name and {1} is the object name.</comment>
+  </data>
+  <data name="ScriptFailedWithReason" xml:space="preserve">
+    <value>Falha ao gerar script de {0} '{1}'. {2}</value>
+    <comment>Scripting error message with reason (OE-006). {0} is the object type name, {1} is the object name, and {2} is the failure reason.</comment>
+  </data>
+  <data name="ScriptEventSessionHeader" xml:space="preserve">
+    <value>/****** Object:  Extended Events Session {0}    Script Date: {1:G} ******/</value>
+    <comment>SQL block comment before generated Extended Events session statements (OE-006). Preserve the SQL comment delimiters. {0} is the session name and {1} is the script date and time.</comment>
+  </data>
+  <data name="ScriptEventSessionParametersHeader" xml:space="preserve">
+    <value>/****** Scripting parameters: Script USE &lt;database&gt; = {0}, Check for object existence = {1}, Delimit individual statements = {2}, Include descriptive headers = {3} ******/</value>
+    <comment>SQL block comment listing the options applied when scripting an Extended Events session (OE-006). Preserve the SQL comment delimiters. Arguments are boolean values for the options in order.</comment>
+  </data>
+  <data name="ScriptErrorAutomaticStatistic" xml:space="preserve">
+    <value>As estatísticas criadas por um índice ou pelo otimizador de consultas não podem ter script gerado separadamente.</value>
+    <comment>Scripting failure reason when the selected statistic was created by an index or automatically by the query optimizer (OE-006).</comment>
+  </data>
+  <data name="ScriptErrorEncrypted" xml:space="preserve">
+    <value>O texto está criptografado.</value>
+    <comment>Scripting failure reason when a SQL module was created WITH ENCRYPTION (OE-006).</comment>
+  </data>
+  <data name="ScriptErrorObjectNotFound" xml:space="preserve">
+    <value>O objeto não foi encontrado.</value>
+    <comment>Scripting failure reason when the selected object no longer exists on the server (OE-006).</comment>
+  </data>
+  <data name="ScriptErrorActionNotSupported" xml:space="preserve">
+    <value>A ação '{0}' não tem suporte para {1}.</value>
+    <comment>Error when an unsupported DDL scripting action is requested for an object family (OE-006). {0} is the action and {1} is the object type name.</comment>
+  </data>
+  <data name="LoginMappingChanged" xml:space="preserve">
+    <value>O usuário do banco de dados não está mais mapeado para este logon. Reabra Propriedades de Logon para atualizar o mapeamento antes de alterá-lo.</value>
+    <comment>Error when the identity of a database user cannot be verified before editing or removing its mapping.</comment>
+  </data>
+  <data name="GenerateScriptsFileExists" xml:space="preserve">
+    <value>O arquivo '{0}' já existe. Ative Substituir arquivo existente ou escolha outro nome.</value>
+    <comment>Generate Scripts Save to file error when Overwrite existing file is off (DLG-009 §5). {0} is the file path.</comment>
+  </data>
+  <data name="NewProjectNameRequired" xml:space="preserve">
+    <value>Insira um nome de projeto.</value>
+    <comment>New Project dialog validation.</comment>
+  </data>
+  <data name="NewProjectNameInvalid" xml:space="preserve">
+    <value>O nome do projeto contém caracteres não permitidos em nomes de arquivo.</value>
+    <comment>New Project dialog validation.</comment>
+  </data>
+  <data name="NewProjectLocationInvalid" xml:space="preserve">
+    <value>Insira um caminho de pasta completo para o local.</value>
+    <comment>New Project dialog validation.</comment>
+  </data>
+  <data name="NewProjectSolutionNameRequired" xml:space="preserve">
+    <value>Insira um nome de solução.</value>
+    <comment>New Project dialog validation.</comment>
+  </data>
+  <data name="NewProjectSolutionNameInvalid" xml:space="preserve">
+    <value>O nome da solução contém caracteres não permitidos em nomes de arquivo.</value>
+    <comment>New Project dialog validation.</comment>
+  </data>
+  <data name="NewProjectSolutionExists" xml:space="preserve">
+    <value>Já existe uma solução com este nome no local.</value>
+    <comment>New Project dialog validation.</comment>
+  </data>
+  <data name="NewProjectDirectoryExists" xml:space="preserve">
+    <value>Já existe um projeto com este nome no local.</value>
+    <comment>New Project dialog validation.</comment>
+  </data>
+  <data name="SolutionFileInvalid" xml:space="preserve">
+    <value>O arquivo {0} não é um arquivo de solução ou projeto válido do TSDM.</value>
+    <comment>Error when opening a solution or project. {0} is the file path.</comment>
+  </data>
+  <data name="SolutionItemMissing" xml:space="preserve">
+    <value>O item {0} não faz parte do projeto.</value>
+    <comment>Error for a project item operation. {0} is the file path.</comment>
+  </data>
+  <data name="SolutionItemExists" xml:space="preserve">
+    <value>Já existe um arquivo chamado {0}.</value>
+    <comment>Error when renaming a project item. {0} is the file name.</comment>
+  </data>
+  <data name="SolutionItemNameRequired" xml:space="preserve">
+    <value>Insira um nome de arquivo.</value>
+    <comment>Validation when renaming a project item.</comment>
+  </data>
+  <data name="SolutionItemNameInvalid" xml:space="preserve">
+    <value>O nome contém caracteres não permitidos em nomes de arquivo.</value>
+    <comment>Validation when renaming a project item.</comment>
+  </data>
+  <data name="StartupInvalidAuthentication" xml:space="preserve">
+    <value>Use SqlPassword, Kerberos ou EntraInteractive com -A.</value>
+    <comment>Command-line error. Keep switch and authentication tokens unchanged.</comment>
+  </data>
+  <data name="StartupUnknownArgument" xml:space="preserve">
+    <value>Opção de linha de comando não reconhecida. Use --help para ver as opções com suporte.</value>
+    <comment>Command-line error. Keep --help unchanged.</comment>
+  </data>
+  <data name="StartupMissingArgumentValue" xml:space="preserve">
+    <value>Forneça um valor após {0}.</value>
+    <comment>Command-line error. {0} is the option name.</comment>
+  </data>
+  <data name="QueryPropertyCategoryAggregateStatus" xml:space="preserve">
+    <value>Status Agregado</value>
+    <comment>Properties window category for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyCategoryConnection" xml:space="preserve">
+    <value>Conexão</value>
+    <comment>Properties window category for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyCategoryConnectionDetails" xml:space="preserve">
+    <value>Detalhes da Conexão</value>
+    <comment>Properties window category for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionFailures" xml:space="preserve">
+    <value>Falhas de conexão</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionFailuresDescription" xml:space="preserve">
+    <value>Servidores aos quais não foi possível conectar.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyElapsedTime" xml:space="preserve">
+    <value>Tempo decorrido</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyElapsedTimeDescription" xml:space="preserve">
+    <value>Tempo gasto para executar o comando e processar os resultados de todos os servidores.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyFinishTime" xml:space="preserve">
+    <value>Hora de término</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyFinishTimeDescription" xml:space="preserve">
+    <value>Data e hora em que o último resultado foi retornado.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyName" xml:space="preserve">
+    <value>Nome</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyNameDescription" xml:space="preserve">
+    <value>Nome da conexão.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyRowsReturned" xml:space="preserve">
+    <value>Linhas retornadas</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyRowsReturnedDescription" xml:space="preserve">
+    <value>Total de linhas retornadas de todos os servidores.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyStartTime" xml:space="preserve">
+    <value>Hora de início</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyStartTimeDescription" xml:space="preserve">
+    <value>Data e hora em que o comando foi iniciado.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyState" xml:space="preserve">
+    <value>Estado</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyStateDescription" xml:space="preserve">
+    <value>Estado da conexão.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionName" xml:space="preserve">
+    <value>Nome da conexão</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionNameDescription" xml:space="preserve">
+    <value>Lista de conexões de servidor; selecione uma para ver seus detalhes.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionElapsedTime" xml:space="preserve">
+    <value>Tempo decorrido da conexão</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionElapsedTimeDescription" xml:space="preserve">
+    <value>Tempo gasto para executar o comando e processar os resultados da conexão selecionada.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionEncryption" xml:space="preserve">
+    <value>Criptografia da conexão</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionEncryptionDescription" xml:space="preserve">
+    <value>Status de criptografia da conexão selecionada.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionFinishTime" xml:space="preserve">
+    <value>Hora de término da conexão</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionFinishTimeDescription" xml:space="preserve">
+    <value>Data e hora em que os resultados da conexão selecionada foram retornados.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionRowsReturned" xml:space="preserve">
+    <value>Linhas retornadas pela conexão</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionRowsReturnedDescription" xml:space="preserve">
+    <value>Linhas retornadas pela conexão selecionada.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionStartTime" xml:space="preserve">
+    <value>Hora de início da conexão</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionStartTimeDescription" xml:space="preserve">
+    <value>Data e hora em que o comando da conexão selecionada foi iniciado.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionState" xml:space="preserve">
+    <value>Estado da conexão</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionStateDescription" xml:space="preserve">
+    <value>Estado da conexão selecionada.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyDisplayName" xml:space="preserve">
+    <value>Nome de exibição</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyDisplayNameDescription" xml:space="preserve">
+    <value>Nome de exibição da conexão selecionada.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyLoginName" xml:space="preserve">
+    <value>Nome de logon</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyLoginNameDescription" xml:space="preserve">
+    <value>Logon da conexão selecionada.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyServerName" xml:space="preserve">
+    <value>Nome do servidor</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyServerNameDescription" xml:space="preserve">
+    <value>Servidor da conexão selecionada.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyServerVersion" xml:space="preserve">
+    <value>Versão do servidor</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyServerVersionDescription" xml:space="preserve">
+    <value>Versão do mecanismo da conexão selecionada.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertySessionTracingId" xml:space="preserve">
+    <value>ID de Rastreamento da Sessão</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertySessionTracingIdDescription" xml:space="preserve">
+    <value>ID de rastreamento da sessão atual (somente Banco de Dados SQL do Azure).</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertySpid" xml:space="preserve">
+    <value>SPID</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertySpidDescription" xml:space="preserve">
+    <value>ID do processo do servidor da conexão selecionada.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyTdsProtocolVersion" xml:space="preserve">
+    <value>Versão do protocolo TDS</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyTdsProtocolVersionDescription" xml:space="preserve">
+    <value>Versão do protocolo TDS, em hexadecimal.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyStateOpen" xml:space="preserve">
+    <value>Aberta</value>
+    <comment>Properties window connection state value (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyStateClosed" xml:space="preserve">
+    <value>Fechada</value>
+    <comment>Properties window connection state value (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyEncrypted" xml:space="preserve">
+    <value>Criptografada</value>
+    <comment>Properties window connection encryption value (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyNotEncrypted" xml:space="preserve">
+    <value>Não criptografada</value>
+    <comment>Properties window connection encryption value (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionNameFormat" xml:space="preserve">
+    <value>{0} ({1})</value>
+    <comment>Properties window Connection name value (SH-008). {0} is the server, {1} is the login.</comment>
+  </data>
+  <data name="ParameterInfoParameterDateOrTime" xml:space="preserve">
+    <value>{0} (qualquer tipo de data ou hora)</value>
+    <comment>Parameter Info declaration of a built-in function parameter that accepts date, time, smalldatetime, datetime, datetime2 or datetimeoffset, such as the date of DATE_BUCKET (QE-004 §7). {0} is the SQL parameter name; keep it unchanged.</comment>
+  </data>
+  <data name="ParameterInfoParameterDateOrTimeOrStringLiteral" xml:space="preserve">
+    <value>{0} (qualquer tipo de data ou hora, ou um literal de cadeia de caracteres)</value>
+    <comment>Parameter Info declaration of a built-in function parameter that accepts a date or time type or a string literal, such as the date of DATETRUNC (QE-004 §7). {0} is the SQL parameter name; keep it unchanged.</comment>
+  </data>
+  <data name="ParameterInfoParameterSameTypeAs" xml:space="preserve">
+    <value>{0} (mesmo tipo de {1})</value>
+    <comment>Parameter Info declaration of a built-in function parameter whose type must match another parameter, such as the origin of DATE_BUCKET (QE-004 §7). {0} and {1} are SQL parameter names; keep them unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsTypeOf" xml:space="preserve">
+    <value>tipo de {0}</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7). {0} is a SQL parameter name such as check_expression; keep it unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsTypeOfOrForStringLiteral" xml:space="preserve">
+    <value>tipo de {0}, ou {1} quando {0} é um literal de cadeia de caracteres</value>
+    <comment>Parameter Info return type of a built-in function such as DATEADD, shown after RETURNS (QE-004 §7). {0} is a SQL parameter name (date) and {1} a SQL type (datetime); keep them unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsTypeOfFirst" xml:space="preserve">
+    <value>tipo do primeiro {0}</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7). {0} is a SQL parameter name (expression); keep it unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsHighestPrecedenceOfExpressions" xml:space="preserve">
+    <value>tipo de maior precedência das expressões</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7).</comment>
+  </data>
+  <data name="ParameterInfoReturnsHighestPrecedenceOfValues" xml:space="preserve">
+    <value>tipo de maior precedência dos valores</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7).</comment>
+  </data>
+  <data name="ParameterInfoReturnsHighestPrecedenceOfPair" xml:space="preserve">
+    <value>tipo de maior precedência entre {0} e {1}</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7). {0} and {1} are SQL parameter names (true_value, false_value); keep them unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsLargeWhenMax" xml:space="preserve">
+    <value>{0}, ou {1} quando {2} é (max)</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7). {0} and {1} are SQL types (int, bigint), {2} is a SQL parameter name; keep them and (max) unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsUnicodeWhen" xml:space="preserve">
+    <value>{0}, ou {1} quando {2} é Unicode</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7). {0} and {1} are SQL types (varchar, nvarchar), {2} is a SQL parameter name; keep them unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsUnicodeWhenAny" xml:space="preserve">
+    <value>{0}, ou {1} quando algum argumento é Unicode</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7). {0} and {1} are SQL types (varchar, nvarchar); keep them unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsDependsOn" xml:space="preserve">
+    <value>depende do tipo de {0}</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7). {0} is a SQL parameter name such as numeric_expression; keep it unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsIntForSmallIntegers" xml:space="preserve">
+    <value>int para tinyint, smallint ou int; caso contrário, depende do tipo de {0}</value>
+    <comment>Parameter Info return type of a numeric built-in function (ABS, CEILING, FLOOR, SIGN, DEGREES, RADIANS), shown after RETURNS (QE-004 §7). int, tinyint and smallint are SQL types, {0} is a SQL parameter name (numeric_expression); keep them unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsDependsOnArguments" xml:space="preserve">
+    <value>depende dos tipos dos argumentos</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7).</comment>
+  </data>
+  <data name="LoginSecurablesChanged" xml:space="preserve">
+    <value>O logon foi alterado no servidor. Reabra Propriedades de Logon para atualizar seus protegíveis.</value>
+    <comment>SQL error raised when the login changed since its permissions were loaded.</comment>
+  </data>
+  <data name="LoginSecurableTargetChanged" xml:space="preserve">
+    <value>O protegível selecionado foi alterado no servidor. Reabra Propriedades de Logon para atualizar seus protegíveis.</value>
+    <comment>SQL error raised when a target securable changed since permissions were loaded.</comment>
+  </data>
+  <data name="EditRowsInvalidValue" xml:space="preserve">
+    <value>O valor '{0}' não é válido para a coluna '{1}' ({2}).</value>
+    <comment>Validation error when an entered value cannot be parsed for a column's SQL type in Edit Top Rows (OE-007 §7.8). {0} is the entered value, {1} is the column name, and {2} is the SQL type name.</comment>
+  </data>
+  <data name="EditRowsUnrepresentableText" xml:space="preserve">
+    <value>O valor contém caracteres que a coluna '{0}' não pode armazenar.</value>
+    <comment>Edit Top Rows validation error when an ANSI column cannot represent the entered text. {0} is the column name.</comment>
+  </data>
+  <data name="EditRowsRowNotUniquelyIdentified" xml:space="preserve">
+    <value>A linha não pode ser identificada exclusivamente para atualização.</value>
+    <comment>Error when a table row has no comparable columns to build an UPDATE predicate in Edit Top Rows (OE-007 §7.9).</comment>
+  </data>
+  <data name="EditRowsObjectNotReadable" xml:space="preserve">
+    <value>O objeto '{0}.{1}' não foi encontrado ou não tem colunas legíveis.</value>
+    <comment>Error when Edit Top Rows cannot find the target table or view, or it has no readable columns (OE-007). {0} is the schema name and {1} is the object name.</comment>
+  </data>
+  <data name="GenerateScriptsReplayActiveTransaction" xml:space="preserve">
+    <value>Execute este script de dados fora de uma transação existente.</value>
+    <comment>SQL error raised before running a generated data-only script in an existing transaction.</comment>
+  </data>
+  <data name="GenerateScriptsReplayRequiresDbo" xml:space="preserve">
+    <value>Execute este script como dbo no banco de dados de destino para que ele possa verificar todas as chaves estrangeiras de referência antes de remover linhas.</value>
+    <comment>SQL error raised before a data-only script removes rows if the effective database user is not dbo. dbo is a built-in SQL Server user name.</comment>
+  </data>
+  <data name="GenerateScriptsInMemorySizeLimitExceeded" xml:space="preserve">
+    <value>O script gerado excede o limite de {0} MB para a área de transferência e para uma nova janela de consulta. Escolha Salvar como arquivo de script.</value>
+    <comment>Generate Scripts error when clipboard or new query window output exceeds the in-memory size limit (DLG-009 §7 rule 7). {0} is the limit in megabytes.</comment>
+  </data>
+  <data name="EditRowsPasteColumnCount" xml:space="preserve">
+    <value>A linha colada não cabe nas colunas de destino.</value>
+    <comment>Validation error when a pasted row has the wrong number of cells.</comment>
+  </data>
+  <data name="EditRowsPasteReadOnly" xml:space="preserve">
+    <value>A coluna {0} é somente leitura.</value>
+    <comment>Validation error for a read-only paste target. {0} is the column name.</comment>
+  </data>
+  <data name="EditRowsInsertNotApplied" xml:space="preserve">
+    <value>O servidor não inseriu a linha.</value>
+    <comment>Server status for an INSERT that affected no rows.</comment>
+  </data>
+  <data name="EditRowsDeleteNotApplied" xml:space="preserve">
+    <value>O servidor não excluiu a linha.</value>
+    <comment>Server status when a row still exists after the DELETE statement.</comment>
+  </data>
+  <data name="UpdateCheckFailed" xml:space="preserve">
+    <value>Falha na verificação de atualização: {0}</value>
+    <comment>Diagnostic log line (S-38); written only to the -log activity log. {0} is the error message.</comment>
+  </data>
+  <data name="UpdateCheckUnreadableVersion" xml:space="preserve">
+    <value>Verificação de atualização ignorada: '{0}' não é uma versão.</value>
+    <comment>Diagnostic log line (S-38); written only to the -log activity log. {0} is a version or release tag.</comment>
+  </data>
+  <data name="UpdateCheckUnversionedBuild" xml:space="preserve">
+    <value>Verificação de atualização ignorada porque esta compilação usa a versão alternativa '{0}'.</value>
+    <comment>Diagnostic log line (S-38); written only to the -log activity log. {0} is the running build version.</comment>
+  </data>
+  <data name="ObjectExplorerQueryLogBegin" xml:space="preserve">
+    <value>[{0:yyyy-MM-dd HH:mm:ss.fff'Z'}] Início de {1}
+{2}</value>
+    <comment>Object Explorer output. {0} is a UTC timestamp, {1} is the tree node path, and {2} is the SQL batch.</comment>
+  </data>
+  <data name="ObjectExplorerQueryLogCompleted" xml:space="preserve">
+    <value>[{0:yyyy-MM-dd HH:mm:ss.fff'Z'}] Fim de {1} ({2:0.###} ms)</value>
+    <comment>Object Explorer output for a completed query. {0} is a UTC timestamp, {1} is the tree node path, and {2} is the elapsed time in milliseconds.</comment>
+  </data>
+  <data name="ObjectExplorerQueryLogCanceled" xml:space="preserve">
+    <value>[{0:yyyy-MM-dd HH:mm:ss.fff'Z'}] Cancelado: {1} ({2:0.###} ms)</value>
+    <comment>Object Explorer output for a canceled query. {0} is a UTC timestamp, {1} is the tree node path, and {2} is the elapsed time in milliseconds.</comment>
+  </data>
+  <data name="ObjectExplorerQueryLogFailed" xml:space="preserve">
+    <value>[{0:yyyy-MM-dd HH:mm:ss.fff'Z'}] Falha em {1} ({2:0.###} ms)</value>
+    <comment>Object Explorer output for a failed query. {0} is a UTC timestamp, {1} is the tree node path, and {2} is the elapsed time in milliseconds.</comment>
+  </data>
+  <data name="ReportActivityTopConnections" xml:space="preserve">
+    <value>Atividade - Principais Conexões</value>
+    <comment>Standard server report name (P2-016 §4).</comment>
+  </data>
+  <data name="ReportIndexUsageStatistics" xml:space="preserve">
+    <value>Estatísticas de Uso de Índices</value>
+    <comment>Standard database report name (P2-016 §4).</comment>
+  </data>
+  <data name="ReportConnections" xml:space="preserve">
+    <value>Conexões</value>
+    <comment>Report label: number of connections.</comment>
+  </data>
+  <data name="ReportLogins" xml:space="preserve">
+    <value>Logons</value>
+    <comment>Report label: number of distinct logins.</comment>
+  </data>
+  <data name="ReportHosts" xml:space="preserve">
+    <value>Hosts</value>
+    <comment>Report label: number of distinct client hosts.</comment>
+  </data>
+  <data name="ReportConnectionsByLogin" xml:space="preserve">
+    <value>Conexões por Logon</value>
+    <comment>Report pie chart title: connections grouped by login.</comment>
+  </data>
+  <data name="ReportTopConnections" xml:space="preserve">
+    <value>Principais Conexões</value>
+    <comment>Report table title: connection groups ordered by connection count.</comment>
+  </data>
+  <data name="ReportLoginName" xml:space="preserve">
+    <value>Nome de Logon</value>
+    <comment>Report column header.</comment>
+  </data>
+  <data name="ReportHostName" xml:space="preserve">
+    <value>Nome do Host</value>
+    <comment>Report column header.</comment>
+  </data>
+  <data name="ReportProgramName" xml:space="preserve">
+    <value>Nome do Programa</value>
+    <comment>Report column header.</comment>
+  </data>
+  <data name="ReportReads" xml:space="preserve">
+    <value>Leituras</value>
+    <comment>Report column header: network reads.</comment>
+  </data>
+  <data name="ReportWrites" xml:space="preserve">
+    <value>Gravações</value>
+    <comment>Report column header: network writes.</comment>
+  </data>
+  <data name="ReportFirstConnectTime" xml:space="preserve">
+    <value>Hora da Primeira Conexão</value>
+    <comment>Report column header: earliest connection time in the group.</comment>
+  </data>
+  <data name="ReportIndexesUsed" xml:space="preserve">
+    <value>Índices Usados</value>
+    <comment>Report label: number of indexes with usage statistics.</comment>
+  </data>
+  <data name="ReportUserReads" xml:space="preserve">
+    <value>Leituras de Usuário</value>
+    <comment>Report label: total user seeks, scans and lookups.</comment>
+  </data>
+  <data name="ReportUserUpdates" xml:space="preserve">
+    <value>Atualizações de Usuário</value>
+    <comment>Report label and column header: user updates.</comment>
+  </data>
+  <data name="ReportIndexUsage" xml:space="preserve">
+    <value>Uso de Índices</value>
+    <comment>Report table title: per-index usage.</comment>
+  </data>
+  <data name="ReportObjectName" xml:space="preserve">
+    <value>Nome do Objeto</value>
+    <comment>Report column header: schema-qualified object name.</comment>
+  </data>
+  <data name="ReportIndexName" xml:space="preserve">
+    <value>Nome do Índice</value>
+    <comment>Report column header.</comment>
+  </data>
+  <data name="ReportIndexType" xml:space="preserve">
+    <value>Tipo de Índice</value>
+    <comment>Report column header.</comment>
+  </data>
+  <data name="ReportUserSeeks" xml:space="preserve">
+    <value>Buscas de Usuário</value>
+    <comment>Report column header.</comment>
+  </data>
+  <data name="ReportUserScans" xml:space="preserve">
+    <value>Verificações de Usuário</value>
+    <comment>Report column header.</comment>
+  </data>
+  <data name="ReportUserLookups" xml:space="preserve">
+    <value>Pesquisas de Usuário</value>
+    <comment>Report column header.</comment>
+  </data>
+  <data name="ReportLastUserRead" xml:space="preserve">
+    <value>Última Leitura de Usuário</value>
+    <comment>Report column header: latest seek, scan or lookup time.</comment>
+    </data>
+  <data name="RegisteredServersStorageError" xml:space="preserve">
+    <value>Não foi possível acessar os servidores registrados: {0}</value>
+    <comment>Diagnostic when reading or writing registered-servers.json fails. {0} is the system error.</comment>
+  </data>
+  <data name="RegisteredServersNameRequired" xml:space="preserve">
+    <value>Insira um nome.</value>
+    <comment>Registered Servers validation when a group or registered server name is empty.</comment>
+  </data>
+  <data name="RegisteredServersNameTooLong" xml:space="preserve">
+    <value>O nome pode ter no máximo {0} caracteres.</value>
+    <comment>Registered Servers validation. {0} is the maximum name length.</comment>
+  </data>
+  <data name="RegisteredServersDuplicateName" xml:space="preserve">
+    <value>Já existe um item chamado '{0}' neste grupo.</value>
+    <comment>Registered Servers validation when a sibling group or server has the same name. {0} is the name.</comment>
+  </data>
+  <data name="RegisteredServersMoveIntoSelf" xml:space="preserve">
+    <value>O grupo '{0}' não pode ser movido para ele mesmo nem para um de seus subgrupos.</value>
+    <comment>Registered Servers Move To error. {0} is the group name.</comment>
+  </data>
+  <data name="RegisteredServersMissing" xml:space="preserve">
+    <value>O servidor ou grupo registrado não existe mais.</value>
+    <comment>Registered Servers error when the selected item was deleted meanwhile.</comment>
+  </data>
+  <data name="RegisteredServersImportInvalid" xml:space="preserve">
+    <value>O arquivo não é uma exportação de servidores registrados do TSDM.</value>
+    <comment>Import error (P2-004 §7.6) †.</comment>
+  </data>
+  <data name="RegisteredServersImportNewer" xml:space="preserve">
+    <value>O arquivo foi exportado por uma versão mais recente do TSDM.</value>
+    <comment>Import error (P2-004 §7.6) †.</comment>
+  </data>
+  <data name="ReportSpaceUsed" xml:space="preserve">
+    <value>Usado</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportSpaceUnused" xml:space="preserve">
+    <value>Não usado</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportTotalSpaceReserved" xml:space="preserve">
+    <value>Espaço total reservado</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportDataFilesSpace" xml:space="preserve">
+    <value>Espaço dos arquivos de dados</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportLogSpace" xml:space="preserve">
+    <value>Espaço do log de transações</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportDataFilesSpaceUsage" xml:space="preserve">
+    <value>Uso do Espaço dos Arquivos de Dados</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportLogSpaceUsage" xml:space="preserve">
+    <value>Uso do Espaço do Log de Transações</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportFilegroup" xml:space="preserve">
+    <value>Grupo de Arquivos</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportLogicalName" xml:space="preserve">
+    <value>Nome lógico</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportPhysicalName" xml:space="preserve">
+    <value>Nome físico</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportFileType" xml:space="preserve">
+    <value>Tipo de arquivo</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportSpaceReserved" xml:space="preserve">
+    <value>Espaço reservado</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportSpaceUsedColumn" xml:space="preserve">
+    <value>Espaço usado</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportDiskSpaceByFiles" xml:space="preserve">
+    <value>Espaço em Disco Usado pelos Arquivos de Dados</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportDiskUsage" xml:space="preserve">
+    <value>Uso do Disco</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportTableCount" xml:space="preserve">
+    <value>Tabelas</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportTableName" xml:space="preserve">
+    <value>Tabela</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportRecords" xml:space="preserve">
+    <value>Registros</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportReserved" xml:space="preserve">
+    <value>Reservado</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportData" xml:space="preserve">
+    <value>Dados</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportIndexes" xml:space="preserve">
+    <value>Índices</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportUnused" xml:space="preserve">
+    <value>Não usado</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportTopTablesByReserved" xml:space="preserve">
+    <value>1.000 Principais Tabelas por Espaço Reservado</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportDiskUsageByTopTables" xml:space="preserve">
+    <value>Uso do Disco pelas Principais Tabelas</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportTablesBySpace" xml:space="preserve">
+    <value>Espaço em Disco Usado pelas Tabelas</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportDiskUsageByTable" xml:space="preserve">
+    <value>Uso do Disco por Tabela</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportPartitionNumber" xml:space="preserve">
+    <value>Partição</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportUsed" xml:space="preserve">
+    <value>Usado</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportCompression" xml:space="preserve">
+    <value>Compactação</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportPartitions" xml:space="preserve">
+    <value>Partições</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportDiskUsageByPartition" xml:space="preserve">
+    <value>Uso do Disco por Partição</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportBackupCount" xml:space="preserve">
+    <value>Backups</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportLastBackup" xml:space="preserve">
+    <value>Último backup</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportRestoreCount" xml:space="preserve">
+    <value>Restaurações</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportStartTime" xml:space="preserve">
+    <value>Hora de início</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportFinishTime" xml:space="preserve">
+    <value>Hora de término</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportBackupType" xml:space="preserve">
+    <value>Tipo</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportSize" xml:space="preserve">
+    <value>Tamanho</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportUserName" xml:space="preserve">
+    <value>Usuário</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportDevice" xml:space="preserve">
+    <value>Dispositivo</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportSuccessfulBackups" xml:space="preserve">
+    <value>Operações de Backup Bem-sucedidas</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportRestoreDate" xml:space="preserve">
+    <value>Data da restauração</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportRestoreType" xml:space="preserve">
+    <value>Tipo</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportReplaced" xml:space="preserve">
+    <value>Substituído</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportSourceDatabase" xml:space="preserve">
+    <value>Banco de dados de origem</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportSuccessfulRestores" xml:space="preserve">
+    <value>Operações de Restauração Bem-sucedidas</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportBackupAndRestoreEvents" xml:space="preserve">
+    <value>Eventos de Backup e Restauração</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportTransactionCount" xml:space="preserve">
+    <value>Transações ativas</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportSessionId" xml:space="preserve">
+    <value>ID da Sessão</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportTransactionId" xml:space="preserve">
+    <value>ID da transação</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportTransactionName" xml:space="preserve">
+    <value>Nome</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportBeginTime" xml:space="preserve">
+    <value>Hora de início</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportAgeSeconds" xml:space="preserve">
+    <value>Idade (s)</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportLogRecords" xml:space="preserve">
+    <value>Registros de log</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportLogUsed" xml:space="preserve">
+    <value>Log usado</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportTransactions" xml:space="preserve">
+    <value>Transações</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportAllTransactions" xml:space="preserve">
+    <value>Todas as Transações</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportOldestTransactions" xml:space="preserve">
+    <value>Transações Mais Antigas</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportDatabaseTopTransactionsByAge" xml:space="preserve">
+    <value>Principais Transações por Idade</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportBlockedSessions" xml:space="preserve">
+    <value>Sessões bloqueadas</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportBlockingSessions" xml:space="preserve">
+    <value>Sessões de bloqueio</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportBlockedBy" xml:space="preserve">
+    <value>Bloqueado por</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportWaitType" xml:space="preserve">
+    <value>Tipo de espera</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportWaitTimeMs" xml:space="preserve">
+    <value>Tempo de espera (ms)</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportWaitResource" xml:space="preserve">
+    <value>Recurso de espera</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportCommand" xml:space="preserve">
+    <value>Comando</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportSqlText" xml:space="preserve">
+    <value>Texto SQL</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportBlockedRequests" xml:space="preserve">
+    <value>Solicitações Bloqueadas</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportAllBlockingTransactions" xml:space="preserve">
+    <value>Todas as Transações de Bloqueio</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportObjectCount" xml:space="preserve">
+    <value>Objetos com estatísticas</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportExecutions" xml:space="preserve">
+    <value>Execuções</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportObjectType" xml:space="preserve">
+    <value>Tipo</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportTotalCpuMs" xml:space="preserve">
+    <value>CPU total (ms)</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportAvgCpuMs" xml:space="preserve">
+    <value>CPU média (ms)</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportTotalElapsedMs" xml:space="preserve">
+    <value>Duração total (ms)</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportLogicalReads" xml:space="preserve">
+    <value>Leituras lógicas</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportLastExecution" xml:space="preserve">
+    <value>Última execução</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportObjectsByCpu" xml:space="preserve">
+    <value>Objetos por Tempo Total de CPU</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportObjectExecutionStatistics" xml:space="preserve">
+    <value>Estatísticas de Execução de Objetos</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportApplicationName" xml:space="preserve">
+    <value>Aplicativo</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportCommandText" xml:space="preserve">
+    <value>Comando</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportDbccCommands" xml:space="preserve">
+    <value>Comandos DBCC do Rastreamento Padrão</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportDatabaseConsistencyHistory" xml:space="preserve">
+    <value>Histórico de Consistência do Banco de Dados</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportFragmentation" xml:space="preserve">
+    <value>Fragmentação</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportPageCount" xml:space="preserve">
+    <value>Páginas</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportIndexFragmentation" xml:space="preserve">
+    <value>Fragmentação de Índices</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportIndexPhysicalStatistics" xml:space="preserve">
+    <value>Estatísticas Físicas de Índices</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportEventName" xml:space="preserve">
+    <value>Evento</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportSchemaChanges" xml:space="preserve">
+    <value>Alterações de Objetos do Rastreamento Padrão</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportDatabaseSchemaChangesHistory" xml:space="preserve">
+    <value>Histórico de Alterações de Esquema</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportActiveSessions" xml:space="preserve">
+    <value>Sessões ativas</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportSessionsByLogin" xml:space="preserve">
+    <value>Sessões por Logon</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportSessions" xml:space="preserve">
+    <value>Sessões</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportCpuMs" xml:space="preserve">
+    <value>CPU (ms)</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportLastRequest" xml:space="preserve">
+    <value>Última solicitação</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportSessionsPerLogin" xml:space="preserve">
+    <value>Sessões por Logon</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportUserStatistics" xml:space="preserve">
+    <value>Estatísticas de Usuários</value>
+    <comment>P2-016 database standard report text †.</comment>
+  </data>
+  <data name="ReportServerName" xml:space="preserve">
+    <value>Nome do servidor</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportProductVersion" xml:space="preserve">
+    <value>Versão</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportEdition" xml:space="preserve">
+    <value>Edição</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportCpuCount" xml:space="preserve">
+    <value>CPUs lógicas</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportSchedulerCount" xml:space="preserve">
+    <value>Agendadores</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportPhysicalMemory" xml:space="preserve">
+    <value>Memória física</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportDatabaseCount" xml:space="preserve">
+    <value>Bancos de Dados</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportCpuByDatabase" xml:space="preserve">
+    <value>Tempo de CPU por Banco de Dados (ms)</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportOptionName" xml:space="preserve">
+    <value>Nome</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportConfiguredValue" xml:space="preserve">
+    <value>Valor configurado</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportRunningValue" xml:space="preserve">
+    <value>Valor em execução</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportIsDynamic" xml:space="preserve">
+    <value>Dinâmica</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportIsAdvanced" xml:space="preserve">
+    <value>Avançado</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportConfigurationOptions" xml:space="preserve">
+    <value>Opções de Configuração</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportServerDashboard" xml:space="preserve">
+    <value>Painel do Servidor</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportChange" xml:space="preserve">
+    <value>Alteração</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportConfigurationChanges" xml:space="preserve">
+    <value>Alterações de Configuração do Rastreamento Padrão</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportConfigurationChangesHistory" xml:space="preserve">
+    <value>Histórico de Alterações de Configuração</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportDatabaseName" xml:space="preserve">
+    <value>Banco de Dados</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportServerSchemaChangesHistory" xml:space="preserve">
+    <value>Histórico de Alterações de Esquema</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportCurrentTasks" xml:space="preserve">
+    <value>Tarefas atuais</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportRunnableTasks" xml:space="preserve">
+    <value>Tarefas executáveis</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportQueuedWork" xml:space="preserve">
+    <value>Itens de trabalho na fila</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportSchedulerId" xml:space="preserve">
+    <value>ID do agendador</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportCpuId" xml:space="preserve">
+    <value>ID da CPU</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportStatus" xml:space="preserve">
+    <value>Status</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportIsOnline" xml:space="preserve">
+    <value>Online</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportCurrentWorkers" xml:space="preserve">
+    <value>Trabalhadores atuais</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportActiveWorkers" xml:space="preserve">
+    <value>Trabalhadores ativos</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportLoadFactor" xml:space="preserve">
+    <value>Fator de carga</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportSchedulers" xml:space="preserve">
+    <value>Agendadores</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportSchedulerHealth" xml:space="preserve">
+    <value>Integridade dos Agendadores</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportMemoryInUse" xml:space="preserve">
+    <value>Memória do SQL Server em uso</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportMemoryUtilization" xml:space="preserve">
+    <value>Utilização da memória</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportTotalPhysicalMemory" xml:space="preserve">
+    <value>Memória física total</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportAvailablePhysicalMemory" xml:space="preserve">
+    <value>Memória física disponível</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportMemoryState" xml:space="preserve">
+    <value>Estado da memória</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportTopMemoryClerks" xml:space="preserve">
+    <value>Principais Administradores de Memória (MB)</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportClerkType" xml:space="preserve">
+    <value>Tipo de administrador</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportMemory" xml:space="preserve">
+    <value>Memória</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportMemoryClerks" xml:space="preserve">
+    <value>Administradores de Memória</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportBufferPool" xml:space="preserve">
+    <value>Pool de buffers</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportBufferPoolByDatabase" xml:space="preserve">
+    <value>Pool de Buffers por Banco de Dados</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportMemoryConsumption" xml:space="preserve">
+    <value>Consumo de Memória</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportActivityAllBlockingTransactions" xml:space="preserve">
+    <value>Atividade - Todas as Transações de Bloqueio</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportRunningSessions" xml:space="preserve">
+    <value>Sessões em execução</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportSessionsByStatus" xml:space="preserve">
+    <value>Sessões por Status</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportMemoryKb" xml:space="preserve">
+    <value>Memória (KB)</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportLoginTime" xml:space="preserve">
+    <value>Hora do logon</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportSessions2" xml:space="preserve">
+    <value>Todas as Sessões</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportActivityAllSessions" xml:space="preserve">
+    <value>Atividade - Todas as Sessões</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportOldestSessions" xml:space="preserve">
+    <value>Principais Sessões Mais Antigas</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportTopCpuSessions" xml:space="preserve">
+    <value>Principais Sessões por CPU</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportTopMemorySessions" xml:space="preserve">
+    <value>Principais Sessões por Memória</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportTopReadSessions" xml:space="preserve">
+    <value>Principais Sessões por Leituras</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportTopWriteSessions" xml:space="preserve">
+    <value>Principais Sessões por Gravações</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportActivityTopSessions" xml:space="preserve">
+    <value>Atividade - Principais Sessões</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportTransactionType" xml:space="preserve">
+    <value>Tipo</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportTransactionState" xml:space="preserve">
+    <value>Estado</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportServerTopTransactionsByAge" xml:space="preserve">
+    <value>Principais Transações por Idade</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportTotalIo" xml:space="preserve">
+    <value>E/S lógica total</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportBatchText" xml:space="preserve">
+    <value>Lote</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportBatchesByCpu" xml:space="preserve">
+    <value>Lotes por Tempo Total de CPU</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportPerformanceBatchExecutionStatistics" xml:space="preserve">
+    <value>Desempenho - Estatísticas de Execução de Lotes</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportPerformanceObjectExecutionStatistics" xml:space="preserve">
+    <value>Desempenho - Estatísticas de Execução de Objetos</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportStatementText" xml:space="preserve">
+    <value>Instrução</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportAvgIo" xml:space="preserve">
+    <value>E/S lógica média</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportTopQueriesAvgCpu" xml:space="preserve">
+    <value>10 Principais Consultas por Tempo Médio de CPU</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportPerformanceTopQueriesByAverageCpuTime" xml:space="preserve">
+    <value>Desempenho - Principais Consultas por Tempo Médio de CPU</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportTopQueriesAvgIo" xml:space="preserve">
+    <value>10 Principais Consultas por E/S Média</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportPerformanceTopQueriesByAverageIo" xml:space="preserve">
+    <value>Desempenho - Principais Consultas por E/S Média</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportTopQueriesTotalCpu" xml:space="preserve">
+    <value>10 Principais Consultas por Tempo Total de CPU</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportPerformanceTopQueriesByTotalCpuTime" xml:space="preserve">
+    <value>Desempenho - Principais Consultas por Tempo Total de CPU</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportTopQueriesTotalIo" xml:space="preserve">
+    <value>10 Principais Consultas por E/S Total</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="ReportPerformanceTopQueriesByTotalIo" xml:space="preserve">
+    <value>Desempenho - Principais Consultas por E/S Total</value>
+    <comment>P2-016 server standard report text †.</comment>
+  </data>
+  <data name="AgentScheduleNameRequired" xml:space="preserve">
+    <value>Insira um nome para o agendamento.</value>
+    <comment>Job Schedule Properties validation (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleNameTooLong" xml:space="preserve">
+    <value>O nome do agendamento pode ter no máximo 128 caracteres.</value>
+    <comment>Job Schedule Properties validation (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleWeekDayRequired" xml:space="preserve">
+    <value>Selecione pelo menos um dia da semana.</value>
+    <comment>Job Schedule Properties validation for a weekly schedule (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleEndBeforeStart" xml:space="preserve">
+    <value>A data de término não deve ser anterior à data de início.</value>
+    <comment>Job Schedule Properties validation (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleEndTimeBeforeStart" xml:space="preserve">
+    <value>A hora de término deve ser posterior à hora de início.</value>
+    <comment>Job Schedule Properties validation (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryAgentStart" xml:space="preserve">
+    <value>Iniciar automaticamente quando o SQL Server Agent for iniciado.</value>
+    <comment>Schedule summary (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryIdle" xml:space="preserve">
+    <value>Iniciar sempre que as CPUs ficarem ociosas.</value>
+    <comment>Schedule summary (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryOneTime" xml:space="preserve">
+    <value>Ocorre em {0} às {1}.</value>
+    <comment>Schedule summary for a one-time schedule. {0} = date, {1} = time (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryRecurring" xml:space="preserve">
+    <value>Ocorre {0} {1}. {2}</value>
+    <comment>Schedule summary for a recurring schedule. {0} = recurrence (e.g. every week on Monday), {1} = daily frequency (e.g. at 02:00:00), {2} = duration sentence (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryDaily" xml:space="preserve">
+    <value>todos os dias</value>
+    <comment>Schedule summary recurrence fragment (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryEveryDays" xml:space="preserve">
+    <value>a cada {0} dia(s)</value>
+    <comment>Schedule summary recurrence fragment. {0} = number of days (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryWeekly" xml:space="preserve">
+    <value>toda semana em {1}</value>
+    <comment>Schedule summary recurrence fragment. {1} = list of weekdays (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryEveryWeeks" xml:space="preserve">
+    <value>a cada {0} semana(s) em {1}</value>
+    <comment>Schedule summary recurrence fragment. {0} = number of weeks, {1} = list of weekdays (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryMonthly" xml:space="preserve">
+    <value>todo mês no dia {1} do mês</value>
+    <comment>Schedule summary recurrence fragment. {1} = day of the month (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryEveryMonths" xml:space="preserve">
+    <value>a cada {0} mês(es) no dia {1} do mês</value>
+    <comment>Schedule summary recurrence fragment. {0} = number of months, {1} = day of the month (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryMonthlyRelative" xml:space="preserve">
+    <value>todo mês no(a) {1} {2} do mês</value>
+    <comment>Schedule summary recurrence fragment. {1} = ordinal (first…last), {2} = day (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryEveryMonthsRelative" xml:space="preserve">
+    <value>a cada {0} mês(es) no(a) {1} {2} do mês</value>
+    <comment>Schedule summary recurrence fragment. {0} = number of months, {1} = ordinal (first…last), {2} = day (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryAt" xml:space="preserve">
+    <value>às {0}</value>
+    <comment>Schedule summary daily-frequency fragment. {0} = time (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryEveryHours" xml:space="preserve">
+    <value>a cada {0} hora(s) entre {1} e {2}</value>
+    <comment>Schedule summary daily-frequency fragment. {0} = interval, {1} = starting time, {2} = ending time (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryEveryMinutes" xml:space="preserve">
+    <value>a cada {0} minuto(s) entre {1} e {2}</value>
+    <comment>Schedule summary daily-frequency fragment. {0} = interval, {1} = starting time, {2} = ending time (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryEverySeconds" xml:space="preserve">
+    <value>a cada {0} segundo(s) entre {1} e {2}</value>
+    <comment>Schedule summary daily-frequency fragment. {0} = interval, {1} = starting time, {2} = ending time (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryStarting" xml:space="preserve">
+    <value>O agendamento será usado a partir de {0}.</value>
+    <comment>Schedule summary duration sentence. {0} = start date (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryBetween" xml:space="preserve">
+    <value>O agendamento será usado entre {0} e {1}.</value>
+    <comment>Schedule summary duration sentence. {0} = start date, {1} = end date (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleSummaryDaySeparator" xml:space="preserve">
+    <value>, </value>
+    <comment>Separator between weekday names in the schedule summary (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleDayMonday" xml:space="preserve">
+    <value>Segunda-feira</value>
+    <comment>Weekday name in schedules (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleDayTuesday" xml:space="preserve">
+    <value>Terça-feira</value>
+    <comment>Weekday name in schedules (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleDayWednesday" xml:space="preserve">
+    <value>Quarta-feira</value>
+    <comment>Weekday name in schedules (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleDayThursday" xml:space="preserve">
+    <value>Quinta-feira</value>
+    <comment>Weekday name in schedules (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleDayFriday" xml:space="preserve">
+    <value>Sexta-feira</value>
+    <comment>Weekday name in schedules (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleDaySaturday" xml:space="preserve">
+    <value>Sábado</value>
+    <comment>Weekday name in schedules (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleDaySunday" xml:space="preserve">
+    <value>Domingo</value>
+    <comment>Weekday name in schedules (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleRelativeDay" xml:space="preserve">
+    <value>dia</value>
+    <comment>Monthly schedule day choice: any day (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleRelativeWeekday" xml:space="preserve">
+    <value>dia útil</value>
+    <comment>Monthly schedule day choice (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleRelativeWeekendDay" xml:space="preserve">
+    <value>dia de fim de semana</value>
+    <comment>Monthly schedule day choice (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleOrdinalFirst" xml:space="preserve">
+    <value>primeiro(a)</value>
+    <comment>Monthly schedule occurrence (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleOrdinalSecond" xml:space="preserve">
+    <value>segundo</value>
+    <comment>Monthly schedule occurrence (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleOrdinalThird" xml:space="preserve">
+    <value>terceiro(a)</value>
+    <comment>Monthly schedule occurrence (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleOrdinalFourth" xml:space="preserve">
+    <value>quarto(a)</value>
+    <comment>Monthly schedule occurrence (P2-013 §4).</comment>
+  </data>
+  <data name="AgentScheduleOrdinalLast" xml:space="preserve">
+    <value>último(a)</value>
+    <comment>Monthly schedule occurrence (P2-013 §4).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyCategoryOperation" xml:space="preserve">
+    <value>Operação</value>
+    <comment>Properties window category for execution plan operator properties (P2-001 §5, SH-008 §7).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyCategoryCosts" xml:space="preserve">
+    <value>Custos</value>
+    <comment>Properties window category for execution plan operator costs (P2-001 §5, SH-008 §7).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyCategoryRows" xml:space="preserve">
+    <value>Linhas e Execuções</value>
+    <comment>Properties window category for execution plan operator row and execution counts (P2-001 §5, SH-008 §7).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyCategoryDetails" xml:space="preserve">
+    <value>Objeto e Predicados</value>
+    <comment>Properties window category for execution plan operator object, output list and predicates (P2-001 §5, SH-008 §7).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyCategoryWarnings" xml:space="preserve">
+    <value>Avisos</value>
+    <comment>Properties window category for execution plan operator warnings (P2-001 §5, SH-008 §7).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyTrue" xml:space="preserve">
+    <value>Verdadeiro</value>
+    <comment>Boolean true value in execution plan operator properties (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyFalse" xml:space="preserve">
+    <value>Falso</value>
+    <comment>Boolean false value in execution plan operator properties (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyNodeId" xml:space="preserve">
+    <value>ID do Nó</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyNodeIdDescription" xml:space="preserve">
+    <value>Identificador exclusivo deste operador no plano de consulta.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyPhysicalOperation" xml:space="preserve">
+    <value>Operação Física</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyPhysicalOperationDescription" xml:space="preserve">
+    <value>Algoritmo físico usado para executar o operador.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyLogicalOperation" xml:space="preserve">
+    <value>Operação Lógica</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyLogicalOperationDescription" xml:space="preserve">
+    <value>Operação algébrica relacional executada pelo operador.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyParallel" xml:space="preserve">
+    <value>Paralelo</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyParallelDescription" xml:space="preserve">
+    <value>Indica se o operador é executado em vários threads.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedExecutionMode" xml:space="preserve">
+    <value>Modo de Execução Estimado</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedExecutionModeDescription" xml:space="preserve">
+    <value>Modo de execução selecionado pelo otimizador (Row ou Batch).</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyActualExecutionMode" xml:space="preserve">
+    <value>Modo de Execução Real</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyActualExecutionModeDescription" xml:space="preserve">
+    <value>Modo de execução usado em runtime (Row ou Batch).</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyOrdered" xml:space="preserve">
+    <value>Ordenado</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyOrderedDescription" xml:space="preserve">
+    <value>Indica se a verificação preserva a ordem da chave de índice.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyScanDirection" xml:space="preserve">
+    <value>Direção da Verificação</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyScanDirectionDescription" xml:space="preserve">
+    <value>Direção na qual o índice ou a tabela é verificado.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyStorage" xml:space="preserve">
+    <value>Armazenamento</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyStorageDescription" xml:space="preserve">
+    <value>Formato de armazenamento do objeto acessado (por exemplo, RowStore ou ColumnStore).</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedOperatorCost" xml:space="preserve">
+    <value>Custo Estimado do Operador</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedOperatorCostDescription" xml:space="preserve">
+    <value>Custo estimado atribuído somente a este operador e sua parcela da instrução.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedSubtreeCost" xml:space="preserve">
+    <value>Custo Estimado da Subárvore</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedSubtreeCostDescription" xml:space="preserve">
+    <value>Custo cumulativo estimado deste operador e de todos os operadores filhos abaixo dele.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedIoCost" xml:space="preserve">
+    <value>Custo Estimado de E/S</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedIoCostDescription" xml:space="preserve">
+    <value>Custo estimado da atividade de E/S deste operador.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedCpuCost" xml:space="preserve">
+    <value>Custo Estimado da CPU</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedCpuCostDescription" xml:space="preserve">
+    <value>Custo estimado da atividade da CPU deste operador.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedRows" xml:space="preserve">
+    <value>Número Estimado de Linhas</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedRowsDescription" xml:space="preserve">
+    <value>Número estimado de linhas produzidas por este operador.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedExecutions" xml:space="preserve">
+    <value>Número Estimado de Execuções</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedExecutionsDescription" xml:space="preserve">
+    <value>Número estimado de vezes que este operador é executado durante a consulta.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedRebinds" xml:space="preserve">
+    <value>Reassociações Estimadas</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedRebindsDescription" xml:space="preserve">
+    <value>Número estimado de vezes que o operador é reavaliado com parâmetros correlacionados alterados.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedRewinds" xml:space="preserve">
+    <value>Retrocessos Estimados</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedRewindsDescription" xml:space="preserve">
+    <value>Número estimado de vezes que o operador é reavaliado com parâmetros correlacionados inalterados.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedRowSize" xml:space="preserve">
+    <value>Tamanho Estimado da Linha</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedRowSizeDescription" xml:space="preserve">
+    <value>Largura média estimada, em bytes, de cada linha produzida por este operador.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedDataSize" xml:space="preserve">
+    <value>Tamanho Estimado dos Dados</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyEstimatedDataSizeDescription" xml:space="preserve">
+    <value>Total estimado de bytes transferidos por este operador (linhas estimadas multiplicadas pelo tamanho da linha).</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyActualRows" xml:space="preserve">
+    <value>Número Real de Linhas</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyActualRowsDescription" xml:space="preserve">
+    <value>Número real de linhas produzidas por este operador em runtime.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyActualExecutions" xml:space="preserve">
+    <value>Número Real de Execuções</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyActualExecutionsDescription" xml:space="preserve">
+    <value>Número real de vezes que este operador foi executado em runtime.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyActualDataSize" xml:space="preserve">
+    <value>Tamanho Real dos Dados</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyActualDataSizeDescription" xml:space="preserve">
+    <value>Total aproximado de bytes transferidos em runtime (linhas reais multiplicadas pelo tamanho estimado da linha).</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyActualElapsedMs" xml:space="preserve">
+    <value>Tempo Decorrido Real</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyActualElapsedMsDescription" xml:space="preserve">
+    <value>Tempo de relógio gasto neste operador e em sua subárvore em runtime.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyActualCpuMs" xml:space="preserve">
+    <value>Tempo Real de CPU</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyActualCpuMsDescription" xml:space="preserve">
+    <value>Tempo total de CPU consumido por este operador e sua subárvore em todos os threads.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyObject" xml:space="preserve">
+    <value>Objeto</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyObjectDescription" xml:space="preserve">
+    <value>Tabela, índice ou outro objeto de banco de dados acessado por este operador.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyOutputList" xml:space="preserve">
+    <value>Lista de Saída</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyOutputListDescription" xml:space="preserve">
+    <value>Colunas ou expressões passadas deste operador para seu pai.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyPredicate" xml:space="preserve">
+    <value>Predicado</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyPredicateDescription" xml:space="preserve">
+    <value>Expressão de filtro residual avaliada por este operador.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertySeekPredicates" xml:space="preserve">
+    <value>Predicados de Busca</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertySeekPredicatesDescription" xml:space="preserve">
+    <value>Predicados de chave de busca de índice usados para localizar linhas correspondentes.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyWarnings" xml:space="preserve">
+    <value>Avisos</value>
+    <comment>Execution plan operator property label (P2-001 §5).</comment>
+  </data>
+  <data name="ExecutionPlanPropertyWarningsDescription" xml:space="preserve">
+    <value>Avisos do otimizador ou de runtime relatados para este operador.</value>
+    <comment>Execution plan operator property description (P2-001 §5).</comment>
+  </data>
+</root>
