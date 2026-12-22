@@ -210,10 +210,17 @@ setting (DLG-010). The reference lists all 13 named themes in both settings (obs
 2026-11-19), and TSDM does the same.
 
 Each palette is a JSON resource loaded at startup from `Themes/Palettes` beside the application
-(F-24). To add a palette, copy a shipped file to a new name, change its `Name` and color values,
-and keep its `Base` set to `Light` or `Dark`. It appears in the menu on the next launch, and
-all selections apply to open windows immediately. With `Use system setting`, a change of the
-desktop's light/dark preference while TSDM runs switches to the matching System theme at once.
+(F-24) and from `$XDG_CONFIG_HOME/tsdm/Themes/Palettes` (default `~/.config/tsdm/Themes/Palettes`)
+for user-installed palettes, so custom themes also work with read-only packages such as the Linux
+AppImage. A missing user palettes directory is silently ignored. Malformed palette JSON files and
+duplicate palette names (matched case-insensitively across shipped and user folders, with shipped
+palettes loaded first so `Light`, `Dark` and shipped palettes stay intact) report an error and are
+skipped without blocking startup or other palettes. To add a palette, copy a shipped file into the
+user palettes directory under a new name, change its `Name` and color values, and keep its `Base`
+set to `Light` or `Dark`. It appears in the menu and in **Options ▸ Environment ▸ General** on the
+next launch, and all selections apply to open windows immediately. With `Use system setting`, a
+change of the desktop's light/dark preference while TSDM runs switches to the matching System theme
+at once.
 
 Editor Appearance's `Light` and `Dark` give the editor the shipped `Light` and `Dark` palettes.
 Under a tinted theme, `Match Theme` gives the editor the shipped palette of the theme's base, and

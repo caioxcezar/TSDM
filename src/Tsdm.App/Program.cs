@@ -70,7 +70,7 @@ internal static class Program
             var updateCheck = new StartupUpdateCheck(DetectPackage(), settings, version, new GitHubReleaseSource(http, version),
                 message => Dispatcher.UIThread.Post(() => activityLog?.WriteLine(message)));
             var builder = AppBuilder.Configure(() => new DesktopApp(settings, new WindowLayoutStore(paths, log.WriteLine), language, history, startup,
-                    updateCheck)).UsePlatformDetect()
+                    updateCheck, paths, log.WriteLine)).UsePlatformDetect()
                 .With(new X11PlatformOptions { WmClass = "TSDM" })
                 .With(new FontManagerOptions
                 {

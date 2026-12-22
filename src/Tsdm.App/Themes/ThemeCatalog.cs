@@ -68,23 +68,49 @@ internal static class ThemeCatalog
     internal static string BaseName(ThemeVariant? variant) =>
         BaseVariant(variant) == ThemeVariant.Dark ? "Dark" : "Light";
 
-    internal static IReadOnlyList<ShellPalette> Load(string folder, Localizer? language = null)
+    internal static string UserPalettesFolder(AppPaths paths) =>
+        Path.Combine(paths.Config, "Themes", "Palettes");
+
+    internal static IReadOnlyList<ShellPalette> Load(string folder, Localizer? language = null, Action<string>? reportError = null) =>
+        Load([folder], language, reportError);
+
+    internal static IReadOnlyList<ShellPalette> Load(IEnumerable<string> folders, Localizer? language = null,
+        Action<string>? reportError = null, IEnumerable<string>? reservedNames = null)
     {
         language ??= new Localizer(CultureInfo.CurrentUICulture, viewResources: DesktopApp.AppStrings);
+        reportError ??= Console.Error.WriteLine;
         var themes = new Dictionary<string, ShellPalette>(StringComparer.OrdinalIgnoreCase);
-        if (!Directory.Exists(folder))
-            return [];
-        foreach (var path in Directory.EnumerateFiles(folder, "*.json").Order(StringComparer.Ordinal))
+        var reserved = new HashSet<string>(reservedNames ?? [], StringComparer.OrdinalIgnoreCase);
+        var seenFolders = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        foreach (var folder in folders)
         {
+            if (string.IsNullOrWhiteSpace(folder))
+                continue;
+            var fullFolder = Path.GetFullPath(folder);
+            if (!seenFolders.Add(fullFolder) || !Directory.Exists(fullFolder))
+                continue;
+            string[] files;
             try
             {
-                var palette = Read(path, language);
-                if (!themes.TryAdd(palette.Name, palette))
-                    throw new FormatException(language.Format("ThemeDuplicate", palette.Name));
+                files = Directory.EnumerateFiles(fullFolder, "*.json").Order(StringComparer.Ordinal).ToArray();
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or FormatException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Console.Error.WriteLine(language.Format("ThemeLoadError", path, ex.Message));
+                reportError(language.Format("ThemeLoadError", fullFolder, ex.Message));
+                continue;
+            }
+            foreach (var path in files)
+            {
+                try
+                {
+                    var palette = Read(path, language);
+                    if (reserved.Contains(palette.Name) || !themes.TryAdd(palette.Name, palette))
+                        throw new FormatException(language.Format("ThemeDuplicate", palette.Name));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or FormatException)
+                {
+                    reportError(language.Format("ThemeLoadError", path, ex.Message));
+                }
             }
         }
 
