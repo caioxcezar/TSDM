@@ -94,6 +94,41 @@ public class XEventProfilerUiTests
     }
 
     [AvaloniaFact]
+    public async Task P2014_9_StatusShowsMissedAndWaitingEvents()
+    {
+        var session = new XEventServerSession();
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var folder = await ExpandProfilerAsync(window, session);
+            window.Explorer.SelectedNode = folder.Children[0];
+            window.Commands[XEventProfiler.LaunchSessionCommandName].Execute(null);
+            var view = await WaitForViewerAsync(window);
+            view.Pause();
+            await view.StartAsync();
+            await WaitUntilAsync(window, () => session.Polls > 0 && view.Status.Text == "Receiving data: 0 events");
+
+            session.Missed = 6;
+            session.Waiting = 2;
+            await view.PollAsync();
+            Assert.Contains("events missed) (2 newer events waiting on the server)", view.Status.Text, StringComparison.Ordinal);
+
+            // Waiting events were delivered; missed ones stay reported until Clear.
+            session.Missed = 0;
+            session.Waiting = 0;
+            await view.PollAsync();
+            Assert.EndsWith("events missed)", view.Status.Text, StringComparison.Ordinal);
+            view.Clear();
+            Assert.Equal("Receiving data: 0 events", view.Status.Text);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task P2014_7_PauseFreezesGridAndStopSessionTurnsNodeStoppedAfterRefresh()
     {
         var session = new XEventServerSession();
@@ -722,6 +757,8 @@ public class XEventProfilerUiTests
         public List<string> Launched { get; } = [];
         public List<(string Name, bool Start)> StateChanges { get; } = [];
         public Queue<XEventRecord[]> Pending { get; } = new();
+        public long Missed { get; set; }
+        public long Waiting { get; set; }
         public Exception? LaunchFailure { get; init; }
         public int Polls { get; private set; }
 
@@ -770,7 +807,7 @@ public class XEventProfilerUiTests
             var running = States.GetValueOrDefault(sessionName) == XEventSessionState.Running;
             var events = running && Pending.TryDequeue(out var next) ? next : [];
             return Task.FromResult(new XEventPollResult(running, events,
-                events.Length > 0 ? events[^1].Sequence : lastSequence));
+                events.Length > 0 ? events[^1].Sequence : lastSequence, Missed, Waiting));
         }
 
         public Task<IQuerySession> OpenQuerySessionAsync(CancellationToken cancellationToken = default) =>

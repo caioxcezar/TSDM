@@ -109,6 +109,15 @@ it. Each poll reads `sys.dm_xe_session_targets.target_data`, numbers events from
 found in any event field: the parameterized poll reaches the server as an `sp_executesql` RPC,
 so `rpc_*` events carry the marker in `statement`, not `batch_text`.
 
+The server converts the buffer to at most 4 MB of XML. Beyond that it sets `truncated="1"` and
+leaves out the newest events: the XML lists events oldest first, and `eventCount` still counts
+the omitted ones. TSDM numbers the returned events from `totalEventsProcessed - eventCount + 1`
+and continues the next poll after the last event returned, so omitted events appear once older
+ones leave the buffer. Until then the status line shows `(n newer events waiting on the
+server)` †. Events overwritten between two polls cannot be recovered; the status line counts them
+as `(n events missed)` † until Clear. Events that left the buffer before the first poll are not
+counted.
+
 ## 10. Linux adaptation
 The live-stream client library the reference uses is Windows-oriented; the polling fallback
 above keeps the feature working on Linux. Event-tracing-for-Windows targets are not shown.
@@ -132,4 +141,6 @@ OE-001, OE-002, OE-003, OE-004, SH-006.
 - https://learn.microsoft.com/sql/relational-databases/extended-events/advanced-viewing-of-target-data-from-extended-events-in-sql-server
 - https://learn.microsoft.com/sql/relational-databases/extended-events/manage-event-sessions-in-the-object-explorer
 - https://learn.microsoft.com/ssms/tutorials/scripting-ssms (session start/stop, icons)
+- https://learn.microsoft.com/sql/relational-databases/extended-events/targets-for-extended-events-in-sql-server (ring_buffer: 4 MB XML limit and `truncated`)
+- https://www.sqlskills.com/blogs/jonathan/why-i-hate-the-ring_buffer-target-in-extended-events/ (oldest events first, newest omitted, `eventCount`)
 - https://learn.microsoft.com/ssms/release-notes-22 (Ctrl+R filter in the viewer)

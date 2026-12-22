@@ -7442,6 +7442,14 @@
     <value>({0:N0} older events dropped)</value>
     <comment>Appended to the viewer status when the grid capacity dropped events. {0} is the dropped count (P2-014 §7.5).</comment>
   </data>
+  <data name="XEventViewerStatusMissed" xml:space="preserve">
+    <value>({0:N0} events missed)</value>
+    <comment>Appended to the viewer status when events left the server's ring buffer before the viewer could read them. {0} is the missed count (P2-014 §9).</comment>
+  </data>
+  <data name="XEventViewerStatusWaiting" xml:space="preserve">
+    <value>({0:N0} newer events waiting on the server)</value>
+    <comment>Appended to the viewer status when the server left the newest events out of its truncated ring-buffer output. {0} is the waiting count (P2-014 §9).</comment>
+  </data>
   <data name="XEventViewerStatusError" xml:space="preserve">
     <value>Live data could not be read: {0}</value>
     <comment>Viewer status when reading or changing the session fails. {0} is the server message (P2-014 §7.7).</comment>
