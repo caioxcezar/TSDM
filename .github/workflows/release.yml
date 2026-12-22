@@ -1,0 +1,230 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build and publish (for example, v1.5.0)'
+        required: true
+        type: string
+      draft:
+        description: 'Create the GitHub Release as a draft'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare release tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+      draft: ${{ steps.meta.outputs.draft }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Validate and prepare tag
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_DRAFT: ${{ inputs.draft }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            tag="$INPUT_TAG"
+            draft="${INPUT_DRAFT:-false}"
+          else
+            tag="$REF_NAME"
+            draft="false"
+          fi
+
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid release tag '$tag'. Expected vX.Y.Z or vX.Y.Z-prerelease." >&2
+            exit 1
+          fi
+
+          version="${tag#v}"
+          if [[ "$version" == *-* ]]; then
+            prerelease="true"
+          else
+            prerelease="false"
+          fi
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            if ! git rev-parse -q --verify "refs/tags/${tag}" >/dev/null; then
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git tag -a "$tag" -m "TSDM ${version}"
+              git push origin "refs/tags/${tag}"
+            fi
+          fi
+
+          {
+            echo "tag=$tag"
+            echo "version=$version"
+            echo "prerelease=$prerelease"
+            echo "draft=$draft"
+          } >> "$GITHUB_OUTPUT"
+
+  build-linux:
+    name: Build Linux AppImage
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install AppImage tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends appstream gnupg
+          curl -fsSL https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage \
+            -o /tmp/appimagetool
+          printf '%s  %s\n' \
+            ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0 \
+            /tmp/appimagetool | sha256sum --check
+          chmod 0755 /tmp/appimagetool
+
+      - name: Build AppImage
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          DOTNET_CLI_TELEMETRY_OPTOUT: 1
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          packaging/linux/build-appimage.sh /tmp/appimagetool "dist/TSDM-${VERSION}-x86_64.AppImage"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-appimage
+          path: dist/TSDM-${{ needs.prepare.outputs.version }}-x86_64.AppImage
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows portable ZIP
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build and verify Windows portable ZIP
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          DOTNET_CLI_TELEMETRY_OPTOUT: 1
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          packaging/windows/build-portable.sh "dist/TSDM-${VERSION}-win-x64.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-portable
+          path: dist/TSDM-${{ needs.prepare.outputs.version }}-win-x64.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [prepare, build-linux, build-windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-appimage
+          path: dist
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-portable
+          path: dist
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+          DRAFT: ${{ needs.prepare.outputs.draft }}
+        run: |
+          set -euo pipefail
+          appimage="dist/TSDM-${VERSION}-x86_64.AppImage"
+          winzip="dist/TSDM-${VERSION}-win-x64.zip"
+
+          appimage_sha=$(sha256sum "$appimage" | awk '{print $1}')
+          winzip_sha=$(sha256sum "$winzip" | awk '{print $1}')
+
+          prev_tag=$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)
+
+          if [[ -n "$prev_tag" ]]; then
+            gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+              -f tag_name="$TAG" \
+              -f previous_tag_name="$prev_tag" \
+              --jq '.body' > release-notes.md
+          else
+            gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+              -f tag_name="$TAG" \
+              --jq '.body' > release-notes.md
+          fi
+
+          printf '\n## Downloads\n\n| File | Platform | SHA-256 |\n| --- | --- | --- |\n| `TSDM-%s-x86_64.AppImage` | Linux x86-64, with .NET 10 runtime | `%s` |\n| `TSDM-%s-win-x64.zip` | Windows x64, with .NET 10 runtime | `%s` |\n\nOn Linux, make the AppImage executable and run it. On systems without FUSE, use `--appimage-extract-and-run`.\n\nOn Windows, extract the ZIP and run `TSDM\\TSDM.exe`. It is a single self-contained executable. Keep the `Themes` folder next to it.\n' \
+            "$VERSION" "$appimage_sha" "$VERSION" "$winzip_sha" >> release-notes.md
+
+          args=(
+            "$TAG"
+            "$appimage"
+            "$winzip"
+            --title "TSDM ${VERSION}"
+            --notes-file release-notes.md
+          )
+          if [[ "$DRAFT" == "true" ]]; then
+            args+=(--draft)
+          fi
+          if [[ "$PRERELEASE" == "true" ]]; then
+            args+=(--prerelease)
+          else
+            args+=(--latest)
+          fi
+
+          gh release create "${args[@]}"
