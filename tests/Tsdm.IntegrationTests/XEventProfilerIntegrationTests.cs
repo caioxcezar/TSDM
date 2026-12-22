@@ -53,12 +53,13 @@ public class XEventProfilerIntegrationTests
             var marker = "p38-" + Guid.NewGuid().ToString("N");
             var first = await session.PollEventsAsync(standard.SessionName, 0, token);
             Assert.True(first.IsRunning);
-            await ExecuteAsync(profile, password, $"SELECT '{marker}' AS marker;", token);
             var lastSequence = first.LastSequence;
             XEventRecord? found = null;
             var polled = new List<XEventRecord>(first.Events);
             for (var attempt = 0; attempt < 30 && found is null; attempt++)
             {
+                // The session allows event loss, and parallel tests share its ring buffer, so one batch can go missing.
+                await ExecuteAsync(profile, password, $"SELECT '{marker}' AS marker;", token);
                 await Task.Delay(XEventProfiler.PollInterval, token);
                 var result = await session.PollEventsAsync(standard.SessionName, lastSequence, token);
                 Assert.True(result.LastSequence >= lastSequence);
@@ -66,7 +67,7 @@ public class XEventProfilerIntegrationTests
                 polled.AddRange(result.Events);
                 found = result.Events.FirstOrDefault(e => e.GetValue("batch_text").Contains(marker, StringComparison.Ordinal));
             }
-            Assert.NotNull(found);
+            Assert.True(found is not null, $"No marker event among {polled.Count} polled events; last sequence {lastSequence}.");
             Assert.Equal("sql_batch_completed", found.Name);
             Assert.True(long.TryParse(found.GetValue("duration"), out _));
             Assert.NotEqual(string.Empty, found.GetValue("session_id"));
