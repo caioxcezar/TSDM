@@ -83,7 +83,9 @@ public class AgentPropertiesIntegrationTests
         });
 
         await explorer.RecycleAgentErrorLogAsync(ct);
-        var archives = await explorer.LoadAgentErrorLogArchivesAsync(ct);
+        // The procedure only notifies the Agent service, which renames the log files after the call returns.
+        var archives = await Polling.ReadUntilAsync(() => explorer.LoadAgentErrorLogArchivesAsync(ct),
+            numbers => numbers.Contains(0) && numbers.Contains(1), ct);
         Assert.Contains(0, archives);
         Assert.Contains(1, archives);
     }
