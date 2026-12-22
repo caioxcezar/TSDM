@@ -498,6 +498,10 @@
     <value>Run this script as dbo in the destination database so it can check all referencing foreign keys before removing rows.</value>
     <comment>SQL error raised before a data-only script removes rows if the effective database user is not dbo. dbo is a built-in SQL Server user name.</comment>
   </data>
+  <data name="GenerateScriptsInMemorySizeLimitExceeded" xml:space="preserve">
+    <value>The generated script exceeds the {0} MB limit for clipboard and new query window output. Choose Save as script file instead.</value>
+    <comment>Generate Scripts error when clipboard or new query window output exceeds the in-memory size limit (DLG-009 §7 rule 7). {0} is the limit in megabytes.</comment>
+  </data>
   <data name="EditRowsPasteColumnCount" xml:space="preserve">
     <value>The pasted row does not fit the target columns.</value>
     <comment>Validation error when a pasted row has the wrong number of cells.</comment>

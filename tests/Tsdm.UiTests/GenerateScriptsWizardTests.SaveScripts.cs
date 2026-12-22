@@ -299,6 +299,152 @@ public partial class GenerateScriptsWizardTests
         return dir;
     }
 
+    [Theory]
+    [InlineData(GenerateScriptsTargetKind.Clipboard)]
+    [InlineData(GenerateScriptsTargetKind.NewQueryWindow)]
+    public async Task DLG009_7_InMemoryTargetEnforcesLimitAndShowsLocalizedErrorDirectingToFileTarget(
+        GenerateScriptsTargetKind target)
+    {
+        const long testLimit = 1024;
+        var language = new Localizer(System.Globalization.CultureInfo.GetCultureInfo("en-US"), viewResources: DesktopApp.AppStrings);
+        var selection = new GenerateScriptsSelectionSnapshot(
+            "Sales", GenerateScriptsSelectionMode.EntireDatabase, [], []);
+        var baseOptions = new GenerateScriptsOptionsModel(selection.Mode)
+        {
+            Target = target
+        }.CreateSnapshot();
+
+        string? delivered = null;
+        var atLimitUpdates = new List<WizardProgress>();
+        // "SELECT '<payload>'" (9 + payload) + "\nGO\n" (4) = testLimit exactly.
+        string exactBatch = $"SELECT '{new string('X', (int)(testLimit - 13))}'";
+        var exactGenerator = new StreamingFakeGenerateScriptsGenerator("dbo", "Items", [exactBatch]);
+
+        await GenerateScriptsExecution.RunAsync(
+            language,
+            exactGenerator,
+            selection,
+            baseOptions,
+            openInQueryWindow: (sql, _) => { delivered = sql; return Task.CompletedTask; },
+            copyToClipboard: sql => { delivered = sql; return Task.CompletedTask; },
+            progress: new SynchronousWizardProgress(atLimitUpdates),
+            cancellationToken: TestContext.Current.CancellationToken,
+            maxInMemoryScriptBytes: testLimit);
+
+        Assert.Equal(exactBatch + "\nGO\n", delivered);
+        string expectedTargetAction = target == GenerateScriptsTargetKind.Clipboard
+            ? language["GenerateScriptsActionSaveToClipboard"]
+            : language["GenerateScriptsActionSaveToNewQueryWindow"];
+        Assert.Contains(atLimitUpdates, u => u.Action.Name == expectedTargetAction && u.Action.Status == WizardActionStatus.Success);
+
+        // One byte over the limit must fail with the localized message and deliver nothing.
+        delivered = null;
+        var overLimitUpdates = new List<WizardProgress>();
+        string overBatch = $"SELECT '{new string('X', (int)(testLimit - 12))}'";
+        var overGenerator = new StreamingFakeGenerateScriptsGenerator("dbo", "Items", [overBatch]);
+
+        await GenerateScriptsExecution.RunAsync(
+            language,
+            overGenerator,
+            selection,
+            baseOptions,
+            openInQueryWindow: (sql, _) => { delivered = sql; return Task.CompletedTask; },
+            copyToClipboard: sql => { delivered = sql; return Task.CompletedTask; },
+            progress: new SynchronousWizardProgress(overLimitUpdates),
+            cancellationToken: TestContext.Current.CancellationToken,
+            maxInMemoryScriptBytes: testLimit);
+
+        Assert.Null(delivered);
+        var targetError = Assert.Single(overLimitUpdates, u => u.Action.Name == expectedTargetAction && u.Action.Status == WizardActionStatus.Error);
+        var error = Assert.Single(targetError.Action.Errors!);
+        Assert.Contains("Save as script file", error.Message, StringComparison.Ordinal);
+        // No row should remain stuck in InProgress after failing.
+        var finalStates = overLimitUpdates.GroupBy(u => u.ActionId).Select(g => g.Last().Action.Status).ToArray();
+        Assert.DoesNotContain(WizardActionStatus.InProgress, finalStates);
+    }
+
+    [Fact]
+    public async Task DLG009_7_StreamedFileTargetWritesOutputExceedingInMemoryCap()
+    {
+        string dir = CreateTempDirectory();
+        try
+        {
+            const long testLimit = 1024;
+            string outputPath = Path.Combine(dir, "large.sql");
+            var language = new Localizer(System.Globalization.CultureInfo.GetCultureInfo("en-US"), viewResources: DesktopApp.AppStrings);
+            var selection = new GenerateScriptsSelectionSnapshot(
+                "Sales", GenerateScriptsSelectionMode.EntireDatabase, [], []);
+            var options = new GenerateScriptsOptionsModel(selection.Mode)
+            {
+                Target = GenerateScriptsTargetKind.ScriptFile,
+                FileMode = GenerateScriptsFileMode.SingleFile,
+                SingleFilePath = outputPath
+            }.CreateSnapshot();
+
+            var batches = Enumerable.Range(0, 10)
+                .Select(i => $"INSERT [dbo].[Big] VALUES ({i}, N'{new string('Z', 200)}')")
+                .ToArray();
+            var generator = new StreamingFakeGenerateScriptsGenerator("dbo", "Big", batches);
+            var updates = new List<WizardProgress>();
+
+            await GenerateScriptsExecution.RunAsync(
+                language,
+                generator,
+                selection,
+                options,
+                openInQueryWindow: null,
+                copyToClipboard: _ => Task.CompletedTask,
+                progress: new SynchronousWizardProgress(updates),
+                cancellationToken: TestContext.Current.CancellationToken,
+                maxInMemoryScriptBytes: testLimit);
+
+            Assert.Contains(updates, u => u.Action.Name == language["GenerateScriptsActionSaveToFile"] && u.Action.Status == WizardActionStatus.Success);
+            Assert.True(new FileInfo(outputPath).Length > testLimit);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    private sealed class SynchronousWizardProgress(List<WizardProgress> updates) : IProgress<WizardProgress>
+    {
+        public void Report(WizardProgress value) => updates.Add(value);
+    }
+
+    private sealed class StreamingFakeGenerateScriptsGenerator(string schema, string table, IReadOnlyList<string> batches)
+        : IGenerateScriptsGenerator
+    {
+        public Task<GenerateScriptsGenerationResult> GenerateAsync(
+            GenerateScriptsSelectionSnapshot selection,
+            GenerateScriptsOptionsSnapshot options,
+            IProgress<GenerateScriptsGenerationProgress>? progress = null,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException("Streaming path should be used.");
+
+        public Task GenerateToSinkAsync(
+            GenerateScriptsSelectionSnapshot selection,
+            GenerateScriptsOptionsSnapshot options,
+            IGenerateScriptsSink sink,
+            IProgress<GenerateScriptsGenerationProgress>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            var header = new GenerateScriptsUnitHeader(GenerateScriptsUnitKind.Object, "Table", schema, table);
+            progress?.Report(new(GenerateScriptsGenerationStage.GettingObjectList, 0, 0, selection.DatabaseName, null));
+            sink.BeginPlan([header]);
+            progress?.Report(new(GenerateScriptsGenerationStage.PreparingObject, 0, 1, header.DisplayName, null));
+            foreach (var batch in batches)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                sink.WriteBatch(header, batch);
+            }
+            sink.CompleteUnit(header);
+            progress?.Report(new(GenerateScriptsGenerationStage.PreparingObject, 0, 1, header.DisplayName,
+                new GenerateScriptsUnit(header.Kind, header.TypeName, header.SchemaName, header.ObjectName, [])));
+            return Task.CompletedTask;
+        }
+    }
+
     /// <summary>Reports a fixed list of units and honors Continue scripting on Error like the SMO
     /// generator: a failed unit throws when the option is off (DLG-009 §7 rule 8).</summary>
     private sealed class UnitsGenerateScriptsGenerator(IReadOnlyList<GenerateScriptsUnit> units) : IGenerateScriptsGenerator

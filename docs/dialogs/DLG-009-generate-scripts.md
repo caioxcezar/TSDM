@@ -216,8 +216,6 @@ None beyond the property grid menu.
    The source warns
    this is unsuitable for large databases; TSDM streams rows to the target and, for
    clipboard/new-window targets, refuses above 50 MB of script with a message to use a file target †.
-   The current implementation buffers the script for delivery. Streaming and the size limit are
-   tracked in [#575](https://github.com/caioxcezar/TSDM/issues/575).
 8. **Errors.** With "Continue scripting on Error" False the run stops at the first failing
    object (row `Error`, link opens the error box) and nothing is delivered to the target; True
    continues, marks failed rows, and delivers every other object to the target, which then shows

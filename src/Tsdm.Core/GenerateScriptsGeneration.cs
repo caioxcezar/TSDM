@@ -142,6 +142,121 @@ public sealed record GenerateScriptsGenerationResult(
     }
 }
 
+/// <summary>Metadata identifying one scripted unit without buffering its batches.</summary>
+/// <param name="Kind">Ordering tier of the unit.</param>
+/// <param name="TypeName">SMO type name (for example <c>Table</c>, <c>ForeignKey</c>), used for
+/// per-object file names (DLG-009 §5).</param>
+/// <param name="SchemaName">Owning schema, when the object is schema-scoped.</param>
+/// <param name="ObjectName">Object name (for foreign keys and triggers, the constraint or trigger name).</param>
+public sealed record GenerateScriptsUnitHeader(
+    GenerateScriptsUnitKind Kind,
+    string TypeName,
+    string? SchemaName,
+    string ObjectName)
+{
+    public string DisplayName => string.IsNullOrWhiteSpace(SchemaName)
+        ? ObjectName
+        : $"{SchemaName}.{ObjectName}";
+}
+
+/// <summary>Receives streamed Generate Scripts output batch-by-batch or chunk-by-chunk without
+/// materializing the full script in memory (DLG-009 §7 rule 7).</summary>
+public interface IGenerateScriptsSink : IDisposable
+{
+    /// <summary>Called before scripting starts with all planned non-context units so file targets
+    /// can validate existing files up front.</summary>
+    void BeginPlan(IReadOnlyList<GenerateScriptsUnitHeader> plannedUnits);
+
+    /// <summary>Sets the active database context (<c>USE [db]</c>) for subsequent units.</summary>
+    void SetDatabaseContext(string databaseName, string useStatement);
+
+    /// <summary>Starts streaming a new batch for <paramref name="unit"/>.</summary>
+    void BeginBatch(GenerateScriptsUnitHeader unit);
+
+    /// <summary>Writes a chunk of SQL text to the current batch.</summary>
+    void WriteBatchChunk(ReadOnlySpan<char> text);
+
+    /// <summary>Finishes the current batch and writes its batch separator.</summary>
+    void EndBatch();
+
+    /// <summary>Called when all batches for <paramref name="unit"/> have been written.</summary>
+    void CompleteUnit(GenerateScriptsUnitHeader unit);
+
+    /// <summary>Called when <paramref name="unit"/> fails while continuing on error so any partial
+    /// output for that unit is discarded.</summary>
+    void AbortUnit(GenerateScriptsUnitHeader unit);
+
+    /// <summary>Commits all streamed output to the target.</summary>
+    Task CompleteAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Commits any already-completed output on cancellation so partial files remain
+    /// (DLG-009 §7 rule 9).</summary>
+    Task CommitPartialAsync();
+
+    /// <summary>Discards any staged output on fatal error when Continue scripting on Error is False
+    /// (DLG-009 §7 rule 8).</summary>
+    void Abort();
+}
+
+/// <summary>Convenience helpers for writing batches and materialized results to an
+/// <see cref="IGenerateScriptsSink"/>.</summary>
+public static class GenerateScriptsSinkExtensions
+{
+    /// <summary>Writes one trimmed batch to <paramref name="sink"/>, skipping empty batches.</summary>
+    public static void WriteBatch(this IGenerateScriptsSink sink, GenerateScriptsUnitHeader unit, string batch)
+    {
+        ArgumentNullException.ThrowIfNull(sink);
+        ArgumentNullException.ThrowIfNull(unit);
+        ArgumentNullException.ThrowIfNull(batch);
+
+        string trimmed = batch.Trim('\r', '\n');
+        if (trimmed.Trim().Length == 0)
+            return;
+
+        sink.BeginBatch(unit);
+        sink.WriteBatchChunk(trimmed);
+        sink.EndBatch();
+    }
+
+    /// <summary>Streams an existing <see cref="GenerateScriptsGenerationResult"/> into
+    /// <paramref name="sink"/>.</summary>
+    public static void WriteResult(
+        this IGenerateScriptsSink sink,
+        GenerateScriptsGenerationResult result,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(sink);
+        ArgumentNullException.ThrowIfNull(result);
+
+        var planned = result.OutputUnits
+            .Where(u => u.Kind != GenerateScriptsUnitKind.DatabaseContext && !u.Failed && u.Batches.Count > 0)
+            .Select(u => new GenerateScriptsUnitHeader(u.Kind, u.TypeName, u.SchemaName, u.ObjectName))
+            .ToArray();
+        sink.BeginPlan(planned);
+
+        foreach (var unit in result.OutputUnits)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (unit.Kind == GenerateScriptsUnitKind.DatabaseContext)
+            {
+                if (unit.Batches.Count > 0)
+                    sink.SetDatabaseContext(unit.ObjectName, unit.Batches[0]);
+                continue;
+            }
+            if (unit.Failed || unit.Batches.Count == 0)
+                continue;
+
+            var header = new GenerateScriptsUnitHeader(unit.Kind, unit.TypeName, unit.SchemaName, unit.ObjectName);
+            foreach (var batch in unit.Batches)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                sink.WriteBatch(header, batch);
+            }
+            sink.CompleteUnit(header);
+        }
+    }
+}
+
 /// <summary>Runs Generate Scripts generation for a selection and option set (DLG-009 §7 rules 4–9).</summary>
 public interface IGenerateScriptsGenerator
 {
@@ -154,6 +269,65 @@ public interface IGenerateScriptsGenerator
         GenerateScriptsOptionsSnapshot options,
         IProgress<GenerateScriptsGenerationProgress>? progress = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Scripts <paramref name="selection"/> in dependency order, streaming output directly
+    /// to <paramref name="sink"/> without materializing the full script in memory
+    /// (DLG-009 §7 rule 7).</summary>
+    async Task GenerateToSinkAsync(
+        GenerateScriptsSelectionSnapshot selection,
+        GenerateScriptsOptionsSnapshot options,
+        IGenerateScriptsSink sink,
+        IProgress<GenerateScriptsGenerationProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(sink);
+        var result = await GenerateAsync(selection, options, progress, cancellationToken).ConfigureAwait(false);
+        sink.WriteResult(result, cancellationToken);
+    }
+}
+
+/// <summary>Raised when clipboard or new-query-window Generate Scripts output exceeds the in-memory
+/// size limit (DLG-009 §7 rule 7).</summary>
+public sealed class GenerateScriptsScriptSizeLimitException : InvalidOperationException
+{
+    /// <summary>Maximum UTF-8 byte length allowed for clipboard and new-query-window output:
+    /// 50 MB † (DLG-009 §7 rule 7).</summary>
+    public const long DefaultLimitBytes = 50L * 1024 * 1024;
+
+    public GenerateScriptsScriptSizeLimitException(long limitBytes)
+        : base(FormatMessage(limitBytes))
+    {
+        LimitBytes = limitBytes;
+    }
+
+    public GenerateScriptsScriptSizeLimitException()
+        : this(DefaultLimitBytes)
+    {
+    }
+
+    public GenerateScriptsScriptSizeLimitException(string message)
+        : base(message)
+    {
+        LimitBytes = DefaultLimitBytes;
+    }
+
+    public GenerateScriptsScriptSizeLimitException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+        LimitBytes = DefaultLimitBytes;
+    }
+
+    /// <summary>Configured limit in bytes.</summary>
+    public long LimitBytes { get; }
+
+    private static string FormatMessage(long limitBytes)
+    {
+        double megabytes = limitBytes / (1024.0 * 1024.0);
+        string formatted = megabytes == Math.Truncate(megabytes)
+            ? ((long)megabytes).ToString(System.Globalization.CultureInfo.CurrentCulture)
+            : megabytes.ToString("0.##", System.Globalization.CultureInfo.CurrentCulture);
+        return Localizer.CoreText("GenerateScriptsInMemorySizeLimitExceeded", formatted);
+    }
 }
 
 /// <summary>Raised when an object fails to script and Continue scripting on Error is False

@@ -73,10 +73,22 @@ public static class GenerateScriptsFileTarget
     public static string GetFileName(GenerateScriptsUnit unit)
     {
         ArgumentNullException.ThrowIfNull(unit);
+        return GetFileName(unit.SchemaName, unit.ObjectName, unit.TypeName);
+    }
+
+    /// <summary>File name for one streamed unit header in one-file-per-object mode.</summary>
+    public static string GetFileName(GenerateScriptsUnitHeader unit)
+    {
+        ArgumentNullException.ThrowIfNull(unit);
+        return GetFileName(unit.SchemaName, unit.ObjectName, unit.TypeName);
+    }
+
+    private static string GetFileName(string? schemaName, string objectName, string typeName)
+    {
         var name = new StringBuilder();
-        if (!string.IsNullOrWhiteSpace(unit.SchemaName))
-            name.Append(Sanitize(unit.SchemaName)).Append('.');
-        name.Append(Sanitize(unit.ObjectName)).Append('.').Append(Sanitize(unit.TypeName)).Append(FileExtension);
+        if (!string.IsNullOrWhiteSpace(schemaName))
+            name.Append(Sanitize(schemaName)).Append('.');
+        name.Append(Sanitize(objectName)).Append('.').Append(Sanitize(typeName)).Append(FileExtension);
         return name.ToString();
     }
 

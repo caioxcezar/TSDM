@@ -38,9 +38,121 @@ internal static class GenerateScriptsDataReplay
         return output;
     }
 
+    /// <summary>Opens a streamed transactional data-only replay batch on <paramref name="sink"/>.</summary>
+    public static void WriteReplayHeader(
+        IGenerateScriptsSink sink,
+        GenerateScriptsUnitHeader batchUnit,
+        IReadOnlyList<string> quotedTableNames,
+        bool removesRows)
+    {
+        ArgumentNullException.ThrowIfNull(sink);
+        ArgumentNullException.ThrowIfNull(batchUnit);
+        ArgumentNullException.ThrowIfNull(quotedTableNames);
+
+        sink.BeginBatch(batchUnit);
+        string activeTransaction = Literal(Localizer.CoreText("GenerateScriptsReplayActiveTransaction"));
+        sink.WriteBatchChunk($"""
+            IF @@TRANCOUNT <> 0
+            BEGIN
+                RAISERROR(N'%s', 16, 1, {activeTransaction});
+                RETURN;
+            END;
+            EXEC sys.sp_executesql N'
+            """);
+
+        var inner = new StringBuilder();
+        AppendInnerHeader(inner, quotedTableNames, removesRows);
+        WriteEscaped(sink, inner.ToString(), quoteRepeat: 2);
+    }
+
+    /// <summary>Streams one table step's batches into an open data-only replay batch. Returns
+    /// <see langword="true"/> when at least one statement was written.</summary>
+    public static bool WriteReplayStep(
+        IGenerateScriptsSink sink,
+        IEnumerable<string> batches,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(sink);
+        ArgumentNullException.ThrowIfNull(batches);
+
+        bool opened = false;
+        foreach (var rawBatch in batches)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (string.IsNullOrWhiteSpace(rawBatch))
+                continue;
+
+            if (!opened)
+            {
+                sink.WriteBatchChunk("    EXEC sys.sp_executesql N''");
+                opened = true;
+            }
+            else
+            {
+                sink.WriteBatchChunk("\n");
+            }
+
+            if (rawBatch.StartsWith("INSERT ", StringComparison.Ordinal))
+            {
+                sink.WriteBatchChunk("EXEC sys.sp_executesql N''''");
+                WriteEscaped(sink, rawBatch, quoteRepeat: 8);
+                sink.WriteBatchChunk("'''';");
+            }
+            else
+            {
+                WriteEscaped(sink, rawBatch, quoteRepeat: 4);
+            }
+        }
+
+        if (opened)
+            sink.WriteBatchChunk("'';\n");
+
+        return opened;
+    }
+
+    /// <summary>Closes an open streamed transactional data-only replay batch.</summary>
+    public static void WriteReplayFooter(IGenerateScriptsSink sink)
+    {
+        ArgumentNullException.ThrowIfNull(sink);
+        var inner = new StringBuilder();
+        AppendInnerFooter(inner);
+        WriteEscaped(sink, inner.ToString(), quoteRepeat: 2);
+        sink.WriteBatchChunk("';");
+        sink.EndBatch();
+    }
+
     private static string BuildBatch(IReadOnlyList<GenerateScriptsUnit> steps, bool removesRows)
     {
         var text = new StringBuilder();
+        var names = steps.Select(unit => SmoTemplateGenerator.QuoteObjectName(unit.SchemaName, unit.ObjectName))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        AppendInnerHeader(text, names, removesRows);
+
+        foreach (var step in steps)
+        {
+            // Keep SMO's SET statements in scope for all of the INSERT batches for this table.
+            var statements = step.Batches.Select(batch => batch.StartsWith("INSERT ", StringComparison.Ordinal)
+                ? $"EXEC sys.sp_executesql {Literal(batch)};"
+                : batch);
+            text.AppendLine(CultureInfo.InvariantCulture, $"    EXEC sys.sp_executesql {Literal(string.Join('\n', statements))};");
+        }
+
+        AppendInnerFooter(text);
+        // Scope the replay's SET options to the batch, including when the caller cancels it.
+        string activeTransaction = Literal(Localizer.CoreText("GenerateScriptsReplayActiveTransaction"));
+        return $"""
+            IF @@TRANCOUNT <> 0
+            BEGIN
+                RAISERROR(N'%s', 16, 1, {activeTransaction});
+                RETURN;
+            END;
+            EXEC sys.sp_executesql {Literal(text.ToString())};
+            """;
+    }
+
+    private static void AppendInnerHeader(StringBuilder text, IReadOnlyList<string> quotedTableNames, bool removesRows)
+    {
         if (removesRows)
         {
             // An object-level DENY can hide incoming foreign keys even with database-wide VIEW DEFINITION.
@@ -60,9 +172,7 @@ internal static class GenerateScriptsDataReplay
                 SELECT DISTINCT OBJECT_ID(names.name, N'U')
                 FROM (VALUES
             """);
-        var names = steps.Select(unit => SmoTemplateGenerator.QuoteObjectName(unit.SchemaName, unit.ObjectName))
-            .Distinct(StringComparer.Ordinal);
-        text.AppendJoin(",\n", names.Select(name => $"        ({Literal(name)})")).AppendLine();
+        text.AppendJoin(",\n", quotedTableNames.Select(name => $"        ({Literal(name)})")).AppendLine();
         text.AppendLine("""
                 ) AS names(name)
                 WHERE OBJECT_ID(names.name, N'U') IS NOT NULL;
@@ -88,16 +198,10 @@ internal static class GenerateScriptsDataReplay
                 FROM @TsdmForeignKeys AS saved JOIN sys.foreign_keys AS fk ON fk.object_id = saved.id;
                 EXEC sys.sp_executesql @TsdmSql;
             """);
+    }
 
-        foreach (var step in steps)
-        {
-            // Keep SMO's SET statements in scope for all of the INSERT batches for this table.
-            var statements = step.Batches.Select(batch => batch.StartsWith("INSERT ", StringComparison.Ordinal)
-                ? $"EXEC sys.sp_executesql {Literal(batch)};"
-                : batch);
-            text.AppendLine(CultureInfo.InvariantCulture, $"    EXEC sys.sp_executesql {Literal(string.Join('\n', statements))};");
-        }
-
+    private static void AppendInnerFooter(StringBuilder text)
+    {
         text.AppendLine("""
                 SELECT @TsdmSql = STRING_AGG(CONVERT(nvarchar(max),
                     saved.ddl + N'WITH CHECK CHECK CONSTRAINT ' + QUOTENAME(fk.name) + N';' +
@@ -114,16 +218,38 @@ internal static class GenerateScriptsDataReplay
                 THROW;
             END CATCH;
             """);
-        // Scope the replay's SET options to the batch, including when the caller cancels it.
-        string activeTransaction = Literal(Localizer.CoreText("GenerateScriptsReplayActiveTransaction"));
-        return $"""
-            IF @@TRANCOUNT <> 0
-            BEGIN
-                RAISERROR(N'%s', 16, 1, {activeTransaction});
-                RETURN;
-            END;
-            EXEC sys.sp_executesql {Literal(text.ToString())};
-            """;
+    }
+
+    private static void WriteEscaped(IGenerateScriptsSink sink, ReadOnlySpan<char> text, int quoteRepeat)
+    {
+        if (quoteRepeat <= 1)
+        {
+            sink.WriteBatchChunk(text);
+            return;
+        }
+
+        ReadOnlySpan<char> quotes = quoteRepeat switch
+        {
+            2 => "''",
+            4 => "''''",
+            8 => "''''''''",
+            _ => new string('\'', quoteRepeat)
+        };
+
+        int start = 0;
+        while (start < text.Length)
+        {
+            int quote = text[start..].IndexOf('\'');
+            if (quote < 0)
+            {
+                sink.WriteBatchChunk(text[start..]);
+                break;
+            }
+            if (quote > 0)
+                sink.WriteBatchChunk(text.Slice(start, quote));
+            sink.WriteBatchChunk(quotes);
+            start += quote + 1;
+        }
     }
 
     private static string Literal(string value) => $"N'{value.Replace("'", "''", StringComparison.Ordinal)}'";

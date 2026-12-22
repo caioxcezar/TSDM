@@ -450,4 +450,217 @@ public partial class GenerateScriptsReplayTests
             await DropDatabaseAsync(sql, database);
         }
     }
+
+    [Theory]
+    [InlineData(15417)]
+    public async Task DLG009_7_StreamedFileExportExceeding50MbReplaysAndInMemoryTargetRefusesIt(int port)
+    {
+        string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
+        Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL fixtures and export MSSQL_SA_PASSWORD.");
+        var cancellation = TestContext.Current.CancellationToken;
+        var profile = CreateProfile(port);
+        await using var sql = await SqlConnections.OpenAsync(profile, password!, cancellation);
+
+        string source = $"Tsdm575Src{Guid.NewGuid():N}";
+        string target = $"Tsdm575Tgt{Guid.NewGuid():N}";
+        string dir = Path.Combine(Path.GetTempPath(), $"tsdm-575-int-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            await ExecuteAsync(sql, $"CREATE DATABASE [{source}]", cancellation);
+            await ExecuteAsync(sql, $"CREATE DATABASE [{target}]", cancellation);
+            sql.ChangeDatabase(source);
+            // 1,400 rows x 40,000-char payload = ~56 MB of generated INSERT script (> 50 MB limit).
+            await ExecuteAsync(sql, """
+                CREATE TABLE dbo.Categories (
+                    CategoryId int IDENTITY(1, 1) PRIMARY KEY,
+                    Name nvarchar(50) NOT NULL
+                );
+                CREATE TABLE dbo.LargePayloads (
+                    Id int IDENTITY(100, 1) PRIMARY KEY,
+                    CategoryId int NOT NULL CONSTRAINT FK_LargePayloads_Categories REFERENCES dbo.Categories (CategoryId),
+                    Payload nvarchar(max) NOT NULL
+                );
+                INSERT dbo.Categories (Name) VALUES (N'Primary');
+                WITH Numbers AS (
+                    SELECT 1 AS N
+                    UNION ALL
+                    SELECT N + 1 FROM Numbers WHERE N < 1400
+                )
+                INSERT dbo.LargePayloads (CategoryId, Payload)
+                SELECT 1, CAST(N AS nvarchar(10)) + N':' + REPLICATE(CAST(N'A' AS nvarchar(max)), 40000)
+                FROM Numbers
+                OPTION (MAXRECURSION 0);
+                """, cancellation);
+
+            long expectedTotalBytes = Assert.IsType<long>(await ScalarAsync(sql,
+                "SELECT SUM(CAST(DATALENGTH(Payload) AS bigint)) FROM dbo.LargePayloads", cancellation));
+
+            var selection = new GenerateScriptsSelectionSnapshot(
+                source, GenerateScriptsSelectionMode.SpecificObjects, [GenerateScriptsObjectCategory.Tables], []);
+            var generator = new SmoGenerateScriptsGenerator(async token =>
+            {
+                var connection = CreateScriptingConnection(profile, source, password!);
+                await connection.OpenAsync(token);
+                return connection;
+            });
+
+            // 1. In-memory target (Clipboard / NewQueryWindow) refuses scripts over 50 MB.
+            var memoryDefaults = CreateOptions(selection.Mode);
+            var memoryOptions = memoryDefaults with
+            {
+                Target = GenerateScriptsTargetKind.NewQueryWindow,
+                Advanced = memoryDefaults.Advanced with
+                {
+                    ScriptUseDatabase = false,
+                    TypesOfDataToScript = GenerateScriptsDataTypes.SchemaAndData
+                }
+            };
+            using (var memorySink = new GenerateScriptsInMemorySink())
+            {
+                var limitError = await Assert.ThrowsAsync<GenerateScriptsScriptSizeLimitException>(() =>
+                    generator.GenerateToSinkAsync(selection, memoryOptions, memorySink, cancellationToken: cancellation));
+                Assert.Equal(GenerateScriptsScriptSizeLimitException.DefaultLimitBytes, limitError.LimitBytes);
+                Assert.Contains("Save as script file", limitError.Message, StringComparison.Ordinal);
+            }
+
+            // 2. File target streams the > 50 MB script to disk in dependency order.
+            string scriptPath = Path.Combine(dir, "large-export.sql");
+            var fileOptions = memoryOptions with
+            {
+                Target = GenerateScriptsTargetKind.ScriptFile,
+                FileMode = GenerateScriptsFileMode.SingleFile,
+                OutputPath = scriptPath
+            };
+            using (var fileSink = new GenerateScriptsFileSink(fileOptions))
+            {
+                await generator.GenerateToSinkAsync(selection, fileOptions, fileSink, cancellationToken: cancellation);
+                await fileSink.CompleteAsync(cancellation);
+            }
+
+            long fileLength = new FileInfo(scriptPath).Length;
+            Assert.True(fileLength > GenerateScriptsScriptSizeLimitException.DefaultLimitBytes,
+                $"Expected exported file to exceed 50 MB, got {fileLength:N0} bytes.");
+
+            // 3. Replay the > 50 MB file batch-by-batch against an empty target database.
+            sql.ChangeDatabase(target);
+            await ExecuteScriptFileStreamedAsync(sql, scriptPath, cancellation);
+
+            Assert.Equal(1, await ScalarAsync(sql, "SELECT COUNT(*) FROM dbo.Categories", cancellation));
+            Assert.Equal(1400, await ScalarAsync(sql, "SELECT COUNT(*) FROM dbo.LargePayloads", cancellation));
+            Assert.Equal(100, await ScalarAsync(sql, "SELECT MIN(Id) FROM dbo.LargePayloads", cancellation));
+            Assert.Equal(1499, await ScalarAsync(sql, "SELECT MAX(Id) FROM dbo.LargePayloads", cancellation));
+            Assert.Equal(expectedTotalBytes, await ScalarAsync(sql,
+                "SELECT SUM(CAST(DATALENGTH(Payload) AS bigint)) FROM dbo.LargePayloads", cancellation));
+        }
+        finally
+        {
+            await DropDatabaseAsync(sql, target);
+            await DropDatabaseAsync(sql, source);
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    [Theory]
+    [InlineData(15417, GenerateScriptsFileMode.SingleFile)]
+    [InlineData(15417, GenerateScriptsFileMode.OneFilePerObject)]
+    public async Task DLG009_7_StreamedDataOnlyFileTargetReplays(int port, GenerateScriptsFileMode fileMode)
+    {
+        string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
+        Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL fixtures and export MSSQL_SA_PASSWORD.");
+        var cancellation = TestContext.Current.CancellationToken;
+        var profile = CreateProfile(port);
+        await using var sql = await SqlConnections.OpenAsync(profile, password!, cancellation);
+
+        string database = $"Tsdm575DataOnly{Guid.NewGuid():N}";
+        string dir = Path.Combine(Path.GetTempPath(), $"tsdm-575-do-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            await ExecuteAsync(sql, $"CREATE DATABASE [{database}]", cancellation);
+            sql.ChangeDatabase(database);
+            await ExecuteAsync(sql, """
+                CREATE TABLE dbo.Parent (Id int IDENTITY PRIMARY KEY, Name nvarchar(50) NOT NULL);
+                CREATE TABLE dbo.Child (Id int IDENTITY PRIMARY KEY, ParentId int NOT NULL REFERENCES dbo.Parent (Id), Note nvarchar(50) NOT NULL);
+                INSERT dbo.Parent (Name) VALUES (N'O''Brien');
+                INSERT dbo.Child (ParentId, Note) VALUES (1, N'First');
+                """, cancellation);
+
+            var selection = new GenerateScriptsSelectionSnapshot(
+                database, GenerateScriptsSelectionMode.SpecificObjects, [GenerateScriptsObjectCategory.Tables], []);
+            var defaults = CreateOptions(selection.Mode);
+            string outputPath = fileMode == GenerateScriptsFileMode.SingleFile
+                ? Path.Combine(dir, "data.sql")
+                : Path.Combine(dir, "objects");
+            var options = defaults with
+            {
+                Target = GenerateScriptsTargetKind.ScriptFile,
+                FileMode = fileMode,
+                OutputPath = outputPath,
+                Advanced = defaults.Advanced with
+                {
+                    ScriptUseDatabase = false,
+                    TypesOfDataToScript = GenerateScriptsDataTypes.DataOnly,
+                    ScriptDropAndCreate = GenerateScriptsDropAndCreate.ScriptDropAndCreate
+                }
+            };
+
+            var generator = new SmoGenerateScriptsGenerator(async token =>
+            {
+                var connection = CreateScriptingConnection(profile, database, password!);
+                await connection.OpenAsync(token);
+                return connection;
+            });
+
+            using (var sink = new GenerateScriptsFileSink(options))
+            {
+                await generator.GenerateToSinkAsync(selection, options, sink, cancellationToken: cancellation);
+                await sink.CompleteAsync(cancellation);
+            }
+
+            await ExecuteAsync(sql, "UPDATE dbo.Child SET Note = N'Changed'; UPDATE dbo.Parent SET Name = N'Changed';", cancellation);
+
+            if (fileMode == GenerateScriptsFileMode.SingleFile)
+            {
+                await ExecuteScriptFileStreamedAsync(sql, outputPath, cancellation);
+            }
+            else
+            {
+                // Replay Parent then Child.
+                await ExecuteScriptFileStreamedAsync(sql, Path.Combine(outputPath, "dbo.Parent.Table.sql"), cancellation);
+                await ExecuteScriptFileStreamedAsync(sql, Path.Combine(outputPath, "dbo.Child.Table.sql"), cancellation);
+            }
+
+            Assert.Equal("O'Brien", await ScalarAsync(sql, "SELECT Name FROM dbo.Parent WHERE Id = 1", cancellation));
+            Assert.Equal("First", await ScalarAsync(sql, "SELECT Note FROM dbo.Child WHERE Id = 1", cancellation));
+        }
+        finally
+        {
+            await DropDatabaseAsync(sql, database);
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    private static async Task ExecuteScriptFileStreamedAsync(SqlConnection sql, string path, CancellationToken cancellation)
+    {
+        using var reader = new StreamReader(path);
+        var batch = new System.Text.StringBuilder();
+        while (await reader.ReadLineAsync(cancellation) is { } line)
+        {
+            if (string.Equals(line.Trim(), "GO", StringComparison.OrdinalIgnoreCase))
+            {
+                if (batch.Length > 0)
+                {
+                    await ExecuteAsync(sql, batch.ToString(), cancellation);
+                    batch.Clear();
+                }
+                continue;
+            }
+            if (batch.Length > 0)
+                batch.Append('\n');
+            batch.Append(line);
+        }
+        if (batch.Length > 0)
+            await ExecuteAsync(sql, batch.ToString(), cancellation);
+    }
 }
