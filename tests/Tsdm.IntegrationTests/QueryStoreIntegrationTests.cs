@@ -73,6 +73,7 @@ public class QueryStoreIntegrationTests
                 CREATE DATABASE [{database}];
                 ALTER DATABASE [{database}] SET QUERY_STORE = ON (OPERATION_MODE = READ_WRITE, QUERY_CAPTURE_MODE = ALL);
                 """, ct);
+            await WaitForCaptureAsync(port, database, ct);
             await using (var work = await explorer.OpenQuerySessionAsync(database, ct))
             {
                 await ExecuteAsync(work, $"""
@@ -85,6 +86,7 @@ public class QueryStoreIntegrationTests
 
             var source = explorer.OpenQueryStoreReportSource(database);
             var options = QueryStoreReportOptions.Default;
+            await FindQueryAsync(source, options, marker, executions: 5, ct);
             var top = await source.LoadTopQueriesAsync(options, ct);
             Assert.NotEmpty(top);
             Assert.True(top.Count <= options.TopCount);
@@ -154,6 +156,7 @@ public class QueryStoreIntegrationTests
                 CREATE DATABASE [{database}];
                 ALTER DATABASE [{database}] SET QUERY_STORE = ON (OPERATION_MODE = READ_WRITE, QUERY_CAPTURE_MODE = ALL);
                 """, ct);
+            await WaitForCaptureAsync(port, database, ct);
             await using (var work = await explorer.OpenQuerySessionAsync(database, ct))
             {
                 await ExecuteAsync(work, "CREATE TABLE dbo.Orders (id int NOT NULL PRIMARY KEY, amount int NOT NULL);", ct);
@@ -163,7 +166,7 @@ public class QueryStoreIntegrationTests
 
             var source = explorer.OpenQueryStoreReportSource(database);
             var options = QueryStoreReportOptions.Default;
-            var query = await FindQueryAsync(source, options, marker, ct);
+            var query = await FindQueryAsync(source, options, marker, executions: 1, ct);
             var planId = (await source.LoadPlanSummaryAsync(query.QueryId, options, ct))[^1].PlanId;
             Assert.Equal(0, await ReadIsForcedPlanAsync(port, database, planId, ct));
 
@@ -206,6 +209,7 @@ public class QueryStoreIntegrationTests
                 CREATE DATABASE [{database}];
                 ALTER DATABASE [{database}] SET QUERY_STORE = ON (OPERATION_MODE = READ_WRITE, QUERY_CAPTURE_MODE = ALL);
                 """, ct);
+            await WaitForCaptureAsync(port, database, ct);
             await using (var work = await explorer.OpenQuerySessionAsync(database, ct))
             {
                 for (var i = 0; i < 3; i++)
@@ -214,7 +218,7 @@ public class QueryStoreIntegrationTests
 
             var source = explorer.OpenQueryStoreReportSource(database);
             var options = QueryStoreReportOptions.For(QueryStoreReportKind.RegressedQueries);
-            var query = await FindQueryAsync(source, QueryStoreReportOptions.Default, marker, ct);
+            var query = await FindQueryAsync(source, QueryStoreReportOptions.Default, marker, executions: 3, ct);
             foreach (var metric in QueryStore.Metrics)
             {
                 foreach (var statistic in QueryStore.Statistics)
@@ -260,6 +264,7 @@ public class QueryStoreIntegrationTests
                 CREATE DATABASE [{database}];
                 ALTER DATABASE [{database}] SET QUERY_STORE = ON (OPERATION_MODE = READ_WRITE, QUERY_CAPTURE_MODE = ALL, WAIT_STATS_CAPTURE_MODE = ON);
                 """, ct);
+            await WaitForCaptureAsync(port, database, ct);
             await using (var work = await explorer.OpenQuerySessionAsync(database, ct))
             await using (var blocker = await explorer.OpenQuerySessionAsync(database, ct))
             {
@@ -278,7 +283,8 @@ public class QueryStoreIntegrationTests
 
             // Overall Resource Consumption: totals per interval over every query.
             var overall = QueryStoreReportOptions.For(QueryStoreReportKind.OverallResourceConsumption);
-            var consumption = await source.LoadConsumptionAsync(overall, ct);
+            var consumption = await Polling.ReadUntilAsync(() => source.LoadConsumptionAsync(overall, ct),
+                points => points.Sum(point => point.ExecutionCount) >= 5, ct);
             Assert.NotEmpty(consumption);
             Assert.True(consumption.Sum(point => point.ExecutionCount) >= 5);
             Assert.All(consumption, point => Assert.True(point.DurationMs >= 0 && point.CpuTimeMs >= 0 && point.LogicalReadsKb >= 0));
@@ -287,7 +293,8 @@ public class QueryStoreIntegrationTests
 
             // Queries With Forced Plans follows Force / Unforce Plan.
             Assert.Empty(await source.LoadForcedPlanQueriesAsync(ct));
-            var query = await FindQueryAsync(source, QueryStoreReportOptions.Default, marker, ct);
+            // Queries With High Variation below needs more than one execution.
+            var query = await FindQueryAsync(source, QueryStoreReportOptions.Default, marker, executions: 2, ct);
             var planId = (await source.LoadPlanSummaryAsync(query.QueryId, QueryStoreReportOptions.Default, ct))[^1].PlanId;
             await source.ForcePlanAsync(query.QueryId, planId, ct);
             var forced = Assert.Single(await source.LoadForcedPlanQueriesAsync(ct));
@@ -314,6 +321,9 @@ public class QueryStoreIntegrationTests
 
             // Query Wait Statistics: the categories, then the queries and plan summary of the Lock category.
             var waits = QueryStoreReportOptions.For(QueryStoreReportKind.QueryWaitStatistics);
+            var drilled = waits with { WaitCategory = "Lock", TopCount = QueryStore.MaxTopCount };
+            // Wait statistics have no execution count.
+            await FindQueryAsync(source, drilled, blocked, executions: 0, ct);
             foreach (var statistic in QueryStore.Statistics)
             {
                 var categories = await source.LoadWaitCategoriesAsync(waits with { Statistic = statistic }, ct);
@@ -322,7 +332,6 @@ public class QueryStoreIntegrationTests
             }
             var lockCategory = Assert.Single(await source.LoadWaitCategoriesAsync(waits, ct), category => category.Category == "Lock");
             Assert.True(lockCategory.Value >= 1000);
-            var drilled = waits with { WaitCategory = "Lock", TopCount = QueryStore.MaxTopCount };
             var lockQueries = await source.LoadTopQueriesAsync(drilled, ct);
             QueryStoreTopQuery? blockedQuery = null;
             foreach (var row in lockQueries)
@@ -385,9 +394,11 @@ public class QueryStoreIntegrationTests
                     on.QueryCaptureMode, on.StaleQueryThresholdDays, on.MaxPlansPerQuery, on.WaitStatsCaptureMode));
 
             // Purge Query Data clears the recorded queries.
+            await WaitForCaptureAsync(port, database, ct);
             await using (var work = await explorer.OpenQuerySessionAsync(database, ct))
                 await ExecuteAsync(work, "SELECT COUNT(*) AS tsdm_p43_purge FROM sys.objects;", ct);
             var source = explorer.OpenQueryStoreReportSource(database);
+            await FindQueryAsync(source, QueryStoreReportOptions.Default, "tsdm_p43_purge", executions: 1, ct);
             Assert.NotEmpty(await source.LoadTopQueriesAsync(QueryStoreReportOptions.Default, ct));
             model.Load(on);
             Assert.True(model.CanPurge);
@@ -410,16 +421,53 @@ public class QueryStoreIntegrationTests
         }
     }
 
-    private static async Task<QueryStoreTopQuery> FindQueryAsync(IQueryStoreReportSource source, QueryStoreReportOptions options,
-        string marker, CancellationToken ct)
+    // Right after Query Store is turned on, SQL Server 2025 can miss executions for good. Runs a new probe query each
+    // time until one is recorded, so the test's own queries run once capture works.
+    private static async Task WaitForCaptureAsync(int port, string database, CancellationToken ct)
     {
-        foreach (var row in await source.LoadTopQueriesAsync(options with { TopCount = QueryStore.MaxTopCount }, ct))
+        var (profile, password) = Profile(port);
+        await using var connection = await SqlConnections.OpenAsync(profile, password, ct, pooled: false);
+        await connection.ChangeDatabaseAsync(database, ct);
+        var probe = 0;
+        var recorded = await Polling.ReadUntilAsync(async () =>
         {
-            if ((await source.LoadQueryTextAsync(row.QueryId, ct))?.Contains(marker, StringComparison.Ordinal) == true)
-                return row;
-        }
-        Assert.Fail($"Query Store did not record the {marker} query.");
-        return null!;
+            await using var command = connection.CreateCommand();
+            command.CommandText = $"SELECT COUNT(*) AS tsdm_capture_probe_{probe++} FROM sys.objects;";
+            await command.ExecuteScalarAsync(ct);
+            command.CommandText = """
+                SELECT COUNT(*)
+                FROM sys.query_store_query_text AS t
+                JOIN sys.query_store_query AS q ON q.query_text_id = t.query_text_id
+                JOIN sys.query_store_plan AS p ON p.query_id = q.query_id
+                JOIN sys.query_store_runtime_stats AS s ON s.plan_id = p.plan_id
+                WHERE t.query_sql_text LIKE N'SELECT COUNT(*) AS tsdm[_]capture[_]probe[_]%';
+                """;
+            return Convert.ToInt32(await command.ExecuteScalarAsync(ct), System.Globalization.CultureInfo.InvariantCulture);
+        }, count => count > 0, ct);
+        Assert.True(recorded > 0,
+            $"Query Store recorded none of {probe} probe queries within {Polling.Timeout.TotalSeconds} s of being turned on.");
+    }
+
+    // Query Store can report an execution some time after it ran. Waits until the report shows at least the given
+    // number of executions.
+    private static async Task<QueryStoreTopQuery> FindQueryAsync(IQueryStoreReportSource source, QueryStoreReportOptions options,
+        string marker, long executions, CancellationToken ct)
+    {
+        var (query, reported) = await Polling.ReadUntilAsync(async () =>
+        {
+            var rows = await source.LoadTopQueriesAsync(options with { TopCount = QueryStore.MaxTopCount }, ct);
+            foreach (var row in rows)
+            {
+                if ((await source.LoadQueryTextAsync(row.QueryId, ct))?.Contains(marker, StringComparison.Ordinal) == true)
+                    return (Query: row, Reported: rows.Count);
+            }
+            return (Query: (QueryStoreTopQuery?)null, Reported: rows.Count);
+        }, result => result.Query?.ExecutionCount >= executions, ct);
+        Assert.True(query != null,
+            $"Query Store did not record the {marker} query within {Polling.Timeout.TotalSeconds} s; the report has {reported} other queries.");
+        Assert.True(query.ExecutionCount >= executions,
+            $"Query Store recorded {query.ExecutionCount} of {executions} executions of the {marker} query within {Polling.Timeout.TotalSeconds} s.");
+        return query;
     }
 
     // Reads the plan's forcing state on a separate connection, as an independent check of the report's write.
