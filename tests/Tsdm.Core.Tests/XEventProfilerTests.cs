@@ -160,6 +160,65 @@ public class XEventProfilerTests
     }
 
     [Fact]
+    public void P2014_9_TruncatedRingBufferKeepsNumbersAndReturnsOmittedEventsLater()
+    {
+        // The buffer holds events 11-15; the server returned the three oldest.
+        var first = XEventProfiler.ParseRingBuffer(RingBuffer(total: 15, eventCount: 5, 11, 12, 13), 10);
+        Assert.Equal([11L, 12L, 13L], first.Events.Select(e => e.Sequence));
+        Assert.Equal(["11", "12", "13"], first.Events.Select(e => e.GetValue("batch_text")));
+        Assert.Equal(13, first.LastSequence);
+        Assert.Equal(0, first.Missed);
+        Assert.Equal(2, first.Waiting);
+
+        // Unchanged buffer: nothing is repeated and the omitted events still wait.
+        var unchanged = XEventProfiler.ParseRingBuffer(RingBuffer(total: 15, eventCount: 5, 11, 12, 13), first.LastSequence);
+        Assert.Empty(unchanged.Events);
+        Assert.Equal(13, unchanged.LastSequence);
+        Assert.Equal(2, unchanged.Waiting);
+
+        // Older events left, so the omitted ones are returned with their own numbers.
+        var later = XEventProfiler.ParseRingBuffer(RingBuffer(total: 16, eventCount: 4, 13, 14, 15, 16), first.LastSequence);
+        Assert.Equal(["14", "15", "16"], later.Events.Select(e => e.GetValue("batch_text")));
+        Assert.Equal([14L, 15L, 16L], later.Events.Select(e => e.Sequence));
+        Assert.Equal(16, later.LastSequence);
+        Assert.Equal(0, later.Missed);
+        Assert.Equal(0, later.Waiting);
+    }
+
+    [Fact]
+    public void P2014_9_EventsThatLeftTheRingBufferUnreadAreCountedAsMissed()
+    {
+        // Events 14-19 were overwritten after the last poll read 13.
+        var gap = XEventProfiler.ParseRingBuffer(RingBuffer(total: 24, eventCount: 5, 20, 21, 22), 13);
+        Assert.Equal([20L, 21L, 22L], gap.Events.Select(e => e.Sequence));
+        Assert.Equal(6, gap.Missed);
+        Assert.Equal(2, gap.Waiting);
+
+        // Events from before the first poll, or before a restart, are not missed.
+        Assert.Equal(0, XEventProfiler.ParseRingBuffer(RingBuffer(total: 24, eventCount: 5, 20, 21, 22), 0).Missed);
+        var restarted = XEventProfiler.ParseRingBuffer(RingBuffer(total: 3, eventCount: 3, 1, 2), 900);
+        Assert.Equal([1L, 2L], restarted.Events.Select(e => e.Sequence));
+        Assert.Equal(0, restarted.Missed);
+        Assert.Equal(2, restarted.LastSequence);
+    }
+
+    [Fact]
+    public void P2014_9_TruncatedRingBufferWithoutAnyEventDoesNotSkipTheBufferedOnes()
+    {
+        var result = XEventProfiler.ParseRingBuffer(RingBuffer(total: 15, eventCount: 5), 10);
+        Assert.Empty(result.Events);
+        Assert.Equal(10, result.LastSequence);
+        Assert.Equal(5, result.Waiting);
+    }
+
+    /// <summary>Ring-buffer XML whose events carry their own number as <c>batch_text</c>.</summary>
+    private static string RingBuffer(long total, long eventCount, params long[] returned) =>
+        $"<RingBufferTarget truncated=\"{(returned.Length < eventCount ? 1 : 0)}\" totalEventsProcessed=\"{total}\" eventCount=\"{eventCount}\" droppedCount=\"0\">"
+        + string.Concat(returned.Select(number =>
+            $"<event name=\"sql_batch_completed\" timestamp=\"2026-11-15T14:02:11.120Z\"><data name=\"batch_text\"><value>{number}</value></data></event>"))
+        + "</RingBufferTarget>";
+
+    [Fact]
     public void P2014_7_5_BufferKeepsTheNewestEventsAndCountsDropped()
     {
         var buffer = new XEventEventBuffer(capacity: 2);

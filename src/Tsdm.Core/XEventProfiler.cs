@@ -55,7 +55,11 @@ public sealed record XEventRecord(
 }
 
 /// <summary>New events read from a session's ring buffer since the last poll (P2-014 §9 fallback).</summary>
-public sealed record XEventPollResult(bool IsRunning, IReadOnlyList<XEventRecord> Events, long LastSequence);
+/// <param name="LastSequence">Number of the newest event the server returned; the next poll continues after it.</param>
+/// <param name="Missed">Events that left the ring buffer after the last poll without being returned.</param>
+/// <param name="Waiting">Newer events still in the ring buffer that the server left out of its truncated XML.</param>
+public sealed record XEventPollResult(bool IsRunning, IReadOnlyList<XEventRecord> Events, long LastSequence,
+    long Missed = 0, long Waiting = 0);
 
 /// <summary>XEvent Profiler sessions, their SQL and the ring-buffer event reader (P2-014).</summary>
 public static class XEventProfiler
@@ -276,7 +280,11 @@ public static class XEventProfiler
         """;
 
     /// <summary>Parses ring-buffer XML and returns the events after <paramref name="lastSequence"/>.
-    /// Events are numbered from the target's running total, so a restarted session starts over.</summary>
+    /// Events are numbered from the target's running total, so a restarted session starts over.
+    /// The server lists events oldest first and leaves the newest out when the XML would exceed 4 MB
+    /// (<c>truncated="1"</c>), while <c>eventCount</c> still counts them. Numbering therefore starts from
+    /// <c>eventCount</c>, and the last sequence stops at the last event returned, so later polls
+    /// return the omitted events once older ones leave the buffer.</summary>
     public static XEventPollResult ParseRingBuffer(string? xml, long lastSequence)
     {
         if (string.IsNullOrWhiteSpace(xml))
@@ -293,12 +301,15 @@ public static class XEventProfiler
         }
 
         var events = root.Elements("event").ToArray();
-        var total = long.TryParse((string?)root.Attribute("totalEventsProcessed"), NumberStyles.Integer,
-            CultureInfo.InvariantCulture, out var parsed) ? parsed : events.Length;
+        var buffered = Math.Max(ReadCount(root, "eventCount") ?? 0, events.Length);
+        var total = ReadCount(root, "totalEventsProcessed") ?? buffered;
         if (total < lastSequence)
             lastSequence = 0;
 
-        var first = total - events.Length + 1;
+        var first = total - buffered + 1;
+        var lastReturned = first + events.Length - 1;
+        // Events that left the buffer before the first poll were never this reader's to show.
+        var missed = lastSequence > 0 ? Math.Max(0, first - lastSequence - 1) : 0;
         var result = new List<XEventRecord>();
         for (var i = 0; i < events.Length; i++)
         {
@@ -309,8 +320,13 @@ public static class XEventProfiler
             if (!IsPollEvent(record))
                 result.Add(record);
         }
-        return new XEventPollResult(true, result, Math.Max(total, lastSequence));
+        var newLast = Math.Max(lastReturned, lastSequence);
+        return new XEventPollResult(true, result, newLast, missed, total - newLast);
     }
+
+    private static long? ReadCount(XElement root, string attribute) =>
+        long.TryParse((string?)root.Attribute(attribute), NumberStyles.Integer, CultureInfo.InvariantCulture,
+            out var count) ? count : null;
 
     /// <summary>True when any field carries the poll marker. The poll runs with a parameter, so SqlClient
     /// sends it as an <c>sp_executesql</c> RPC and its text lands in <c>statement</c> of <c>rpc_*</c>

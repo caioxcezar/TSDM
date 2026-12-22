@@ -33,6 +33,8 @@ internal sealed class XEventViewerView : DockPanel, IDisposable
     private readonly MenuItem _exportSelectedItem;
     private string? _findColumn;
     private long _lastSequence;
+    private long _missed;
+    private long _waiting;
     private bool _polling;
     private bool _changingState;
     private bool _disposed;
@@ -316,6 +318,7 @@ internal sealed class XEventViewerView : DockPanel, IDisposable
     internal void Clear()
     {
         Buffer.Clear();
+        _missed = 0;
         RebuildProjection(scrollToNewest: false);
     }
 
@@ -534,6 +537,8 @@ internal sealed class XEventViewerView : DockPanel, IDisposable
                 return;
             _error = null;
             _lastSequence = result.LastSequence;
+            _missed += result.Missed;
+            _waiting = result.Waiting;
             if (!result.IsRunning)
             {
                 IsSessionRunning = false;
@@ -745,6 +750,7 @@ internal sealed class XEventViewerView : DockPanel, IDisposable
             await _control.SetSessionStateAsync(Definition.SessionName, start, _closing.Token);
             _error = null;
             IsSessionRunning = start;
+            _waiting = 0;
             if (start)
                 _lastSequence = 0;
             SessionStateChanged?.Invoke(this, EventArgs.Empty);
@@ -817,9 +823,13 @@ internal sealed class XEventViewerView : DockPanel, IDisposable
             state += " " + _language.Format("XEventViewerStatusFiltered", Projection.FilteredEventCount, count);
         if (Grouping.IsActive)
             state += " " + _language.Format("XEventViewerStatusGrouped", Projection.RowCount);
-        Status.Text = Buffer.Dropped > 0
-            ? state + " " + _language.Format("XEventViewerStatusDropped", Buffer.Dropped)
-            : state;
+        if (Buffer.Dropped > 0)
+            state += " " + _language.Format("XEventViewerStatusDropped", Buffer.Dropped);
+        if (_missed > 0)
+            state += " " + _language.Format("XEventViewerStatusMissed", _missed);
+        if (_waiting > 0)
+            state += " " + _language.Format("XEventViewerStatusWaiting", _waiting);
+        Status.Text = state;
     }
 
     private Button ToolbarButton(string labelKey, string nameKey, Action click)
