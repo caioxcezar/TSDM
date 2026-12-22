@@ -419,6 +419,8 @@ public class TaskDialogWindowTests
             await IdleAsync();
 
             var scriptButton = Find<SplitButton>(fixture.Window, "TaskScript");
+            // The dialog ignores shortcuts while it is busy, and saving the file finishes on another thread.
+            await WaitUntilAsync(() => scriptButton.IsEnabled);
             var menu = Assert.IsType<MenuFlyout>(scriptButton.Flyout);
             var items = menu.Items.OfType<MenuItem>().ToList();
             Assert.Equal(
@@ -432,21 +434,21 @@ public class TaskDialogWindowTests
                 Key = Key.N,
                 KeyModifiers = KeyModifiers.Control | KeyModifiers.Shift
             });
-            await IdleAsync();
+            await WaitUntilAsync(() => scriptButton.IsEnabled);
             fixture.Window.RaiseEvent(new KeyEventArgs
             {
                 RoutedEvent = InputElement.KeyDownEvent,
                 Key = Key.F,
                 KeyModifiers = KeyModifiers.Control | KeyModifiers.Shift
             });
-            await IdleAsync();
+            await WaitUntilAsync(() => scriptButton.IsEnabled);
             fixture.Window.RaiseEvent(new KeyEventArgs
             {
                 RoutedEvent = InputElement.KeyDownEvent,
                 Key = Key.C,
                 KeyModifiers = KeyModifiers.Control | KeyModifiers.Shift
             });
-            await IdleAsync();
+            await WaitUntilAsync(() => scriptButton.IsEnabled);
 
             Assert.Equal([("NewQuery", "SELECT 42;"), ("File", "picked"), ("Clipboard", "SELECT 42;")], delivered);
             var bytes = await File.ReadAllBytesAsync(targetPath);
@@ -529,6 +531,16 @@ public class TaskDialogWindowTests
 
     private static async Task IdleAsync() =>
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 500 && !condition(); i++)
+        {
+            await Task.Delay(10);
+            await IdleAsync();
+        }
+        Assert.True(condition());
+    }
 
     private static T Find<T>(Window window, string name) where T : Control =>
         Assert.Single(window.GetLogicalDescendants().OfType<T>(), control => control.Name == name);
