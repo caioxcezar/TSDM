@@ -73,6 +73,7 @@ public class QueryStoreIntegrationTests
                 CREATE DATABASE [{database}];
                 ALTER DATABASE [{database}] SET QUERY_STORE = ON (OPERATION_MODE = READ_WRITE, QUERY_CAPTURE_MODE = ALL);
                 """, ct);
+            await WaitForCaptureAsync(port, database, ct);
             await using (var work = await explorer.OpenQuerySessionAsync(database, ct))
             {
                 await ExecuteAsync(work, $"""
@@ -155,6 +156,7 @@ public class QueryStoreIntegrationTests
                 CREATE DATABASE [{database}];
                 ALTER DATABASE [{database}] SET QUERY_STORE = ON (OPERATION_MODE = READ_WRITE, QUERY_CAPTURE_MODE = ALL);
                 """, ct);
+            await WaitForCaptureAsync(port, database, ct);
             await using (var work = await explorer.OpenQuerySessionAsync(database, ct))
             {
                 await ExecuteAsync(work, "CREATE TABLE dbo.Orders (id int NOT NULL PRIMARY KEY, amount int NOT NULL);", ct);
@@ -207,6 +209,7 @@ public class QueryStoreIntegrationTests
                 CREATE DATABASE [{database}];
                 ALTER DATABASE [{database}] SET QUERY_STORE = ON (OPERATION_MODE = READ_WRITE, QUERY_CAPTURE_MODE = ALL);
                 """, ct);
+            await WaitForCaptureAsync(port, database, ct);
             await using (var work = await explorer.OpenQuerySessionAsync(database, ct))
             {
                 for (var i = 0; i < 3; i++)
@@ -261,6 +264,7 @@ public class QueryStoreIntegrationTests
                 CREATE DATABASE [{database}];
                 ALTER DATABASE [{database}] SET QUERY_STORE = ON (OPERATION_MODE = READ_WRITE, QUERY_CAPTURE_MODE = ALL, WAIT_STATS_CAPTURE_MODE = ON);
                 """, ct);
+            await WaitForCaptureAsync(port, database, ct);
             await using (var work = await explorer.OpenQuerySessionAsync(database, ct))
             await using (var blocker = await explorer.OpenQuerySessionAsync(database, ct))
             {
@@ -390,6 +394,7 @@ public class QueryStoreIntegrationTests
                     on.QueryCaptureMode, on.StaleQueryThresholdDays, on.MaxPlansPerQuery, on.WaitStatsCaptureMode));
 
             // Purge Query Data clears the recorded queries.
+            await WaitForCaptureAsync(port, database, ct);
             await using (var work = await explorer.OpenQuerySessionAsync(database, ct))
                 await ExecuteAsync(work, "SELECT COUNT(*) AS tsdm_p43_purge FROM sys.objects;", ct);
             var source = explorer.OpenQueryStoreReportSource(database);
@@ -416,8 +421,35 @@ public class QueryStoreIntegrationTests
         }
     }
 
-    // Query Store records executions asynchronously, so a query can be missing from the report, or show only some of
-    // its executions, right after it ran. Waits until the report shows at least the given number of executions.
+    // Right after Query Store is turned on, SQL Server 2025 can miss executions for good. Runs a new probe query each
+    // time until one is recorded, so the test's own queries run once capture works.
+    private static async Task WaitForCaptureAsync(int port, string database, CancellationToken ct)
+    {
+        var (profile, password) = Profile(port);
+        await using var connection = await SqlConnections.OpenAsync(profile, password, ct, pooled: false);
+        await connection.ChangeDatabaseAsync(database, ct);
+        var probe = 0;
+        var recorded = await Polling.ReadUntilAsync(async () =>
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = $"SELECT COUNT(*) AS tsdm_capture_probe_{probe++} FROM sys.objects;";
+            await command.ExecuteScalarAsync(ct);
+            command.CommandText = """
+                SELECT COUNT(*)
+                FROM sys.query_store_query_text AS t
+                JOIN sys.query_store_query AS q ON q.query_text_id = t.query_text_id
+                JOIN sys.query_store_plan AS p ON p.query_id = q.query_id
+                JOIN sys.query_store_runtime_stats AS s ON s.plan_id = p.plan_id
+                WHERE t.query_sql_text LIKE N'SELECT COUNT(*) AS tsdm[_]capture[_]probe[_]%';
+                """;
+            return Convert.ToInt32(await command.ExecuteScalarAsync(ct), System.Globalization.CultureInfo.InvariantCulture);
+        }, count => count > 0, ct);
+        Assert.True(recorded > 0,
+            $"Query Store recorded none of {probe} probe queries within {Polling.Timeout.TotalSeconds} s of being turned on.");
+    }
+
+    // Query Store can report an execution some time after it ran. Waits until the report shows at least the given
+    // number of executions.
     private static async Task<QueryStoreTopQuery> FindQueryAsync(IQueryStoreReportSource source, QueryStoreReportOptions options,
         string marker, long executions, CancellationToken ct)
     {
