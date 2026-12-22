@@ -4,7 +4,7 @@
 and writing T-SQL, built for Linux first and also available for Windows.
 
 [![CI](https://github.com/caioxcezar/TSDM/actions/workflows/ci.yml/badge.svg)](https://github.com/caioxcezar/TSDM/actions/workflows/ci.yml)
-[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/S-39-dark.png">
@@ -183,6 +183,5 @@ against `main`.
 
 ## License
 
-TSDM is free software: you can redistribute it and modify it under the terms of the
-[GNU General Public License](LICENSE), version 3 or (at your option) any later version.
-It is distributed without any warranty. Third-party components keep their own licenses.
+TSDM is licensed under the [Apache License, Version 2.0](LICENSE). Third-party components
+keep their own licenses.
