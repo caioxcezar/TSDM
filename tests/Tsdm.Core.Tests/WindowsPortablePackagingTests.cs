@@ -29,6 +29,7 @@ public sealed class WindowsPortablePackagingTests : IDisposable
             Assert.Contains("-r win-x64", script, StringComparison.Ordinal);
             Assert.Contains("--self-contained true", script, StringComparison.Ordinal);
             Assert.Contains("-p:TsdmWindowsPortable=true", script, StringComparison.Ordinal);
+            Assert.Contains("-p:PublishReadyToRun=true", script, StringComparison.Ordinal);
             Assert.Contains("-p:PublishSingleFile=true", script, StringComparison.Ordinal);
             Assert.Contains("-p:IncludeNativeLibrariesForSelfExtract=true", script, StringComparison.Ordinal);
             Assert.Contains("-p:EnableCompressionInSingleFile=true", script, StringComparison.Ordinal);

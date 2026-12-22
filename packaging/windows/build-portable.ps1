@@ -55,6 +55,7 @@ try {
         -r win-x64 `
         --self-contained true `
         -p:TsdmWindowsPortable=true `
+        -p:PublishReadyToRun=true `
         -p:PublishSingleFile=true `
         -p:IncludeNativeLibrariesForSelfExtract=true `
         -p:EnableCompressionInSingleFile=true `

@@ -14,7 +14,7 @@ trap 'rm -rf -- "$staging"' EXIT
 appdir="$staging/TSDM.AppDir"
 
 dotnet publish "$repo/src/Tsdm.App/Tsdm.App.csproj" -c Release -r linux-x64 \
-    --self-contained true -p:TsdmAppImage=true -warnaserror -o "$appdir/usr/lib/tsdm"
+    --self-contained true -p:TsdmAppImage=true -p:PublishReadyToRun=true -warnaserror -o "$appdir/usr/lib/tsdm"
 install -m 755 "$repo/packaging/linux/AppRun" "$appdir/AppRun"
 install -m 644 "$repo/packaging/linux/org.tsdm.TSDM."{desktop,svg} "$appdir/"
 ln -s org.tsdm.TSDM.svg "$appdir/.DirIcon"

@@ -34,7 +34,8 @@ Each script:
 1. Checks that `HEAD` points to a single `vX.Y.Z` release tag.
 2. Publishes `src/Tsdm.App/Tsdm.App.csproj` for `win-x64` (`-c Release`,
    `--self-contained true`, `-p:TsdmWindowsPortable=true`,
-   `-p:PublishSingleFile=true`, `-p:IncludeNativeLibrariesForSelfExtract=true`,
+   `-p:PublishReadyToRun=true`, `-p:PublishSingleFile=true`,
+   `-p:IncludeNativeLibrariesForSelfExtract=true`,
    `-p:EnableCompressionInSingleFile=true`, `-p:DebugType=none`,
    `-p:DebugSymbols=false`, `-warnaserror`).
 3. Stages `TSDM/TSDM.exe` (renamed from `Tsdm.App.exe`) and `TSDM/Themes/`,
