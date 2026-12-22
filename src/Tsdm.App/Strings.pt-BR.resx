@@ -4119,7 +4119,7 @@
     <comment>Options subcategory title (DLG-010).</comment>
   </data>
   <data name="OptionsPageWindows" xml:space="preserve">
-    <value>Windows</value>
+    <value>Janelas</value>
     <comment>Options subcategory title (DLG-010).</comment>
   </data>
   <data name="OptionsPageTransactSql" xml:space="preserve">
@@ -11988,7 +11988,7 @@ ome.</value>
     <comment>Accessible name for the Output window read-only log editor (S-30).</comment>
   </data>
   <data name="WindowsDialogTitle" xml:space="preserve">
-    <value>Windows</value>
+    <value>Janelas</value>
     <comment>Title of the Window ▸ Windows... dialog (S-05, SH-002 §6).</comment>
   </data>
   <data name="WindowsDialogListName" xml:space="preserve">
