@@ -74,11 +74,13 @@ internal static class ThemeCatalog
     internal static IReadOnlyList<ShellPalette> Load(string folder, Localizer? language = null, Action<string>? reportError = null) =>
         Load([folder], language, reportError);
 
-    internal static IReadOnlyList<ShellPalette> Load(IEnumerable<string> folders, Localizer? language = null, Action<string>? reportError = null)
+    internal static IReadOnlyList<ShellPalette> Load(IEnumerable<string> folders, Localizer? language = null,
+        Action<string>? reportError = null, IEnumerable<string>? reservedNames = null)
     {
         language ??= new Localizer(CultureInfo.CurrentUICulture, viewResources: DesktopApp.AppStrings);
         reportError ??= Console.Error.WriteLine;
         var themes = new Dictionary<string, ShellPalette>(StringComparer.OrdinalIgnoreCase);
+        var reserved = new HashSet<string>(reservedNames ?? [], StringComparer.OrdinalIgnoreCase);
         var seenFolders = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         foreach (var folder in folders)
         {
@@ -102,7 +104,7 @@ internal static class ThemeCatalog
                 try
                 {
                     var palette = Read(path, language);
-                    if (!themes.TryAdd(palette.Name, palette))
+                    if (reserved.Contains(palette.Name) || !themes.TryAdd(palette.Name, palette))
                         throw new FormatException(language.Format("ThemeDuplicate", palette.Name));
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or FormatException)

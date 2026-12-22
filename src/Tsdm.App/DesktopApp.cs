@@ -89,10 +89,10 @@ public sealed class DesktopApp : Application
         Resources.MergedDictionaries.Add(new ResourceInclude(baseUri) { Source = new Uri(baseUri, "ShellResources.axaml") });
         Styles.Add(new StyleInclude(baseUri) { Source = new Uri(baseUri, "ShellStyles.axaml") });
 
-        LoadPalettes(PaletteFolders());
         _editorPalettes = ThemeCatalog.Load(Path.Combine(AppContext.BaseDirectory, "Themes", "EditorPalettes"), Language, _reportError);
         foreach (var palette in _editorPalettes)
             Resources.ThemeDictionaries.Add(palette.Variant, palette.Resources);
+        LoadPalettes(PaletteFolders());
         ApplyThemeFromSettings();
         if (Settings != null)
             Settings.Changed += OnSettingsChanged;
@@ -195,7 +195,8 @@ public sealed class DesktopApp : Application
     {
         foreach (var existing in _palettes)
             Resources.ThemeDictionaries.Remove(existing.Variant);
-        _palettes = ThemeCatalog.Load(folders, Language, reportError ?? _reportError);
+        _palettes = ThemeCatalog.Load(folders, Language, reportError ?? _reportError,
+            _editorPalettes.Select(palette => palette.Name));
         foreach (var palette in _palettes)
             Resources.ThemeDictionaries.Add(palette.Variant, palette.Resources);
     }

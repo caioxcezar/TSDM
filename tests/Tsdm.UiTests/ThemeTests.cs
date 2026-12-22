@@ -269,6 +269,61 @@ public class ThemeTests
         }
     }
 
+    [AvaloniaFact]
+    public void SH001_UserPalettes_EditorPaletteNameCollisionIsRejectedAtStartup()
+    {
+        var shipped = Path.Combine(AppContext.BaseDirectory, "Themes", "Palettes");
+        var editorShipped = Path.Combine(AppContext.BaseDirectory, "Themes", "EditorPalettes");
+        var shippedEditorPalettes = ThemeCatalog.Load(editorShipped);
+        var shippedDarkSurface = Assert.IsAssignableFrom<ISolidColorBrush>(
+            shippedEditorPalettes.Single(p => p.Name == DesktopApp.DarkExtraContrastPalette).Resources["SurfaceBrush"]).Color;
+        var shippedLightSurface = Assert.IsAssignableFrom<ISolidColorBrush>(
+            shippedEditorPalettes.Single(p => p.Name == DesktopApp.LightExtraContrastPalette).Resources["SurfaceBrush"]).Color;
+
+        using var configRoot = new TemporaryThemeFolder();
+        var paths = new AppPaths(configRoot.Path, configRoot.Path, configRoot.Path, configRoot.Path);
+        var userFolder = Directory.CreateDirectory(ThemeCatalog.UserPalettesFolder(paths)).FullName;
+
+        var darkExtraFile = Path.Combine(userFolder, "01-DarkExtraContrast.json");
+        var lightExtraFile = Path.Combine(userFolder, "02-LightExtraContrast.json");
+        var darkExtraJson = File.ReadAllText(Path.Combine(editorShipped, "DarkExtraContrast.json"));
+        var lightExtraJson = File.ReadAllText(Path.Combine(editorShipped, "LightExtraContrast.json"));
+        var harborJson = File.ReadAllText(Path.Combine(shipped, "Harbor.json"));
+
+        File.WriteAllText(darkExtraFile,
+            darkExtraJson.Replace("\"Surface\": \"#000000\"", "\"Surface\": \"#123456\"", StringComparison.Ordinal));
+        File.WriteAllText(lightExtraFile,
+            lightExtraJson.Replace("\"Name\": \"LightExtraContrast\"", "\"Name\": \"lightextracontrast\"", StringComparison.Ordinal)
+                .Replace("\"Surface\": \"#FFFFFF\"", "\"Surface\": \"#654321\"", StringComparison.Ordinal));
+        File.WriteAllText(Path.Combine(userFolder, "03-Driftwood.json"),
+            harborJson.Replace("\"Name\": \"Harbor\"", "\"Name\": \"Driftwood\"", StringComparison.Ordinal));
+
+        var errors = new List<string>();
+        var startupApp = new DesktopApp(null, paths: paths, reportError: errors.Add);
+        startupApp.Initialize();
+
+        Assert.Equal(2, errors.Count);
+        Assert.Contains(errors, message => message.Contains(darkExtraFile, StringComparison.Ordinal) &&
+            message.Contains("Duplicate theme name", StringComparison.Ordinal));
+        Assert.Contains(errors, message => message.Contains(lightExtraFile, StringComparison.Ordinal) &&
+            message.Contains("Duplicate theme name", StringComparison.Ordinal));
+
+        Assert.DoesNotContain(startupApp.Palettes, p =>
+            string.Equals(p.Name, DesktopApp.DarkExtraContrastPalette, StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(startupApp.Palettes, p =>
+            string.Equals(p.Name, DesktopApp.LightExtraContrastPalette, StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(startupApp.Palettes, p => p.Name == "Driftwood");
+
+        var darkVariant = startupApp.EditorVariant(EditorAppearanceOption.DarkHighContrast);
+        var lightVariant = startupApp.EditorVariant(EditorAppearanceOption.LightHighContrast);
+        Assert.Equal(DesktopApp.DarkExtraContrastPalette, darkVariant.Key);
+        Assert.Equal(DesktopApp.LightExtraContrastPalette, lightVariant.Key);
+        Assert.True(startupApp.TryGetResource("SurfaceBrush", darkVariant, out var darkSurface));
+        Assert.True(startupApp.TryGetResource("SurfaceBrush", lightVariant, out var lightSurface));
+        Assert.Equal(shippedDarkSurface, Assert.IsAssignableFrom<ISolidColorBrush>(darkSurface).Color);
+        Assert.Equal(shippedLightSurface, Assert.IsAssignableFrom<ISolidColorBrush>(lightSurface).Color);
+    }
+
     private sealed class TemporaryThemeFolder : IDisposable
     {
         public string Path { get; } = Directory.CreateTempSubdirectory().FullName;
