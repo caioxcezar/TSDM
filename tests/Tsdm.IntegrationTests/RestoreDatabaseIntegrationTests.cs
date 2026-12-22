@@ -269,16 +269,16 @@ public class RestoreDatabaseIntegrationTests
                 EXEC (N'CREATE TABLE [{source}].dbo.t (id int); INSERT [{source}].dbo.t VALUES (1);');
                 BACKUP DATABASE [{source}] TO DISK = N'{fullDevice}' WITH FORMAT, INIT, NAME = N'{source}-Full';
                 INSERT [{source}].dbo.t VALUES (2);
-                WAITFOR DELAY '00:00:02';
                 """);
+            await WaitForServerClock();
 
             var targetText = await Scalar("SELECT CONVERT(varchar(19), GETDATE(), 126);");
             Assert.False(string.IsNullOrWhiteSpace(targetText));
             var targetTime = DateTime.ParseExact(targetText!, "yyyy-MM-ddTHH:mm:ss",
                 System.Globalization.CultureInfo.InvariantCulture);
 
+            await WaitForServerClock();
             await Execute($"""
-                WAITFOR DELAY '00:00:02';
                 INSERT [{source}].dbo.t VALUES (3);
                 BACKUP LOG [{source}] TO DISK = N'{logDevice}' WITH FORMAT, INIT, NAME = N'{source}-Log';
                 """);
@@ -319,6 +319,17 @@ public class RestoreDatabaseIntegrationTests
             SqlPools.ClearBeforeRollbackImmediate();
             foreach (var database in new[] { source, copy })
                 await Execute($"IF DB_ID(N'{database}') IS NOT NULL BEGIN ALTER DATABASE [{database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{database}]; END");
+        }
+
+        // Backup times and STOPAT compare server times in whole seconds, so the steps must be seconds apart on the
+        // server's clock. WAITFOR DELAY alone did not ensure that on SQL Server 2025 in CI.
+        async Task WaitForServerClock()
+        {
+            var start = await Scalar("SELECT CONVERT(varchar(23), GETDATE(), 126);");
+            var passed = await Polling.ReadUntilAsync(
+                () => Scalar($"SELECT CASE WHEN GETDATE() >= DATEADD(second, 2, CONVERT(datetime, '{start}', 126)) THEN 1 ELSE 0 END;"),
+                value => value == "1", token);
+            Assert.True(passed == "1", "The server clock did not advance by 2 s.");
         }
 
         async Task Execute(string sql)

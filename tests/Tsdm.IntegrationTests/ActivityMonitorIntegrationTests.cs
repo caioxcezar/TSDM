@@ -220,10 +220,16 @@ public class ActivityMonitorIntegrationTests
         var recent = await monitor.ReadRecentExpensiveQueriesAsync(token);
         Assert.NotEmpty(recent);
         Assert.DoesNotContain(recent, row => ActivityMonitorExpensiveQueries.IsMonitorQuery(row.QueryText));
-        var withPlan = recent.FirstOrDefault(row => row.PlanHandle is { Length: > 0 });
-        Assert.NotNull(withPlan);
-        var planXml = await monitor.ReadQueryPlanXmlAsync(withPlan!.PlanHandle!, token);
-        Assert.False(string.IsNullOrWhiteSpace(planXml));
+        // The rows cover the whole server, so a parallel test can evict a listed plan before it is read, for example by
+        // dropping its database. Use the first plan that is still cached.
+        string? planXml = null;
+        foreach (var row in recent.Where(row => row.PlanHandle is { Length: > 0 }))
+        {
+            planXml = await monitor.ReadQueryPlanXmlAsync(row.PlanHandle!, token);
+            if (!string.IsNullOrWhiteSpace(planXml))
+                break;
+        }
+        Assert.False(string.IsNullOrWhiteSpace(planXml), "No listed query still had a cached plan.");
         var parsedPlan = ExecutionPlan.Parse(planXml!);
         Assert.NotEmpty(parsedPlan.Statements);
 

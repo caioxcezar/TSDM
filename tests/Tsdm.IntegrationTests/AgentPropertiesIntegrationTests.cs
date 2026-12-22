@@ -82,9 +82,21 @@ public class AgentPropertiesIntegrationTests
             Assert.False(string.IsNullOrWhiteSpace(entry.Text));
         });
 
-        await explorer.RecycleAgentErrorLogAsync(ct);
-        var archives = await explorer.LoadAgentErrorLogArchivesAsync(ct);
+        // The procedure only notifies the Agent service and succeeds even when no archive follows, so ask again if
+        // the archive doesn't appear.
+        IReadOnlyList<int> archives = [];
+        for (var attempt = 0; attempt < 6 && !archives.Contains(1); attempt++)
+        {
+            await explorer.RecycleAgentErrorLogAsync(ct);
+            archives = await Polling.ReadUntilAsync(() => explorer.LoadAgentErrorLogArchivesAsync(ct),
+                numbers => numbers.Contains(1), ct, TimeSpan.FromSeconds(5));
+        }
         Assert.Contains(0, archives);
-        Assert.Contains(1, archives);
+        if (!archives.Contains(1))
+        {
+            var log = await explorer.ReadAgentErrorLogAsync(0, ct);
+            Assert.Fail("Recycling did not archive the Agent error log. Current log:" + Environment.NewLine +
+                string.Join(Environment.NewLine, log.Select(entry => $"{entry.LogDate:O} {entry.Text}")));
+        }
     }
 }

@@ -132,13 +132,26 @@ public sealed class EntraSignIn
             .ExecuteAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task<bool> OpenSystemBrowserAsync(Uri uri, CancellationToken cancellationToken)
+    private static Task<bool> OpenSystemBrowserAsync(Uri uri, CancellationToken cancellationToken) =>
+        OpenSystemBrowserAsync(uri, OperatingSystem.IsWindows(), Process.Start, cancellationToken);
+
+    /// <summary>Opens <paramref name="uri"/> in the default browser: through the shell on Windows,
+    /// <c>xdg-open</c> elsewhere. Returns false when the launch fails.</summary>
+    internal static async Task<bool> OpenSystemBrowserAsync(Uri uri, bool windows,
+        Func<ProcessStartInfo, Process?> startProcess, CancellationToken cancellationToken)
     {
-        var start = new ProcessStartInfo("xdg-open") { UseShellExecute = false };
-        start.ArgumentList.Add(uri.AbsoluteUri);
+        var start = windows
+            ? new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }
+            : new ProcessStartInfo("xdg-open") { UseShellExecute = false };
+        if (!windows)
+            start.ArgumentList.Add(uri.AbsoluteUri);
         try
         {
-            using var browser = Process.Start(start);
+            using var browser = startProcess(start);
+            // The shell reports failures by throwing. It returns no process when a running browser
+            // takes the URL, and a process it does return may only hand the URL over and exit.
+            if (windows)
+                return true;
             if (browser == null)
                 return false;
 
