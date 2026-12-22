@@ -8,7 +8,12 @@ fi
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 
-mapfile -t release_tags < <(
+# Plain read loop and python3 path resolution keep this script working on
+# macOS's bash 3.2 and BSD userland (no mapfile, no realpath -m).
+release_tags=()
+while IFS= read -r release_tag; do
+    release_tags+=("$release_tag")
+done < <(
     git -C "$repo" tag --points-at HEAD 'v*' \
         | grep -Ex 'v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?' \
         | sort -u || true
@@ -28,10 +33,14 @@ fi
 tag=${release_tags[0]}
 version=${tag#v}
 
+resolve_path() {
+    python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$1"
+}
+
 if [[ $# -eq 1 ]]; then
-    output=$(realpath -m "$1")
+    output=$(resolve_path "$1")
 else
-    output=$(realpath -m "./TSDM-${version}-win-x64.zip")
+    output=$(resolve_path "./TSDM-${version}-win-x64.zip")
 fi
 
 commit_epoch=$(git -C "$repo" show -s --format=%ct HEAD)
