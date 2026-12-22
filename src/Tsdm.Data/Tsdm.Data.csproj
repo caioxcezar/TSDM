@@ -9,6 +9,8 @@
     <InternalsVisibleTo Include="Tsdm.IntegrationTests" />
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="Microsoft.Data.SqlClient.Extensions.Azure" />
+    <!-- Pins the MIT-licensed broker runtime; see Directory.Packages.props. -->
+    <PackageReference Include="Microsoft.Identity.Client.NativeInterop" />
     <PackageReference Include="Microsoft.Identity.Client.Extensions.Msal" />
     <ProjectReference Include="../Tsdm.Core/Tsdm.Core.csproj" />
   </ItemGroup>
