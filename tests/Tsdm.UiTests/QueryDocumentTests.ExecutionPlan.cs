@@ -658,7 +658,8 @@ public partial class QueryDocumentTests
                 .Single(item => item.Name == "ExecutionPlanSaveAs")
                 .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
 
-            await WaitUntilAsync(window, () => File.Exists(secondPath) && new FileInfo(secondPath).Length > 0);
+            // The tab is renamed after the file is written, so the new title means that saving is done.
+            await WaitUntilAsync(window, () => doc.Title == "second.sqlplan");
 
             Assert.Equal("second.sqlplan", doc.Title);
             Assert.Contains("SELECT 100;", await File.ReadAllTextAsync(secondPath), StringComparison.Ordinal);
