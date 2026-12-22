@@ -51,6 +51,340 @@ public sealed class SmoGenerateScriptsGenerator : IGenerateScriptsGenerator
             cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task GenerateToSinkAsync(
+        GenerateScriptsSelectionSnapshot selection,
+        GenerateScriptsOptionsSnapshot options,
+        IGenerateScriptsSink sink,
+        IProgress<GenerateScriptsGenerationProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(sink);
+        await using var connection = await _openConnection(cancellationToken).ConfigureAwait(false);
+        await Task.Run(
+            () => GenerateToSink(new Server(new ServerConnection(connection)), selection, options, sink, progress, cancellationToken),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Scripts <paramref name="selection"/> on <paramref name="server"/> in dependency order,
+    /// streaming batches directly to <paramref name="sink"/> without buffering all rows in memory
+    /// (DLG-009 §7 rule 7). Run on a background thread.</summary>
+    public static void GenerateToSink(
+        Server server,
+        GenerateScriptsSelectionSnapshot selection,
+        GenerateScriptsOptionsSnapshot options,
+        IGenerateScriptsSink sink,
+        IProgress<GenerateScriptsGenerationProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        ArgumentNullException.ThrowIfNull(selection);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(sink);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        progress?.Report(new GenerateScriptsGenerationProgress(
+            GenerateScriptsGenerationStage.GettingObjectList, 0, 0, selection.DatabaseName, null));
+
+        var configuration = GenerateScriptsOptionsMapper.ToSmo(options, server);
+        var urns = SmoGenerateScriptsObjectCatalog.ResolveUrns(server, selection);
+        var database = server.Databases[selection.DatabaseName]
+            ?? throw SmoScriptingException.NotFound(SmoObjectFamily.Database, selection.DatabaseName);
+
+        var (createOrder, urnByKey) = BuildCreateOrder(server, database, urns, configuration, cancellationToken);
+        var steps = GenerateScriptsPlanner.BuildSteps(
+            createOrder,
+            database.Name,
+            configuration.DropAndCreate,
+            configuration.PrimaryOptions.IncludeDatabaseContext);
+
+        var plannedHeaders = steps
+            .Where(step => step.Action != GenerateScriptsStepAction.UseDatabase)
+            .Select(step => ToHeader(step.Entry!))
+            .ToArray();
+        sink.BeginPlan(plannedHeaders);
+
+        var dropSource = configuration.DropOptions ?? configuration.PrimaryOptions;
+        var scripters = new Dictionary<(bool Drop, bool Extra), Scripter>();
+        Scripter GetScripter(bool drop, bool extra)
+        {
+            if (!scripters.TryGetValue((drop, extra), out var scripter))
+            {
+                scripter = new Scripter(server)
+                {
+                    Options = ForUnit(drop ? dropSource : configuration.PrimaryOptions, extra)
+                };
+                if (configuration.DataTypes == GenerateScriptsDataTypes.DataOnly)
+                    scripter.Options.SchemaQualify = true;
+                scripters[(drop, extra)] = scripter;
+            }
+            return scripter;
+        }
+
+        if (configuration.DataTypes == GenerateScriptsDataTypes.DataOnly)
+        {
+            StreamDataOnlyToSink(server, database, steps, urnByKey, configuration, GetScripter, sink, progress, cancellationToken);
+            return;
+        }
+
+        int total = plannedHeaders.Length;
+        int index = 0;
+        foreach (var step in steps)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (step.Action == GenerateScriptsStepAction.UseDatabase)
+            {
+                sink.SetDatabaseContext(step.ContextDatabase!, GenerateScriptsPlanner.UseStatement(step.ContextDatabase!));
+                continue;
+            }
+
+            var entry = step.Entry!;
+            var header = ToHeader(entry);
+            string displayName = header.DisplayName;
+            progress?.Report(new GenerateScriptsGenerationProgress(
+                GenerateScriptsGenerationStage.PreparingObject, index, total, displayName, null));
+
+            GenerateScriptsUnit reportedUnit;
+            try
+            {
+                var scripter = GetScripter(
+                    step.Action == GenerateScriptsStepAction.Drop,
+                    entry.Kind is GenerateScriptsUnitKind.ForeignKey or GenerateScriptsUnitKind.Trigger);
+                var urn = urnByKey[entry.Key];
+                foreach (string batch in EnumerateUnitBatches(server, database, urn, entry, scripter, cancellationToken))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    sink.WriteBatch(header, batch);
+                }
+                sink.CompleteUnit(header);
+                reportedUnit = new GenerateScriptsUnit(entry.Kind, entry.TypeName, entry.SchemaName, entry.ObjectName, []);
+            }
+            catch (Exception exception) when (IsObjectScriptingFailure(exception))
+            {
+                sink.AbortUnit(header);
+                string reason = GetReason(exception);
+                if (!configuration.ContinueScriptingOnError)
+                {
+                    throw new GenerateScriptsException(
+                        displayName,
+                        Localizer.CoreText("ScriptFailedWithReason", entry.TypeName, displayName, reason),
+                        exception);
+                }
+                reportedUnit = new GenerateScriptsUnit(entry.Kind, entry.TypeName, entry.SchemaName, entry.ObjectName, [], reason);
+            }
+
+            progress?.Report(new GenerateScriptsGenerationProgress(
+                GenerateScriptsGenerationStage.PreparingObject, index, total, displayName, reportedUnit));
+            index++;
+        }
+    }
+
+    private static void StreamDataOnlyToSink(
+        Server server,
+        Database database,
+        IReadOnlyList<GenerateScriptsPlanStep> steps,
+        Dictionary<string, Urn> urnByKey,
+        GenerateScriptsSmoConfiguration configuration,
+        Func<bool, bool, Scripter> getScripter,
+        IGenerateScriptsSink sink,
+        IProgress<GenerateScriptsGenerationProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        bool removesRows = configuration.DropAndCreate != GenerateScriptsDropAndCreate.ScriptCreate;
+        bool perObject = configuration is
+        {
+            Target: GenerateScriptsTargetKind.ScriptFile,
+            FileMode: GenerateScriptsFileMode.OneFilePerObject
+        };
+        int total = steps.Count(step => step.Action != GenerateScriptsStepAction.UseDatabase);
+        int index = 0;
+
+        if (perObject)
+        {
+            foreach (var contextStep in steps.Where(step => step.Action == GenerateScriptsStepAction.UseDatabase))
+                sink.SetDatabaseContext(contextStep.ContextDatabase!, GenerateScriptsPlanner.UseStatement(contextStep.ContextDatabase!));
+
+            var tableGroups = steps
+                .Where(step => step.Action != GenerateScriptsStepAction.UseDatabase)
+                .GroupBy(step => (step.Entry!.SchemaName, step.Entry.ObjectName))
+                .ToArray();
+
+            foreach (var group in tableGroups)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var groupSteps = group.ToArray();
+                var header = ToHeader(groupSteps[0].Entry!);
+                string quotedName = SmoTemplateGenerator.QuoteObjectName(header.SchemaName, header.ObjectName);
+                bool replayOpened = false;
+                bool groupFailed = false;
+
+                foreach (var step in groupSteps)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var entry = step.Entry!;
+                    string displayName = header.DisplayName;
+                    progress?.Report(new GenerateScriptsGenerationProgress(
+                        GenerateScriptsGenerationStage.PreparingObject, index, total, displayName, null));
+
+                    GenerateScriptsUnit reportedUnit;
+                    try
+                    {
+                        var scripter = getScripter(step.Action == GenerateScriptsStepAction.Drop, false);
+                        var urn = urnByKey[entry.Key];
+                        using var enumerator = EnumerateUnitBatches(server, database, urn, entry, scripter, cancellationToken).GetEnumerator();
+                        if (!groupFailed && enumerator.MoveNext())
+                        {
+                            if (!replayOpened)
+                            {
+                                GenerateScriptsDataReplay.WriteReplayHeader(sink, header, [quotedName], removesRows);
+                                replayOpened = true;
+                            }
+                            GenerateScriptsDataReplay.WriteReplayStep(sink, Rest(enumerator), cancellationToken);
+                        }
+                        reportedUnit = new GenerateScriptsUnit(entry.Kind, entry.TypeName, entry.SchemaName, entry.ObjectName, []);
+                    }
+                    catch (Exception exception) when (IsObjectScriptingFailure(exception))
+                    {
+                        groupFailed = true;
+                        if (replayOpened)
+                        {
+                            sink.AbortUnit(header);
+                            replayOpened = false;
+                        }
+                        string reason = GetReason(exception);
+                        if (!configuration.ContinueScriptingOnError)
+                        {
+                            throw new GenerateScriptsException(
+                                displayName,
+                                Localizer.CoreText("ScriptFailedWithReason", entry.TypeName, displayName, reason),
+                                exception);
+                        }
+                        reportedUnit = new GenerateScriptsUnit(entry.Kind, entry.TypeName, entry.SchemaName, entry.ObjectName, [], reason);
+                    }
+
+                    progress?.Report(new GenerateScriptsGenerationProgress(
+                        GenerateScriptsGenerationStage.PreparingObject, index, total, displayName, reportedUnit));
+                    index++;
+                }
+
+                if (replayOpened)
+                {
+                    GenerateScriptsDataReplay.WriteReplayFooter(sink);
+                    sink.CompleteUnit(header);
+                }
+            }
+            return;
+        }
+
+        // Combined DataOnly replay: all tables share one transactional batch.
+        var allQuotedTables = steps
+            .Where(step => step.Action != GenerateScriptsStepAction.UseDatabase)
+            .Select(step => SmoTemplateGenerator.QuoteObjectName(step.Entry!.SchemaName, step.Entry.ObjectName))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        GenerateScriptsUnitHeader? replayHeader = null;
+        bool combinedReplayOpened = false;
+        foreach (var step in steps)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (step.Action == GenerateScriptsStepAction.UseDatabase)
+            {
+                if (!combinedReplayOpened)
+                    sink.SetDatabaseContext(step.ContextDatabase!, GenerateScriptsPlanner.UseStatement(step.ContextDatabase!));
+                continue;
+            }
+
+            var entry = step.Entry!;
+            var header = ToHeader(entry);
+            string displayName = header.DisplayName;
+            progress?.Report(new GenerateScriptsGenerationProgress(
+                GenerateScriptsGenerationStage.PreparingObject, index, total, displayName, null));
+
+            GenerateScriptsUnit reportedUnit;
+            try
+            {
+                var scripter = getScripter(step.Action == GenerateScriptsStepAction.Drop, false);
+                var urn = urnByKey[entry.Key];
+                using var enumerator = EnumerateUnitBatches(server, database, urn, entry, scripter, cancellationToken).GetEnumerator();
+                if (enumerator.MoveNext())
+                {
+                    if (!combinedReplayOpened)
+                    {
+                        replayHeader = header;
+                        GenerateScriptsDataReplay.WriteReplayHeader(sink, replayHeader, allQuotedTables, removesRows);
+                        combinedReplayOpened = true;
+                    }
+                    GenerateScriptsDataReplay.WriteReplayStep(sink, Rest(enumerator), cancellationToken);
+                }
+                reportedUnit = new GenerateScriptsUnit(entry.Kind, entry.TypeName, entry.SchemaName, entry.ObjectName, []);
+            }
+            catch (Exception exception) when (IsObjectScriptingFailure(exception))
+            {
+                string reason = GetReason(exception);
+                if (!configuration.ContinueScriptingOnError)
+                {
+                    throw new GenerateScriptsException(
+                        displayName,
+                        Localizer.CoreText("ScriptFailedWithReason", entry.TypeName, displayName, reason),
+                        exception);
+                }
+                reportedUnit = new GenerateScriptsUnit(entry.Kind, entry.TypeName, entry.SchemaName, entry.ObjectName, [], reason);
+            }
+
+            progress?.Report(new GenerateScriptsGenerationProgress(
+                GenerateScriptsGenerationStage.PreparingObject, index, total, displayName, reportedUnit));
+            index++;
+        }
+
+        if (combinedReplayOpened && replayHeader is not null)
+        {
+            GenerateScriptsDataReplay.WriteReplayFooter(sink);
+            sink.CompleteUnit(replayHeader);
+        }
+    }
+
+    private static IEnumerable<string> Rest(IEnumerator<string> enumerator)
+    {
+        do
+        {
+            yield return enumerator.Current;
+        }
+        while (enumerator.MoveNext());
+    }
+
+    private static IEnumerable<string> EnumerateUnitBatches(
+        Server server,
+        Database database,
+        Urn urn,
+        GenerateScriptsPlanEntry entry,
+        Scripter scripter,
+        CancellationToken cancellationToken)
+    {
+        // DLG-009 §7 rule 13: encrypted modules are skipped with a row-level error.
+        if (IsEncrypted(server, urn))
+            throw new SmoException(Localizer.CoreText("ScriptErrorEncrypted"));
+
+        bool batchInserts = !scripter.Options.ScriptDrops && scripter.Options.ScriptData &&
+            urn.Type == nameof(Table);
+        var statements = batchInserts
+            ? ScriptTableData(server, database, urn, entry, scripter, cancellationToken)
+            : scripter.EnumScript(new Urn[] { urn });
+        return batchInserts
+            ? BatchTableInserts(statements)
+            : statements.Where(statement => !string.IsNullOrWhiteSpace(statement));
+    }
+
+    private static bool IsObjectScriptingFailure(Exception exception) =>
+        exception is not OperationCanceledException
+            and not GenerateScriptsScriptSizeLimitException
+            and not IOException
+            and not UnauthorizedAccessException;
+
+    private static GenerateScriptsUnitHeader ToHeader(GenerateScriptsPlanEntry entry) =>
+        new(entry.Kind, entry.TypeName, entry.SchemaName, entry.ObjectName);
+
     /// <summary>Scripts <paramref name="selection"/> on <paramref name="server"/> in dependency order
     /// with the wizard's options. Run on a background thread.</summary>
     public static GenerateScriptsGenerationResult Generate(
