@@ -122,9 +122,17 @@ static void VerifyZip(string zipPath, string expectedVersion, Version expectedAs
             requirePortableMarker: string.Equals(name, "Tsdm.App.dll", StringComparison.Ordinal));
     }
 
+    // ADR-0002: a single-file publish bundles the satellite assemblies under their culture folder.
+    string[] requiredSatellites = ["pt-BR/Tsdm.App.resources.dll", "pt-BR/Tsdm.Core.resources.dll"];
+    foreach (var path in requiredSatellites)
+    {
+        if (!bundledAssemblies.ContainsKey(path))
+            throw new InvalidOperationException($"Single-file bundle is missing {path}.");
+    }
+
     Console.WriteLine(
         $"Verified {Path.GetFileName(zipPath)}: version={expectedVersion}, " +
-        $"TsdmPackage=WindowsPortable, assemblies={requiredAssemblies.Length}, " +
+        $"TsdmPackage=WindowsPortable, assemblies={requiredAssemblies.Length}, satellites={requiredSatellites.Length}, " +
         $"palettes={paletteCount}, editorPalettes={editorPaletteCount}.");
 }
 
@@ -173,7 +181,8 @@ static Dictionary<string, byte[]> ReadSingleFileBundle(byte[] exeBytes)
 
         _ = exeBytes[pos++]; // fileType
         var relativePath = Read7BitString(exeBytes, ref pos);
-        if (!relativePath.StartsWith("Tsdm.", StringComparison.OrdinalIgnoreCase) ||
+        relativePath = relativePath.Replace('\\', '/');
+        if (!Path.GetFileName(relativePath).StartsWith("Tsdm.", StringComparison.OrdinalIgnoreCase) ||
             !relativePath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
         {
             continue;
@@ -202,7 +211,7 @@ static Dictionary<string, byte[]> ReadSingleFileBundle(byte[] exeBytes)
                 throw new InvalidOperationException($"Decompressed size mismatch for {relativePath}: got {content.Length}, expected {fileSize}.");
         }
 
-        results[Path.GetFileName(relativePath)] = content;
+        results[relativePath] = content;
     }
 
     return results;

@@ -23,6 +23,8 @@ internal static class Program
         StreamWriter? file;
         TextWriter log = Console.Error;
         var language = new Localizer(CultureInfo.CurrentUICulture, message => log.WriteLine(message), DesktopApp.AppStrings);
+        // Command-line help, errors and settings recovery notices come before the saved language is known.
+        language.SelectLanguage(SettingsStore.Language.DefaultValue);
         StartupArguments startup;
         try
         {

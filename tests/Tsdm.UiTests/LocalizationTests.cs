@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Resources;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Avalonia;
 using Avalonia.Automation;
@@ -17,7 +18,7 @@ using Xunit;
 
 namespace Tsdm.UiTests;
 
-public class LocalizationTests
+public partial class LocalizationTests
 {
     internal static ResourceManager FixtureStrings { get; } =
         new("Tsdm.UiTests.Fixtures.Strings", typeof(LocalizationTests).Assembly);
@@ -111,7 +112,7 @@ public class LocalizationTests
             Assert.Equal(brazilian, CultureInfo.CurrentUICulture);
             Assert.Equal("_Test Tools", language["ToolsMenu"]);
 
-            var englishOnly = new Localizer(brazilian, log.Add, DesktopApp.AppStrings);
+            var englishOnly = new Localizer(CultureInfo.GetCultureInfo("fi-FI"), log.Add, DesktopApp.AppStrings);
             englishOnly.SelectLanguage("system");
             Assert.Equal("en", CultureInfo.CurrentUICulture.Name);
             Assert.Equal("_Tools", englishOnly["ToolsMenu"]);
@@ -175,9 +176,118 @@ public class LocalizationTests
         }
     }
 
+    // ADR-0002: the shipped Brazilian Portuguese translation.
+    private static readonly string[] TranslatedProjects = ["Tsdm.App", "Tsdm.Core"];
+
+    [Fact]
+    public void ADR0002_BrazilianPortugueseCoversEveryNeutralKey()
+    {
+        foreach (var project in TranslatedProjects)
+        {
+            var neutral = Entries(Read(Path.Combine(AuditRoot, project, "Strings.resx")));
+            var translated = Entries(Read(Path.Combine(AuditRoot, project, "Strings.pt-BR.resx")));
+            Assert.Empty(neutral.Keys.Except(translated.Keys, StringComparer.Ordinal));
+            Assert.Empty(translated.Keys.Except(neutral.Keys, StringComparer.Ordinal));
+            foreach (var (key, value) in neutral)
+            {
+                Assert.True(string.IsNullOrWhiteSpace(value) == string.IsNullOrWhiteSpace(translated[key]), $"{key} is empty.");
+                Assert.True(Arguments(value).SequenceEqual(Arguments(translated[key])), $"{key} changes the format arguments.");
+            }
+        }
+    }
+
+    [Fact]
+    public void ADR0002_BrazilianPortugueseKeepsAccessKeysAndBranding()
+    {
+        foreach (var project in TranslatedProjects)
+        {
+            var neutral = Entries(Read(Path.Combine(AuditRoot, project, "Strings.resx")));
+            foreach (var (key, value) in Entries(Read(Path.Combine(AuditRoot, project, "Strings.pt-BR.resx"))))
+            {
+                var original = neutral[key];
+                Assert.True(original.Count(c => c == '_') == value.Count(c => c == '_'), $"{key} changes its underscores.");
+                Assert.True(!AccessKey().IsMatch(original) || AccessKey().IsMatch(value), $"{key} loses its access key.");
+                Assert.True(original.Contains("TSDM", StringComparison.Ordinal) == value.Contains("TSDM", StringComparison.Ordinal),
+                    $"{key} changes the product name.");
+                foreach (var name in new[] { "SQL Server Management Studio", "SSMS" })
+                    Assert.DoesNotContain(name, value, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("pt-BR", "en-US")]
+    [InlineData("system", "pt-BR")]
+    public void ADR0002_BrazilianPortugueseResolvesThroughLocalizer(string selection, string systemCulture)
+    {
+        var saved = CultureInfo.CurrentUICulture;
+        List<string> log = [];
+        try
+        {
+            var language = new Localizer(CultureInfo.GetCultureInfo(systemCulture), log.Add, DesktopApp.AppStrings);
+            language.SelectLanguage(selection);
+            Assert.Equal("pt-BR", language.Culture.Name);
+            Assert.Equal("_Ferramentas", language["ToolsMenu"]);
+            Assert.Equal("Desfazer 3 ações", language.Format("UndoStepsMany", 3));
+            Assert.Equal("Insira um nome de projeto.", language["NewProjectNameRequired"]);
+            Assert.Equal("Insira um nome de projeto.", Localizer.CoreText("NewProjectNameRequired"));
+            Assert.Empty(log);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = saved;
+        }
+    }
+
+    [AvaloniaFact]
+    public void ADR0002_ShellShowsBrazilianPortuguese()
+    {
+        var app = Assert.IsType<DesktopApp>(Application.Current);
+        var previous = app.Language.Culture.Name;
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            app.SelectLanguage("pt-BR");
+            Dispatcher.UIThread.RunJobs();
+            var menu = Assert.Single(window.GetVisualDescendants().OfType<Menu>());
+            string Header(string name) => (string)Assert.Single(menu.Items.Cast<MenuItem>(), item => item.Name == name).Header!;
+            Assert.Equal("_Arquivo", Header("FileMenu"));
+            Assert.Equal("_Editar", Header("EditMenu"));
+            Assert.Equal("E_xibir", Header("ViewMenu"));
+            Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), block => block.Text == "Pronto");
+
+            // The menu bar must stay reachable with Alt: every top-level access key is unique.
+            var accessKeys = new[] { "FileMenu", "EditMenu", "ViewMenu", "QueryMenu", "TableDesignerMenu", "ToolsMenu", "WindowMenu", "HelpMenu" }
+                .Select(key => DesktopApp.AppStrings.GetString(key, app.Language.Culture)!)
+                .Select(text => char.ToUpperInvariant(text[text.IndexOf('_', StringComparison.Ordinal) + 1])).ToArray();
+            Assert.Equal(accessKeys.Length, accessKeys.Distinct().Count());
+        }
+        finally
+        {
+            window.Close();
+            app.SelectLanguage(previous);
+        }
+    }
+
+    [GeneratedRegex(@"(^|\s|\p{L})_\p{L}")]
+    private static partial Regex AccessKey();
+
+    [GeneratedRegex(@"\{[^{}]*\}")]
+    private static partial Regex BracedToken();
+
     private static string[] Arguments(string value)
     {
-        var format = CompositeFormat.Parse(value);
+        CompositeFormat format;
+        try
+        {
+            format = CompositeFormat.Parse(value);
+        }
+        catch (FormatException)
+        {
+            // Labels such as "Semicolon {;}" are never formatted; their braced tokens must still match.
+            return BracedToken().Matches(value).Select(match => match.Value).Order(StringComparer.Ordinal).ToArray();
+        }
         object[] markers = Enumerable.Range(0, format.MinimumArgumentCount)
             .Select(index => (object)new ArgumentMarker(index)).ToArray();
         string.Format(CultureInfo.InvariantCulture, format, markers);

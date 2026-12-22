@@ -119,6 +119,13 @@ public sealed class WindowsPortablePackagingTests : IDisposable
         var noThemes = RunVerifier(verifier, noThemesZip, "1.4.0");
         Assert.NotEqual(0, noThemes.ExitCode);
         Assert.Contains("TSDM/Themes/Palettes/", noThemes.StdErr, StringComparison.Ordinal);
+
+        // A missing translation satellite fails (ADR-0002).
+        var noSatellitesZip = CreatePortableZip("no-satellites.zip", "1.4.0", new Version(1, 4, 0, 0), "WindowsPortable",
+            compressBundleEntries: false, includeSatellites: false);
+        var noSatellites = RunVerifier(verifier, noSatellitesZip, "1.4.0");
+        Assert.NotEqual(0, noSatellites.ExitCode);
+        Assert.Contains("pt-BR/Tsdm.App.resources.dll", noSatellites.StdErr, StringComparison.Ordinal);
     }
 
     private string CreateTempGitRepoWithBuildScript(string name)
@@ -146,7 +153,8 @@ public sealed class WindowsPortablePackagingTests : IDisposable
         string? packageMarker,
         bool compressBundleEntries,
         bool includeStrayPdb = false,
-        bool includeThemes = true)
+        bool includeThemes = true,
+        bool includeSatellites = true)
     {
         var entries = new Dictionary<string, byte[]>(StringComparer.Ordinal)
         {
@@ -155,6 +163,11 @@ public sealed class WindowsPortablePackagingTests : IDisposable
             ["Tsdm.Data.dll"] = BuildSyntheticAssembly("Tsdm.Data", assemblyVersion, informationalVersion, null),
             ["Tsdm.Scripting.dll"] = BuildSyntheticAssembly("Tsdm.Scripting", assemblyVersion, informationalVersion, null)
         };
+        if (includeSatellites)
+        {
+            foreach (var name in new[] { "Tsdm.App.resources", "Tsdm.Core.resources" })
+                entries[$"pt-BR/{name}.dll"] = BuildSyntheticAssembly(name, assemblyVersion, informationalVersion, null);
+        }
         var exeBytes = BuildSingleFileBundleExe(entries, compressBundleEntries);
 
         var zipPath = Path.Combine(_temp.FullName, fileName);

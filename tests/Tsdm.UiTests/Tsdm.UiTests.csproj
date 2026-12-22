@@ -6,6 +6,7 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../EnglishUiCulture.cs" Link="EnglishUiCulture.cs" />
     <Content Include="../../src/**/*.axaml;../../src/**/Strings*.resx"
           Exclude="../../src/**/obj/**;../../src/**/bin/**"
           CopyToOutputDirectory="PreserveNewest" TargetPath="LocalizationAudit/%(RecursiveDir)%(Filename)%(Extension)" />

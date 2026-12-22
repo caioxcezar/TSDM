@@ -31,6 +31,11 @@ cd "$profile"
 /usr/bin/python3 "$script_dir/check-appimage-modes.py" "$image" "$("$image" --appimage-offset)"
 "$image" --appimage-extract >/dev/null
 
+# ADR-0002: the bundle carries the Brazilian Portuguese satellite assemblies.
+for assembly in Tsdm.App Tsdm.Core; do
+    test -f "squashfs-root/usr/lib/tsdm/pt-BR/$assembly.resources.dll"
+done
+
 # SH-001 §10: the bundle carries the desktop entry and the .sqlplan MIME package, and the
 # installer registers TSDM as a handler for .sql and .sqlplan files.
 desktop-file-validate squashfs-root/org.tsdm.TSDM.desktop squashfs-root/usr/share/applications/org.tsdm.TSDM.desktop

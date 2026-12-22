@@ -7,7 +7,8 @@ TSDM ships neutral English strings in `Tsdm.App/Strings.resx` and
 and command and settings messages. Each entry has a translator comment. Add new
 languages as `Strings.<culture>.resx` files beside the neutral file, using the same
 keys and composite-format argument indexes. The .NET SDK builds and publishes
-satellite assemblies. Leave invariant globalization off and provide ICU on Linux.
+satellite assemblies, and the package checks require them in the AppImage and the
+Windows ZIP. Leave invariant globalization off and provide ICU on Linux.
 
 `environment.language` defaults to `system`, which uses the .NET UI culture at
 process startup. A supported parent culture supplies strings for regional variants.
@@ -40,5 +41,12 @@ syntax, file-format tokens, and values interpolated into logs use invariant
 formats. Server-supplied text is passed through. CA1304, CA1305, CA1307, CA1309,
 and CA1310 enforce explicit culture and comparison choices.
 
-Test-only satellites exercise culture switching, fallback and RTL without
-shipping translations. The language picker in Options is a separate feature.
+Brazilian Portuguese (`pt-BR`) is the first shipped translation. It covers every
+neutral key, so add the `pt-BR` entry together with each new or changed neutral
+string; `LocalizationTests` fails on a missing key, a changed argument or a lost
+access key. Keep T-SQL keywords, option names, default document names such as
+`SQLQuery1.sql` and generated script headers in English. Tests start with an
+English UI culture (`tests/EnglishUiCulture.cs`) whatever the machine's language.
+
+Test-only satellites exercise culture switching, fallback and RTL. The language
+picker in Options is a separate feature.
