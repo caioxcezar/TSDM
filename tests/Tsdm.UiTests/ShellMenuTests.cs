@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -200,6 +201,7 @@ public class ShellMenuTests
                 }
                 Assert.All(text, label => Assert.True(label is null or "Component Name" or "Version"
                     or "To copy component name and version information, click Copy Info." or "Copy Info" or "OK"
+                    or "TSDM is licensed under the Apache License, Version 2.0." or "View License"
                     || rows.Any(row => row.Split('\t').Contains(label, StringComparer.Ordinal)), label));
 
                 var ok = Assert.Single(dialog.GetVisualDescendants().OfType<Button>(), button => button.Name == "AboutOk");
@@ -539,6 +541,68 @@ public class ShellMenuTests
     }
 
     [AvaloniaFact]
+    public void S40_AboutStatesTheLicenseAndViewLicenseOpensTheEmbeddedCopy()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var menu = Assert.Single(window.GetVisualDescendants().OfType<Menu>());
+            Find(menu, "About").Command!.Execute(null);
+            var about = Assert.Single(window.OwnedWindows.OfType<AboutDialog>());
+            try
+            {
+                var statement = Assert.Single(about.GetVisualDescendants().OfType<TextBlock>(), block => block.Name == "AboutLicense");
+                Assert.Equal("TSDM is licensed under the Apache License, Version 2.0.", statement.Text);
+                var buttons = about.GetVisualDescendants().OfType<Button>().Select(button => button.Name!).ToArray();
+                Assert.Equal(["ViewLicense", "CopyInfo", "AboutOk"], buttons);
+                var view = Assert.Single(about.GetVisualDescendants().OfType<Button>(), button => button.Name == "ViewLicense");
+                Assert.Equal("View License", view.Content);
+
+                view.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var license = Assert.Single(about.OwnedWindows.OfType<LicenseWindow>());
+                Assert.Equal("TSDM License", license.Title);
+                var text = Assert.Single(license.GetVisualDescendants().OfType<TextBox>(), box => box.Name == "LicenseText");
+                Assert.True(text.IsReadOnly);
+                Assert.Equal("TSDM License", AutomationProperties.GetName(text));
+                // The window shows the repository's LICENSE byte for byte, from the copy inside the app.
+                Assert.Equal(File.ReadAllText(RepositoryLicense()), text.Text);
+                Assert.StartsWith("Apache License", text.Text!.TrimStart(), StringComparison.Ordinal);
+
+                var close = Assert.Single(license.GetVisualDescendants().OfType<Button>(), button => button.Name == "LicenseClose");
+                Assert.Equal("Close", close.Content);
+                Assert.True(close.IsCancel);
+                close.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.False(license.IsVisible);
+                Assert.True(about.IsVisible);
+            }
+            finally
+            {
+                foreach (var owned in about.OwnedWindows.ToArray())
+                    owned.Close();
+                if (about.IsVisible)
+                    about.Close();
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static string RepositoryLicense()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory != null; directory = directory.Parent)
+        {
+            var candidate = Path.Combine(directory.FullName, "LICENSE");
+            if (File.Exists(candidate) && File.Exists(Path.Combine(directory.FullName, "Tsdm.slnx")))
+                return candidate;
+        }
+
+        throw new FileNotFoundException("The repository LICENSE file was not found.");
+    }
+
+    [AvaloniaFact]
     public async Task F31_CaptureAboutScreenshotsWhenRequested()
     {
         var outputDir = Environment.GetEnvironmentVariable("TSDM_SCREENSHOT_DIR");
@@ -566,6 +630,22 @@ public class ShellMenuTests
                 using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new Avalonia.PixelSize(width, height), new Avalonia.Vector(96, 96));
                 bitmap.Render(dialog);
                 bitmap.Save(Path.Combine(outputDir, $"F-31-about-{suffix}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+
+                // S-40: the license window opened from View License.
+                Assert.Single(dialog.GetVisualDescendants().OfType<Button>(), button => button.Name == "ViewLicense")
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var license = Assert.Single(dialog.OwnedWindows.OfType<LicenseWindow>());
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                var licenseSize = new Avalonia.PixelSize((int)license.Width, (int)license.Height);
+                license.Measure(new Avalonia.Size(license.Width, license.Height));
+                license.Arrange(new Avalonia.Rect(0, 0, license.Width, license.Height));
+                using (var licenseBitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(licenseSize, new Avalonia.Vector(96, 96)))
+                {
+                    licenseBitmap.Render(license);
+                    licenseBitmap.Save(Path.Combine(outputDir, $"S-40-license-{suffix}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+                }
+
+                license.Close();
                 dialog.Close();
                 window.Close();
             }

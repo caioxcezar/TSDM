@@ -87,6 +87,7 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | S-36 | Additional color themes from the Theme menu | SH-001 | 1 | should | F-24, S-28 | M |
 | S-37 | Windows: Open Containing Folder reveals the file in Explorer | SH-006, SH-003 | 1 | could | S-17 | S |
 | S-39 | Draw the main window title bar with minimize, maximize and close buttons | SH-001 | 1 | could | F-24 | M |
+| S-40 | About: state the license and open an offline copy of it | SH-002 | 1 | should | S-06 | S |
 
 ## Epic 2: Connection
 
