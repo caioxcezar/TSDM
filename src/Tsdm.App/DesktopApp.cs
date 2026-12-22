@@ -26,9 +26,12 @@ public sealed class DesktopApp : Application
     private readonly WindowLayoutStore? _layoutStore;
     private readonly ConnectionHistory? _history;
     private readonly StartupArguments? _startup;
+    private readonly AppPaths? _paths;
+    private readonly Action<string>? _reportError;
 
     public DesktopApp(SettingsStore? settings, WindowLayoutStore? layoutStore = null, Localizer? language = null,
-        ConnectionHistory? history = null, StartupArguments? startup = null, StartupUpdateCheck? updateCheck = null)
+        ConnectionHistory? history = null, StartupArguments? startup = null, StartupUpdateCheck? updateCheck = null,
+        AppPaths? paths = null, Action<string>? reportError = null)
     {
         Settings = settings;
         UpdateCheck = updateCheck;
@@ -36,6 +39,8 @@ public sealed class DesktopApp : Application
         _layoutStore = layoutStore;
         _history = history;
         _startup = startup;
+        _paths = paths;
+        _reportError = reportError;
     }
 
     public SettingsStore? Settings { get; }
@@ -84,10 +89,8 @@ public sealed class DesktopApp : Application
         Resources.MergedDictionaries.Add(new ResourceInclude(baseUri) { Source = new Uri(baseUri, "ShellResources.axaml") });
         Styles.Add(new StyleInclude(baseUri) { Source = new Uri(baseUri, "ShellStyles.axaml") });
 
-        _palettes = ThemeCatalog.Load(Path.Combine(AppContext.BaseDirectory, "Themes", "Palettes"), Language);
-        foreach (var palette in _palettes)
-            Resources.ThemeDictionaries.Add(palette.Variant, palette.Resources);
-        _editorPalettes = ThemeCatalog.Load(Path.Combine(AppContext.BaseDirectory, "Themes", "EditorPalettes"), Language);
+        LoadPalettes(PaletteFolders());
+        _editorPalettes = ThemeCatalog.Load(Path.Combine(AppContext.BaseDirectory, "Themes", "EditorPalettes"), Language, _reportError);
         foreach (var palette in _editorPalettes)
             Resources.ThemeDictionaries.Add(palette.Variant, palette.Resources);
         ApplyThemeFromSettings();
@@ -181,6 +184,21 @@ public sealed class DesktopApp : Application
 
     internal IReadOnlyList<ShellPalette> Palettes => _palettes;
     internal ThemeVariant SelectedTheme => _selectedTheme;
+
+    internal IReadOnlyList<string> PaletteFolders()
+    {
+        var shipped = Path.Combine(AppContext.BaseDirectory, "Themes", "Palettes");
+        return _paths is null ? [shipped] : [shipped, ThemeCatalog.UserPalettesFolder(_paths)];
+    }
+
+    internal void LoadPalettes(IEnumerable<string> folders, Action<string>? reportError = null)
+    {
+        foreach (var existing in _palettes)
+            Resources.ThemeDictionaries.Remove(existing.Variant);
+        _palettes = ThemeCatalog.Load(folders, Language, reportError ?? _reportError);
+        foreach (var palette in _palettes)
+            Resources.ThemeDictionaries.Add(palette.Variant, palette.Resources);
+    }
 
     /// <summary>Theme variant for the query editor under Tools ▸ Editor Appearance (SH-001 §7).
     /// Match Theme gives the editor the Light or Dark base of <paramref name="shell"/>, so a tinted
