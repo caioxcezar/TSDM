@@ -48,5 +48,10 @@ access key. Keep T-SQL keywords, option names, default document names such as
 `SQLQuery1.sql` and generated script headers in English. Tests start with an
 English UI culture (`tests/EnglishUiCulture.cs`) whatever the machine's language.
 
-Test-only satellites exercise culture switching, fallback and RTL. The language
-picker in Options is a separate feature.
+Test-only satellites exercise culture switching, fallback and RTL.
+
+Options ▸ Environment ▸ International Settings ▸ Language (DLG-010) writes
+`environment.language`. The App applies every change to that setting while it
+runs, including a reset or an edit of the settings JSON. The picker lists
+`Localizer.ShippedLanguages`; add a new translation's culture there as well.
+`LocalizationTests` fails when that list and the ResX files differ.
