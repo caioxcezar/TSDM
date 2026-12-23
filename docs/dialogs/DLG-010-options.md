@@ -121,6 +121,15 @@ Western European (Windows) - Codepage 1252. The rows the reference shows for fea
 have (global undo, Miscellaneous files, saving in the background) are dropped. Behavior: QE-001 §7
 Opening files 6–9 and Saving 6.
 
+### Environment ▸ International Settings (ADR-0002)
+| Setting | Type | Default |
+| --- | --- | --- |
+| Language | drop-down: Use system setting, then each shipped language under its own name (English, Português (Brasil)) | Use system setting |
+
+`Use system setting` and the description are TSDM's own; the reference points to its installer for
+more languages. The choice changes only the interface text; numbers and dates keep following the OS
+locale. A regional or unsupported value written by hand shows the shipped language it resolves to.
+
 ### Connection Dialog (top-level node in version 22)
 | Setting | Type | Default |
 | --- | --- | --- |
@@ -414,7 +423,7 @@ None.
 2. **Changes apply immediately** as in the version 22 settings page (there is no OK or Cancel in
    the screenshots): each edit is validated, saved to `settings.json` and applied. Invalid
    values show an inline message and are not saved.
-3. What an applied change affects: fonts/colors, tabs, status bar, theme → open windows at once;
+3. What an applied change affects: fonts/colors, tabs, status bar, theme, language → open windows at once;
    Query Execution/Results defaults and query shortcuts → editors opened afterwards; Hide system
    objects → next connect; SQL Client output channel → after restart (a notice says so).
 4. Storage: `$XDG_CONFIG_HOME/tsdm/settings.json`, one key per setting, only non-default values
@@ -451,13 +460,14 @@ None.
 - [ ] Object Explorer ▸ Scripting lists the documented options with the documented defaults.
 - [ ] Settings persist across restarts in `~/.config/tsdm/settings.json`; deleting the file restores defaults.
 - [ ] Typing "font" in the search box narrows the tree to Fonts and Colors.
+- [ ] Environment ▸ International Settings ▸ Language switches open windows to the chosen language without a restart, and the choice survives one.
 - [ ] No page mentions PowerShell, cloud services or the companion tool.
 
 ## 12. Dependencies
 SH-001, SH-006, SH-007, QE-002, QE-004, QE-008, OE-001, OE-006, OE-007, DLG-008.
 
 ## 13. Sources
-- Reference captures (version 22.12, 2026-11-16): `docs/reference-captures/options.md` — O-FRAME, O-TREE and every page transcribed there (Environment ▸ General/Startup/Visual Experience/Accounts/AutoRecover/Documents/Fonts and Colors/Keyboard/Tabs/Windows, Languages ▸ Transact-SQL ▸ General/Scroll Bars/Tabs/IntelliSense, Text Editor ▸ General/Display/Advanced, Query Execution, Query Results, SQL Formatter, SQL Server Object Explorer ▸ Commands/General/Scripting, Designers, Connection Dialog, Output Window, XEvent Profiler).
+- Reference captures (version 22.12, 2026-11-16): `docs/reference-captures/options.md` — O-FRAME, O-TREE and every page transcribed there (Environment ▸ General/Startup/Visual Experience/Accounts/AutoRecover/Documents/Fonts and Colors/International Settings/Keyboard/Tabs/Windows, Languages ▸ Transact-SQL ▸ General/Scroll Bars/Tabs/IntelliSense, Text Editor ▸ General/Display/Advanced, Query Execution, Query Results, SQL Formatter, SQL Server Object Explorer ▸ Commands/General/Scripting, Designers, Connection Dialog, Output Window, XEvent Profiler).
 - https://learn.microsoft.com/ssms/menu-help/options-environment-general-page
 - https://learn.microsoft.com/ssms/menu-help/options-environment-fonts-and-colors-page
 - https://learn.microsoft.com/ssms/menu-help/options-environment-keyboard-page

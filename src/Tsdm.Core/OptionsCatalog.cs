@@ -205,13 +205,15 @@ public sealed class OptionsSettingDescriptor
             store => store.Set(setting, setting.DefaultValue),
             isEnabled);
 
+    /// <param name="choiceFor">Maps a saved value that is not itself a choice to the choice to show.</param>
     public static OptionsSettingDescriptor StringChoice(
         Setting<string> setting,
         string labelKey,
         IReadOnlyList<OptionsChoiceOption> choices,
         string? descriptionKey = null,
         bool isIndented = false,
-        Func<SettingsStore, bool>? isEnabled = null) =>
+        Func<SettingsStore, bool>? isEnabled = null,
+        Func<string, string>? choiceFor = null) =>
         new(
             setting.Key,
             labelKey,
@@ -221,7 +223,7 @@ public sealed class OptionsSettingDescriptor
             null,
             null,
             isIndented,
-            store => store.Get(setting),
+            store => choiceFor is null ? store.Get(setting) : choiceFor(store.Get(setting)),
             (store, value) =>
             {
                 if (value is not string text || !choices.Any(c => string.Equals(c.Value, text, StringComparison.OrdinalIgnoreCase)))
@@ -308,6 +310,7 @@ public static partial class OptionsCatalog
     public const string EnvironmentStartupId = "environment.general.startup";
     public const string EnvironmentVisualExperienceId = "environment.visualExperience";
     public const string EnvironmentFontsAndColorsId = "environment.fontsAndColors";
+    public const string EnvironmentInternationalSettingsId = "environment.internationalSettings";
     public const string EnvironmentKeyboardId = "environment.keyboard";
     public const string EnvironmentTabsId = "environment.tabs";
     public const string EnvironmentWindowsId = "environment.windows";
@@ -337,6 +340,13 @@ public static partial class OptionsCatalog
         new(nameof(OutputLogLevelOption.Information), "OptionsOutputLevelInformation"),
         new(nameof(OutputLogLevelOption.Verbose), "OptionsOutputLevelVerbose")
     ];
+
+    /// <summary>A language's own name with a capital first letter, such as <c>Português (Brasil)</c>.</summary>
+    private static string NativeLanguageName(string language)
+    {
+        var culture = CultureInfo.GetCultureInfo(language);
+        return char.ToUpper(culture.NativeName[0], culture) + culture.NativeName[1..];
+    }
 
     private static readonly string[] DefaultThemeNames = ["Light", "Dark"];
 
@@ -475,6 +485,22 @@ public static partial class OptionsCatalog
                             EnvironmentFontsAndColorsId,
                             "OptionsPageFontsAndColors",
                             hasCustomModifications: FontsAndColorsCatalog.HasAnyModification),
+                        new OptionsCategory(
+                            EnvironmentInternationalSettingsId,
+                            "OptionsPageInternationalSettings",
+                            settings:
+                            [
+                                OptionsSettingDescriptor.StringChoice(
+                                    SettingsStore.Language,
+                                    "OptionsSettingLanguage",
+                                    [
+                                        new OptionsChoiceOption(SettingsStore.Language.DefaultValue, "OptionsLanguageSystem"),
+                                        .. Localizer.ShippedLanguages.Select(language =>
+                                            new OptionsChoiceOption(language, null) { DisplayValue = NativeLanguageName(language) })
+                                    ],
+                                    "OptionsSettingLanguageDescription",
+                                    choiceFor: Localizer.ShippedLanguageFor)
+                            ]),
                         new OptionsCategory(
                             EnvironmentKeyboardId,
                             "OptionsPageKeyboard",

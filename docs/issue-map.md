@@ -302,6 +302,7 @@
 | S-37 | [#516](https://github.com/caioxcezar/TSDM/issues/516) | Windows: Open Containing Folder reveals the file in Explorer | M4 · Phase 1 should/could |
 | S-39 | [#600](https://github.com/caioxcezar/TSDM/issues/600) | Draw the main window title bar with minimize, maximize and close buttons | M4 · Phase 1 should/could |
 | S-40 | [#681](https://github.com/caioxcezar/TSDM/issues/681) | About: state the license and open an offline copy of it | M4 · Phase 1 should/could |
+| S-41 | [#695](https://github.com/caioxcezar/TSDM/issues/695) | Language picker in Options | M4 · Phase 1 should/could |
 | Q-44 | [#328](https://github.com/caioxcezar/TSDM/issues/328) | Render IME preedit inline at the caret once AvaloniaEdit supports it, then rerun the two-backend composition check | M4 · Phase 1 should/could |
 | C-16 | [#335](https://github.com/caioxcezar/TSDM/issues/335) | Explain a Strict (TDS 8.0) refusal by the server in the connection error | M4 · Phase 1 should/could |
 | C-17 | [#514](https://github.com/caioxcezar/TSDM/issues/514) | Windows: remember connection passwords in the Windows Credential Manager | M4 · Phase 1 should/could |

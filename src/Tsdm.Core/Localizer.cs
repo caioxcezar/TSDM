@@ -12,6 +12,9 @@ public sealed class Localizer : INotifyPropertyChanged
     private readonly ResourceManager[] _resources;
     private readonly Action<string>? _log;
 
+    /// <summary>The languages TSDM ships strings for, in the order the Options picker lists them (ADR-0002).</summary>
+    public static IReadOnlyList<string> ShippedLanguages { get; } = [English.Name, "pt-BR"];
+
     public static ResourceManager CoreStrings { get; } = new("Tsdm.Core.Strings", typeof(Localizer).Assembly);
 
     public Localizer(CultureInfo systemCulture, Action<string>? log = null, params ResourceManager[] viewResources)
@@ -60,6 +63,21 @@ public sealed class Localizer : INotifyPropertyChanged
         Culture = culture;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item[]"));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsRightToLeft)));
+    }
+
+    /// <summary>The picker choice for a saved <c>environment.language</c>: <c>system</c>, or the shipped
+    /// language whose strings a regional or unsupported value ends up using.</summary>
+    public static string ShippedLanguageFor(string? language)
+    {
+        if (string.Equals(language, SettingsStore.Language.DefaultValue, StringComparison.Ordinal))
+            return SettingsStore.Language.DefaultValue;
+        for (var candidate = ParseCulture(language); candidate is not null && !Equals(candidate, CultureInfo.InvariantCulture);
+            candidate = candidate.Parent)
+        {
+            if (ShippedLanguages.Contains(candidate.Name, StringComparer.OrdinalIgnoreCase))
+                return candidate.Name;
+        }
+        return English.Name;
     }
 
     private bool Supports(CultureInfo culture)

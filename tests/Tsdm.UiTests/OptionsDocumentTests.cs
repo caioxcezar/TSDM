@@ -71,6 +71,82 @@ public class OptionsDocumentTests
     }
 
     [AvaloniaFact]
+    public void S41_LanguagePickerSwitchesOpenWindowsAtOnceAndFollowsResets()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        var running = Assert.IsType<DesktopApp>(Application.Current);
+        var previous = running.Language.Culture.Name;
+        // An app with real settings, sharing the running app's Localizer so its windows follow along.
+        var app = new DesktopApp(settings, language: running.Language);
+        app.Initialize();
+        var window = new MainWindow(settings: settings);
+        window.Show();
+        try
+        {
+            window.Commands["Options"].Execute(null);
+            Update(window);
+            var view = Assert.IsType<OptionsDocumentView>(Assert.IsType<Document>(FindDock(window).ActiveDockable).Content);
+            view.SelectCategory(OptionsCatalog.EnvironmentInternationalSettingsId);
+            Update(window);
+
+            ComboBox Picker() => view.GetVisualDescendants().OfType<ComboBox>()
+                .Single(box => box.Name == $"Setting_{SettingsStore.Language.Key}");
+            string FileMenu() => (string)window.GetVisualDescendants().OfType<Menu>().First()
+                .Items.Cast<MenuItem>().Single(item => item.Name == "FileMenu").Header!;
+            string? uiCulture = null;
+            void Settle()
+            {
+                Update(window);
+                // Core messages read CurrentUICulture, so the change must outlive the dispatcher job that made it.
+                Dispatcher.UIThread.Post(() => uiCulture = CultureInfo.CurrentUICulture.Name);
+                Update(window);
+            }
+
+            Assert.Equal("Use system setting", Picker().SelectedItem!.ToString());
+            Assert.Equal("_File", FileMenu());
+
+            Picker().Focus();
+            Picker().SelectedIndex = 2;
+            Settle();
+            Assert.Equal("_Arquivo", FileMenu());
+            Assert.Equal("pt-BR", uiCulture);
+            Assert.Equal("Português (Brasil)", Picker().SelectedItem!.ToString());
+            Assert.EndsWith("Configurações Internacionais", view.BreadcrumbText, StringComparison.Ordinal);
+            Assert.True(Picker().IsKeyboardFocusWithin);
+
+            var restarted = new SettingsStore(paths, _ => { });
+            restarted.Reload();
+            Assert.Equal("pt-BR", restarted.Get(SettingsStore.Language));
+
+            var gear = view.GetVisualDescendants().OfType<Button>()
+                .Single(button => button.Name == $"Gear_{SettingsStore.Language.Key}");
+            Assert.Single(Assert.IsType<MenuFlyout>(gear.Flyout).Items.OfType<MenuItem>())
+                .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Settle();
+            Assert.Equal("_File", FileMenu());
+            Assert.Equal("en", uiCulture);
+            Assert.Equal(0, Picker().SelectedIndex);
+
+            settings.SaveRawJson("""{ "environment.language": "pt-BR" }""");
+            Settle();
+            Assert.Equal("_Arquivo", FileMenu());
+            Assert.Equal(2, Picker().SelectedIndex);
+
+            settings.ResetAll();
+            Settle();
+            Assert.Equal("_File", FileMenu());
+        }
+        finally
+        {
+            window.Close();
+            running.SelectLanguage(previous);
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
     public void DLG010_03_ChangingSettingAppliesImmediatelyAndSurvivesRestart()
     {
         var directory = Directory.CreateTempSubdirectory();

@@ -270,6 +270,19 @@ public partial class LocalizationTests
         }
     }
 
+    [Fact]
+    public void S41_ShippedLanguagesMatchTheResourceFiles()
+    {
+        foreach (var project in TranslatedProjects)
+        {
+            var translations = AuditFiles(".resx").Where(file => Path.GetFileName(Path.GetDirectoryName(file)) == project)
+                .Select(file => Path.GetFileNameWithoutExtension(file)).Where(name => name != "Strings")
+                .Select(name => name["Strings.".Length..]);
+            Assert.Equal(translations.Append("en").Order(StringComparer.Ordinal),
+                Localizer.ShippedLanguages.Order(StringComparer.Ordinal));
+        }
+    }
+
     [GeneratedRegex(@"(^|\s|\p{L})_\p{L}")]
     private static partial Regex AccessKey();
 

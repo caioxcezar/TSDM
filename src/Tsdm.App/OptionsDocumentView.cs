@@ -9,6 +9,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Tsdm.Core;
 
 namespace Tsdm.App;
@@ -347,6 +348,10 @@ internal sealed class OptionsDocumentView : UserControl
         if (_disposed || e.PropertyName != "Item[]")
             return;
 
+        // Rebuilding replaces the page's controls; keep the keyboard on the setting being edited.
+        var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Control;
+        var focusedName = focused != null && _pageHost.IsVisualAncestorOf(focused) ? focused.Name : null;
+
         var mode = CurrentFilterMode;
         _filterCombo.ItemsSource = new[]
         {
@@ -357,6 +362,8 @@ internal sealed class OptionsDocumentView : UserControl
         _appliesToCombo.ItemsSource = new[] { _language["OptionsAppliesToUser"] };
         _appliesToCombo.SelectedIndex = 0;
         RebuildTreeAndPage();
+        if (focusedName != null)
+            _pageHost.GetVisualDescendants().OfType<Control>().FirstOrDefault(control => control.Name == focusedName)?.Focus();
     }
 
     private void RefreshFromSettings()
