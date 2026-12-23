@@ -4110,6 +4110,22 @@
     <value>Fonts and Colors</value>
     <comment>Options subcategory title (DLG-010).</comment>
   </data>
+  <data name="OptionsPageInternationalSettings" xml:space="preserve">
+    <value>International Settings</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingLanguage" xml:space="preserve">
+    <value>Language</value>
+    <comment>Options setting label in Environment -&gt; International Settings (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingLanguageDescription" xml:space="preserve">
+    <value>Language of menus, windows and messages. Numbers and dates keep following the system's regional settings.</value>
+    <comment>Options setting description in Environment -&gt; International Settings (DLG-010).</comment>
+  </data>
+  <data name="OptionsLanguageSystem" xml:space="preserve">
+    <value>Use system setting</value>
+    <comment>Language choice that follows the desktop language, in Environment -&gt; International Settings (DLG-010).</comment>
+  </data>
   <data name="OptionsPageKeyboard" xml:space="preserve">
     <value>Keyboard</value>
     <comment>Options subcategory title (DLG-010).</comment>

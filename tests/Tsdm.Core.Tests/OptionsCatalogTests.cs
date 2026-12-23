@@ -71,6 +71,32 @@ public sealed class OptionsCatalogTests : IDisposable
     }
 
     [Fact]
+    public void S41_LanguagePageListsSystemAndEachShippedLanguageUnderItsOwnName()
+    {
+        var page = OptionsCatalog.FindCategory(OptionsCatalog.BuildDefault(), OptionsCatalog.EnvironmentInternationalSettingsId)!;
+        var language = Assert.Single(page.Settings);
+        Assert.Equal(SettingsStore.Language.Key, language.Key);
+        Assert.Equal(["system", "en", "pt-BR"], language.Choices.Select(choice => choice.Value));
+        Assert.Equal("OptionsLanguageSystem", language.Choices[0].LabelKey);
+        Assert.Equal(["English", "Português (Brasil)"], language.Choices.Skip(1).Select(choice => choice.DisplayValue));
+    }
+
+    [Theory]
+    [InlineData("system", "system")]
+    [InlineData("pt-br", "pt-BR")]
+    [InlineData("en-US", "en")]
+    [InlineData("fi-FI", "en")]
+    [InlineData("invalid/setting", "en")]
+    [InlineData("", "en")]
+    public void S41_HandWrittenLanguageShowsTheLanguageInUse(string saved, string shown)
+    {
+        var store = CreateStore();
+        store.Set(SettingsStore.Language, saved);
+        var page = OptionsCatalog.FindCategory(OptionsCatalog.BuildDefault(), OptionsCatalog.EnvironmentInternationalSettingsId)!;
+        Assert.Equal(shown, Assert.Single(page.Settings).ReadValue(store));
+    }
+
+    [Fact]
     public void DLG010_IntegerDescriptorValidatesRangeBeforeSaving()
     {
         var store = CreateStore();

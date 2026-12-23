@@ -53,6 +53,7 @@ public sealed class DesktopApp : Application
     public Localizer Language { get; }
 
     private ResourceDictionary? _localizedControls;
+    private string? _selectedLanguage;
 
     private IReadOnlyList<ShellPalette> _palettes = [];
     private IReadOnlyList<ShellPalette> _editorPalettes = [];
@@ -60,7 +61,8 @@ public sealed class DesktopApp : Application
 
     public override void Initialize()
     {
-        Language.SelectLanguage(Settings == null ? SettingsStore.Language.DefaultValue : Settings.Get(SettingsStore.Language));
+        _selectedLanguage = Settings == null ? SettingsStore.Language.DefaultValue : Settings.Get(SettingsStore.Language);
+        Language.SelectLanguage(_selectedLanguage);
         Name = Language["ProductName"];
         UpdateControlStrings();
         Language.PropertyChanged += (_, e) =>
@@ -95,7 +97,10 @@ public sealed class DesktopApp : Application
         LoadPalettes(PaletteFolders());
         ApplyThemeFromSettings();
         if (Settings != null)
+        {
             Settings.Changed += OnSettingsChanged;
+            Settings.Changed += OnLanguageSettingChanged;
+        }
         // "Use system setting" follows the desktop's light/dark preference while TSDM runs.
         if (PlatformSettings != null)
             PlatformSettings.ColorValuesChanged += (_, _) =>
@@ -114,6 +119,23 @@ public sealed class DesktopApp : Application
             ApplyThemeFromSettings();
         else
             Avalonia.Threading.Dispatcher.UIThread.Post(ApplyThemeFromSettings);
+    }
+
+    private void OnLanguageSettingChanged(object? sender, string? key)
+    {
+        // Posted because the change usually comes from the Options drop-down, and switching the
+        // language rebuilds the page that drop-down is on.
+        if (key is null || key == SettingsStore.Language.Key)
+            Avalonia.Threading.Dispatcher.UIThread.Post(ApplyLanguageFromSettings);
+    }
+
+    private void ApplyLanguageFromSettings()
+    {
+        var language = Settings!.Get(SettingsStore.Language);
+        if (string.Equals(language, _selectedLanguage, StringComparison.Ordinal))
+            return;
+        _selectedLanguage = language;
+        Language.SelectLanguage(language);
     }
 
     private void ApplyThemeFromSettings()
@@ -166,6 +188,7 @@ public sealed class DesktopApp : Application
         try
         {
             Settings?.Set(SettingsStore.Language, language);
+            _selectedLanguage = language;
             Language.SelectLanguage(language);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
